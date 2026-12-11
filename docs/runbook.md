@@ -20,7 +20,7 @@ SECRETS=... WORK=... deploy/deploy.sh build
 SECRETS=... WORK=... deploy/deploy.sh upload
 SECRETS=... WORK=... deploy/deploy.sh install   # extrait, migre, initialise, optimise, vérifie
 SECRETS=... WORK=... deploy/deploy.sh finish    # supprime installateur + transit, garde 1 version de retour
-SECRETS=... WORK=... deploy/deploy.sh public    # (si besoin) republie public/build et public/telechargement de la version en place
+SECRETS=... WORK=... deploy/deploy.sh public    # (si besoin) republie public/build de la version en place
 ```
 Après `finish` : vider le cache CDN de donigo.prix2gros.fr uniquement (hPanel ou API Hostinger `hosting_cache_clear`, scope `cdn`), puis vérifier `/` (boutons de téléchargement), `/telechargement/*.apk` (200), `/expediteur/` et `/livreur/` (redirection vers `/#applications`), `/pro/connexion`, `/admin/connexion` (200). Le CDN peut garder une redirection 301 servie pendant la copie des fichiers.
 
@@ -46,6 +46,6 @@ Base : sauvegarde Hostinger du compte (hPanel) ; aucune migration n'est annulée
 
 - Construites par GitHub Actions (`.github/workflows/mobile.yml`) à chaque push sur `apps/**` ou à la demande (option iOS).
 - Artefacts : `donigo-expediteur`, `donigo-livreur`, `donigo-entreprise` (APK, AAB si clé de publication, empreintes).
-- Publication des APK sur le site : télécharger les artefacts dans un dossier, y écrire `SHA256SUMS`, puis `APK_DIR=<dossier> deploy/deploy.sh build` (les APK vont dans `public/telechargement`).
+- Publication des APK sur le site : récupérer la version GitHub `android-<n>` (APK + `SHA256SUMS`) dans un dossier, puis `APK_DIR=<dossier> deploy/deploy.sh apk` (envoi par morceaux dans `public_html/telechargement`, conservé entre déploiements, contrôle HTTP 200 et taille).
 - Clé de publication Android (Google Play) : secrets GitHub `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` (créés par le propriétaire, jamais dans le dépôt). Sans eux, APK signés avec la clé de débogage (test).
 - iOS : compilation sans signature uniquement ; TestFlight/App Store BLOQUÉ (compte Apple Developer requis).
