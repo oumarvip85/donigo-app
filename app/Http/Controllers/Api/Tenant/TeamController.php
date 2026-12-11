@@ -260,13 +260,14 @@ class TeamController extends TenantController
     // ---------- D28 ----------
     public function settings(Request $r)
     {
-        return response()->json(['data' => Tenant::settings($this->cid($r)), 'company' => ['name' => Tenant::company($r)->trade_name, 'city' => Tenant::company($r)->city]]);
+        return response()->json(['data' => Tenant::settings($this->cid($r)), 'company' => ['name' => Tenant::company($r)->trade_name, 'city' => Tenant::company($r)->city, 'network' => Tenant::company($r)->source === 'platform']]);
     }
 
     public function updateSettings(Request $r, string $section)
     {
         $this->requirePerm($r, 'settings.update');
         abort_unless(array_key_exists($section, Tenant::DEFAULTS), 404);
+        abort_if($section === 'courier_requirements' && Tenant::company($r)->source !== 'platform', 404); // D43 : exigences fixées par la plateforme
         $rules = match ($section) {
             'general' => ['display_name' => 'nullable|string|max:120', 'support_email' => 'nullable|email|max:190', 'support_phone' => ['nullable', 'regex:/^\+225\d{10}$/']],
             'hours' => collect(['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'])->flatMap(fn ($k) => ["$k.closed" => 'required|boolean', "$k.open" => "nullable|required_if:$k.closed,false|date_format:H:i", "$k.close" => "nullable|required_if:$k.closed,false|date_format:H:i|after:$k.open"])->all(),

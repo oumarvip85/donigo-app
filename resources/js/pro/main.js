@@ -26,7 +26,6 @@ const routes = [
   r('/retours', 'Returns', "Retours à l'expéditeur", 'missions.read'),
   r('/livreurs', 'Couriers', 'Livreurs', 'couriers.read'),
   r('/livreurs/:id', 'CourierDetail', 'Fiche livreur', 'couriers.read', P.couriers),
-  r('/livreurs/:id/verification', 'CourierVerify', 'Vérification livreur', 'couriers.verify', P.couriers),
   r('/zones', 'Zones', 'Zones et tarification', 'pricing.read'),
   r('/zones/tarifs', 'Tariff', 'Modifier les prix', 'pricing.read', P.zones),
   r('/services', 'Services', 'Niveaux de service', 'pricing.read'),

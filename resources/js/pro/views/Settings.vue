@@ -43,7 +43,7 @@
           <Field v-if="s.courier_pay.mode !== 'none'" v-model="s.courier_pay.value" :label="s.courier_pay.mode === 'fixed' ? 'Montant (F CFA)' : 'Pourcentage en points de base (100 = 1 %)'" type="number" min="0" :error="errors.value" /></div>
       </template>
       <template v-if="tab === 'requirements'">
-        <p class="small muted" style="margin:0">Pièces exigées pour approuver un livreur, par véhicule.</p>
+        <p class="small muted" style="margin:0">Pièces exigées par la plateforme pour approuver un livreur, par véhicule (s'applique à toutes les inscriptions).</p>
         <div v-for="(l, v) in VEH" :key="v" class="row"><strong style="width:90px">{{ l }}</strong>
           <label v-for="(dl, dk) in DOCS" :key="dk" class="row small" style="gap:6px"><input v-model="s.courier_requirements[v]" type="checkbox" :value="dk" /> {{ dl }}</label></div>
       </template>
@@ -80,7 +80,7 @@ const DOCS = { identity: "Pièce d'identité", license: 'Permis', insurance: 'As
 const PROOFS = { photo: 'Photo de remise', otp: 'Code de remise (SMS)', signature: 'Signature' };
 const MAP = { general: 'general', hours: 'hours', dispatch: 'dispatch', pay: 'courier_pay', requirements: 'courier_requirements', proof: 'proof', notifications: 'notifications', security: 'security', pickup: 'pickup' };
 const SENSITIVE = ['courier_pay', 'security', 'proof'];
-const tabs = [{ value: 'general', label: 'Général' }, { value: 'hours', label: 'Horaires' }, { value: 'pickup', label: 'Collecte' }, { value: 'dispatch', label: 'Attribution et délais' }, { value: 'pay', label: 'Rémunération' }, { value: 'requirements', label: 'Exigences livreurs' }, { value: 'proof', label: 'Preuves' }, { value: 'notifications', label: 'Notifications' }, { value: 'security', label: 'Sécurité' }];
+const tabs = computed(() => [{ value: 'general', label: 'Général' }, { value: 'hours', label: 'Horaires' }, { value: 'pickup', label: 'Collecte' }, { value: 'dispatch', label: 'Attribution et délais' }, { value: 'pay', label: 'Rémunération' }, { value: 'requirements', label: 'Exigences livreurs' }, { value: 'proof', label: 'Preuves' }, { value: 'notifications', label: 'Notifications' }, { value: 'security', label: 'Sécurité' }].filter((t) => t.value !== 'requirements' || company.value.network));
 const s = ref(null), company = ref({}), error = ref(''), tab = ref('general'), confirm = ref(false);
 const section = computed(() => MAP[tab.value]);
 const { busy, errors, run } = useAction();

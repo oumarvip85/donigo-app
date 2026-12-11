@@ -6,13 +6,10 @@
       <div class="row"><span class="logo" style="width:48px;height:48px;border-radius:50%;background:var(--primary-soft);color:var(--plum);display:grid;place-items:center;font-weight:700;font-size:20px">{{ c.name?.charAt(0) }}</span>
         <div><h2 style="margin:0">{{ c.name }}</h2><div class="small muted">ID {{ c.id }}</div></div><Badge :s="c.status" /><Badge :s="c.online ? 'online' : 'offline'" /></div>
       <div class="page-actions">
-        <Btn v-if="can('couriers.verify') && ['pending', 'rejected'].includes(c.status)" kind="p" :to="'/pro/livreurs/' + c.id + '/verification'">Vérifier le dossier</Btn>
-        <Btn v-if="can('couriers.verify') && c.status === 'approved'" kind="o" :to="'/pro/livreurs/' + c.id + '/verification'">Documents</Btn>
-        <Btn v-if="can('couriers.suspend') && c.status === 'approved'" kind="o" style="color:var(--error)" @click="susp = 'suspend'">Suspendre</Btn>
-        <Btn v-if="can('couriers.suspend') && c.status === 'suspended'" kind="g" @click="susp = 'reactivate'">Réactiver</Btn>
+        <Btn v-if="can('couriers.suspend')" kind="o" style="color:var(--error)" @click="susp = 'release'; reason = ''">Retirer de la flotte</Btn>
       </div>
     </div>
-    <div v-if="c.status === 'suspended'" class="alert alert-error">Suspendu le {{ fmt.dt(c.suspended_at) }} : {{ c.suspension_reason }}. Aucune nouvelle mission ne lui est proposée ; son historique est conservé.</div>
+    <div v-if="c.status === 'suspended'" class="alert alert-error">Suspendu le {{ fmt.dt(c.suspended_at) }} : {{ c.suspension_reason }}. Suspension décidée par la plateforme : aucune nouvelle mission ne lui est proposée ; son historique est conservé.</div>
     <Tabs v-model="tab" :tabs="tabs" label="Sections de la fiche" />
     <template v-if="tab === 'general'">
       <div class="grid g4">
@@ -23,21 +20,16 @@
       </div>
       <div class="grid g2">
         <section class="card"><h2>Profil</h2><dl class="dl"><dt>Téléphone</dt><dd>{{ c.phone || '—' }}</dd><dt>E-mail</dt><dd>{{ c.email || '—' }}</dd><dt>Inscrit le</dt><dd>{{ fmt.date(c.joined_at) }}</dd><dt>Approuvé le</dt><dd>{{ fmt.date(c.approved_at) }}</dd><dt>Dernière position</dt><dd>{{ fmt.dt(c.last_seen) }}</dd><dt>Missions actives</dt><dd>{{ c.active_missions }}</dd></dl></section>
-        <section class="card"><h2>Véhicule et zone</h2><dl class="dl"><dt>Véhicule</dt><dd>{{ VEH[c.vehicle] || '—' }}</dd><dt>Zone</dt><dd>{{ c.zone || '—' }}</dd><dt>Pièces exigées</dt><dd>{{ c.required_documents.map(t => c.doc_types[t]).join(', ') }}</dd><dt>Dossier</dt><dd><Badge :s="c.documents_status" /></dd></dl></section>
+        <section class="card"><h2>Véhicule et zone</h2><dl class="dl"><dt>Véhicule</dt><dd>{{ VEH[c.vehicle] || '—' }}</dd><dt>Zone</dt><dd>{{ c.zone || '—' }}</dd><dt>Vérification</dt><dd>Approuvé par la plateforme</dd></dl></section>
       </div>
-      <section class="card stack" aria-label="Demandes ouvertes"><h2 style="margin:0">Demandes ouvertes (particuliers et commerçants)</h2>
-        <p class="small muted" style="margin:0">{{ c.independent ? 'Livreur indépendant : les demandes ouvertes sont sa seule source de missions.' : 'Sans votre autorisation, ce livreur salarié ne reçoit pas les demandes des particuliers et commerçants hors de vos clients.' }}<template v-if="c.marketplace_at"> Dernier changement : {{ fmt.dt(c.marketplace_at) }}.</template></p>
-        <Switch :model-value="!!c.marketplace" :disabled="!can('couriers.verify') || busy || (c.status !== 'approved' && !c.marketplace)" label="Autoriser les demandes ouvertes" @update:model-value="market" />
-        <p v-if="c.status !== 'approved' && !c.marketplace" class="small muted" style="margin:0">Validez d’abord le dossier du livreur.</p>
+      <section class="card stack" aria-label="Colis des particuliers"><h2 style="margin:0">Colis des particuliers et petits commerçants</h2>
+        <p class="small muted" style="margin:0">Il faut deux accords : le vôtre ici, et celui du livreur dans son application.<template v-if="c.marketplace_at"> Dernier changement : {{ fmt.dt(c.marketplace_at) }}.</template></p>
+        <Switch :model-value="!!c.marketplace" :disabled="!can('couriers.verify') || busy || (c.status !== 'approved' && !c.marketplace)" label="Autoriser ce livreur" @update:model-value="market" />
+        <p class="small" style="margin:0">Accord du livreur : <strong>{{ c.marketplace_opt_in ? 'activé' : 'non activé' }}</strong> · {{ c.marketplace && c.marketplace_opt_in ? 'reçoit les colis des particuliers' : 'ne reçoit pas les colis des particuliers' }}</p>
       </section>
       <section class="card"><h2>Journal des décisions</h2><div v-if="!c.decisions.length" class="muted">Aucune décision.</div>
         <ul class="timeline"><li v-for="(x, i) in c.decisions" :key="i"><strong>{{ DEC[x.decision] || x.decision }}</strong> <span class="small muted">· {{ x.actor || 'Système' }} · {{ fmt.dt(x.at) }}</span><div v-if="x.reason" class="small">{{ x.reason }}</div></li></ul></section>
     </template>
-    <section v-if="tab === 'documents'" class="card stack">
-      <div v-if="!c.documents.length" class="muted">Aucun document déposé.</div>
-      <div v-for="x in c.documents" :key="x.id" class="row between"><span><strong>{{ x.label }}</strong> · {{ x.name }} <span class="small muted">{{ fmt.size(x.size) }} · {{ fmt.dt(x.at) }}</span></span><Badge :s="x.status" /></div>
-      <Btn v-if="can('couriers.verify')" kind="o" :to="'/pro/livreurs/' + c.id + '/verification'">Ouvrir la vérification</Btn>
-    </section>
     <section v-if="tab === 'missions'" class="card">
       <DataTable :cols="mcols" :rows="c.recent" clickable empty-text="Aucune mission." @row="(r) => router.push('/pro/missions/' + r.id)">
         <template #c-status="{ row }"><Badge :s="row.status" :label="row.status_label" /></template><template #c-created_at="{ row }">{{ fmt.dt(row.created_at) }}</template>
@@ -51,10 +43,10 @@
       </DataTable>
       <Btn kind="t" to="/pro/reversements-livreurs">Voir reversements</Btn>
     </section>
-    <Modal v-if="susp" :title="susp === 'suspend' ? 'Suspendre ' + c.name : 'Réactiver ' + c.name" @close="susp = ''">
-      <div v-if="susp === 'suspend'" class="alert alert-warn">Le livreur ne recevra plus de missions. Ses missions actives restent à réattribuer ; son historique et ses gains sont conservés.</div>
+    <Modal v-if="susp" :title="'Retirer ' + c.name + ' de la flotte'" @close="susp = ''">
+      <div class="alert alert-warn">Le livreur quitte votre entreprise et redevient indépendant sur la plateforme ; son compte n'est pas supprimé. Impossible s'il a une mission en cours ou un solde non versé.</div>
       <Field v-model="reason" label="Motif (10 caractères minimum)" type="textarea" required :error="errors.reason" />
-      <template #foot><Btn kind="o" @click="susp = ''">Annuler</Btn><Btn :kind="susp === 'suspend' ? 'r' : 'g'" :loading="busy" @click="suspend">Confirmer</Btn></template>
+      <template #foot><Btn kind="o" @click="susp = ''">Annuler</Btn><Btn kind="r" :loading="busy" @click="release">Retirer</Btn></template>
     </Modal>
   </template>
 </template>
@@ -67,16 +59,16 @@ import { can, Btn, Kpi, Badge, Tabs, Field, Modal, DataTable, Switch, useLoad, u
 
 const route = useRoute(), router = useRouter();
 const VEH = { foot: 'À pied', bike: 'Vélo', moto: 'Moto', car: 'Voiture', van: 'Fourgon' };
-const DEC = { approved: 'Dossier approuvé', rejected: 'Dossier refusé', on_hold: 'Mis en attente', suspended: 'Suspendu', reactivated: 'Réactivé', document_approved: 'Pièce validée', document_correction: 'Correction demandée' };
+const DEC = { joined: 'A rejoint la flotte', left: 'A quitté la flotte', removed: 'Retiré de la flotte', registered: 'Inscription', approved: 'Approuvé par la plateforme', rejected: 'Dossier refusé', on_hold: 'Mis en attente', suspended: 'Suspendu', reactivated: 'Réactivé', document_approved: 'Pièce validée', document_correction: 'Correction demandée' };
 const { data, error, load } = useLoad(() => get('/tenant/couriers/' + route.params.id));
 const c = computed(() => data.value?.data);
 const tab = ref('general');
-const tabs = computed(() => [{ value: 'general', label: 'Général' }, { value: 'documents', label: 'Documents' }, { value: 'missions', label: 'Missions' }, ...(can('payouts.read') ? [{ value: 'payments', label: 'Paiements' }] : [])]);
+const tabs = computed(() => [{ value: 'general', label: 'Général' }, { value: 'missions', label: 'Missions' }, ...(can('payouts.read') ? [{ value: 'payments', label: 'Paiements' }] : [])]);
 const mcols = [{ key: 'reference', label: 'Référence' }, { key: 'destination', label: 'Destination' }, { key: 'status', label: 'Statut' }, { key: 'created_at', label: 'Créée' }];
 const pcols = [{ key: 'reference', label: 'Lot' }, { key: 'net_xof', label: 'Net', right: true, fmt: fmt.xof }, { key: 'status', label: 'État' }, { key: 'paid_at', label: 'Versé le' }];
 const susp = ref(''), reason = ref('');
 const { busy, errors, run } = useAction();
-async function suspend() { try { await run(() => post('/tenant/couriers/' + c.value.id + '/suspension', { action: susp.value, reason: reason.value }), { success: 'Statut mis à jour.' }); susp.value = ''; reason.value = ''; load(); } catch {} }
-async function market(allowed) { try { await run(() => post('/tenant/couriers/' + c.value.id + '/marketplace', { allowed }), { success: allowed ? 'Demandes ouvertes autorisées.' : 'Demandes ouvertes désactivées.' }); load(); } catch {} }
+async function release() { try { await run(() => post('/tenant/couriers/' + c.value.id + '/release', { reason: reason.value }), { success: 'Livreur retiré de votre flotte.' }); susp.value = ''; router.push('/pro/livreurs'); } catch {} }
+async function market(allowed) { try { await run(() => post('/tenant/couriers/' + c.value.id + '/marketplace', { allowed }), { success: allowed ? 'Autorisé : le livreur doit aussi l’activer dans son application.' : 'Colis des particuliers désactivés.' }); load(); } catch {} }
 onMounted(load);
 </script>

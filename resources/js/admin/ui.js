@@ -42,6 +42,8 @@ const STATUS = {
   correction: ['Correction demandée', 'warn'], on_hold: ['En attente', 'warn'], visible: ['Visible', 'success'], hidden: ['Masqué', 'muted'], restricted: ['Restreint', 'error'],
   assigned: ['Attribuée', 'info'], done: ['Terminée', 'success'], escalated: ['Escaladée', 'info'], superseded: ['Remplacée', 'muted'], settled: ['Reversé', 'success'], online: ['En ligne', 'success'], offline: ['Hors ligne', 'muted'],
   searching: ['Recherche', 'warn'], matched: ['Attribuée', 'success'],
+  // livreurs (D43)
+  submitted: ['Pièces déposées', 'info'], missing: ['Pièces manquantes', 'muted'], declined: ['Refusée', 'muted'], accepted: ['Acceptée', 'success'],
   low: ['Basse', 'muted'], normal: ['Normale', 'info'], high: ['Haute', 'warn'], urgent: ['Urgente', 'error'],
 };
 export const statusLabel = (s) => (STATUS[s] || [s])[0];
