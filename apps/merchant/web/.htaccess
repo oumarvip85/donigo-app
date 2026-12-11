@@ -1,4 +1,4 @@
-# Application commerçant (Flutter web). Les routes profondes retombent sur Laravel (/entreprise/{any}).
+# Application Expéditeur (particuliers et commerçants) (Flutter web). Les routes profondes retombent sur Laravel (/expediteur/{any}).
 <IfModule mod_headers.c>
     Header always set Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
     Header always set X-Frame-Options "DENY"

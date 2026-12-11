@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/api.dart';
 import '../core/files.dart';
+import '../core/portals.dart';
 import '../core/theme.dart';
 import '../core/ui.dart';
 import '../router.dart';
@@ -29,8 +30,15 @@ class Logo extends StatelessWidget {
       ),
       const SizedBox(height: 10),
       const Text(
-        'Espace expéditeurs',
+        'Particuliers et commerçants',
+        textAlign: TextAlign.center,
         style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
+      ),
+      const SizedBox(height: 4),
+      const Text(
+        'Envoyez vos colis avec un livreur proche',
+        textAlign: TextAlign.center,
+        style: TextStyle(color: C.muted),
       ),
     ],
   );
@@ -50,6 +58,11 @@ Widget centered(List<Widget> children) => SafeArea(
     ),
   ),
 );
+
+const _portals = [
+  ('Entreprise de livraison ?', 'Espace entreprises', '/pro/connexion'),
+  ('Vous êtes livreur ?', 'Espace livreurs', '/livreur/connexion'),
+];
 
 // ---------- B01 ----------
 class LoginScreen extends StatefulWidget {
@@ -92,7 +105,7 @@ class _LoginScreenState extends State<LoginScreen> {
           mainAxisSize: MainAxisSize.min,
           children: [
             const Text(
-              'Saisissez votre e-mail professionnel : si un compte existe, un lien de réinitialisation vous est envoyé.',
+              'Saisissez votre e-mail : si un compte existe, un lien de réinitialisation vous est envoyé.',
             ),
             const SizedBox(height: 12),
             Field(
@@ -156,11 +169,18 @@ class _LoginScreenState extends State<LoginScreen> {
           const SizedBox(height: 8),
           Btn('Mot de passe oublié', kind: K.t, onPressed: forgot),
           const Divider(height: 32),
+          const Text(
+            'Pas encore de compte ? Inscription simple, sans organisation ni document.',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: C.muted),
+          ),
+          const SizedBox(height: 8),
           Btn(
             'Créer un compte',
-            kind: K.t,
+            kind: K.o,
             onPressed: () => context.go('/inscription'),
           ),
+          const OtherPortals(_portals),
         ]),
       ),
     );
@@ -513,7 +533,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
     ),
     const SizedBox(height: 6),
     const Text(
-      'Particulier ou commerçant : un compte suffit pour envoyer des colis avec un livreur proche. Le compte professionnel (factures, lots, transporteurs) est facultatif et s’ouvre ensuite.',
+      'Particulier ou petit commerçant : une inscription simple suffit pour trouver un livreur. Aucune organisation, aucun document.',
       style: TextStyle(color: C.muted),
     ),
     const SizedBox(height: 12),
@@ -576,7 +596,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
           : null,
     ),
     Btn('Continuer', loading: busy, onPressed: register),
-    Btn('Se connecter', kind: K.t, onPressed: () => context.go('/connexion')),
+    Btn('J’ai déjà un compte', kind: K.t, onPressed: () => context.go('/connexion')),
+    const OtherPortals(_portals),
   ];
 
   List<Widget> verifyStep() => [

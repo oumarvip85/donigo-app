@@ -185,6 +185,9 @@ class SupportController extends Controller
             if (! $internal) {
                 $ticket->update(['status' => 'pending', 'last_reply_at' => now(), 'agent_read_at' => now()]);
                 Platform::emit('ticket.message', 'ticket', $ticket->public_id, $ticket->company_id);
+                if ($ticket->requester_role === 'customer' && ($u = \App\Models\User::find($ticket->requester_user_id))) {
+                    \App\Support\Tenant::notifyUser($u, 'ticket', 'Nouvelle réponse à '.$ticket->reference, 's:/aide/discussions/'.$ticket->public_id);
+                }
             }
             Platform::audit($r->user(), $internal ? 'ticket.internal_note' : 'ticket.replied', 'ticket', $ticket->public_id, companyId: $ticket->company_id);
         });

@@ -537,6 +537,10 @@ class ClientController extends TenantController
             return $c;
         });
         Platform::emit('claim.'.$d['action'], 'claim', $c->public_id, $c->company_id);
+        $labels = ['request_info' => 'complément demandé', 'approve' => 'approuvée', 'reject' => 'refusée', 'escalate' => 'transmise à la plateforme'];
+        if (isset($labels[$d['action']]) && ($req = \App\Models\DeliveryRequest::where('shipment_id', $c->shipment_id)->with('sender')->first()) && $req->sender) {
+            Tenant::notifyUser($req->sender, 'claim', 'Réclamation '.$c->reference.' : '.$labels[$d['action']], 's:/reclamations/'.$c->public_id, $d['body'] ?? null);
+        }
         Tenant::audit($r, 'claim.'.$d['action'], 'claim', $c->reference, after: ['status' => $c->status, 'amount' => $c->amount_approved_xof], reason: $d['body'] ?? null);
 
         return response()->json(['data' => ['status' => $c->status]]);
@@ -641,7 +645,7 @@ class ClientController extends TenantController
             if ($t->requester_user_id && $t->merchant_id) {
                 (((User::find($t->requester_user_id)?->preferences ?? [])['notify_support'] ?? true) === false) ?: \App\Models\InboxNotification::create(['user_id' => $t->requester_user_id, 'type' => 'support', 'title' => 'Nouvelle réponse à '.$t->reference, 'link' => 'b:'.$t->merchant_id.':/assistance/'.$t->public_id]);
             } elseif ($t->requester_user_id) {
-                Tenant::notifyUser(User::find($t->requester_user_id), 'ticket', 'Nouvelle réponse à '.$t->reference);
+                Tenant::notifyUser(User::find($t->requester_user_id), 'ticket', 'Nouvelle réponse à '.$t->reference, $t->requester_role === 'customer' ? 's:/aide/discussions/'.$t->public_id : null);
             }
         }
         Tenant::audit($r, $internal ? 'ticket.internal_note' : 'ticket.replied', 'ticket', $t->reference);

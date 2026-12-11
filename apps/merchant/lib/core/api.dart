@@ -201,10 +201,18 @@ class Api {
     String path,
     Map<String, String> fields,
     List<UploadFile> files,
+  ) => multipartWithKey(path, fields, files, idemKey());
+
+  /// Envoi multipart avec clé d'idempotence fournie (réessai sans doublon).
+  Future<dynamic> multipartWithKey(
+    String path,
+    Map<String, String> fields,
+    List<UploadFile> files,
+    String key,
   ) async {
     await _maybeRefresh(path);
     final req = http.MultipartRequest('POST', _u(path))
-      ..headers.addAll(_headers(json: false, idem: idemKey()))
+      ..headers.addAll(_headers(json: false, idem: key))
       ..fields.addAll(fields);
     for (final f in files) {
       req.files.add(

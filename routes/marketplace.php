@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\Courier\CourierController as Cou;
+use App\Http\Controllers\Api\Courier\SenderAccountController as Acc;
 use App\Http\Controllers\Api\Courier\SenderController as Snd;
 use Illuminate\Support\Facades\Route;
 
@@ -27,6 +28,9 @@ Route::prefix('courier')->group(function () {
         Route::get('earnings', [Cou::class, 'earnings']);
         Route::get('notifications', [Cou::class, 'notifications']);
         Route::post('notifications/read', [Cou::class, 'readNotifications']);
+        Route::get('missions/{id}/messages', [Cou::class, 'messages'])->middleware('throttle:120,1,marketplace:c-messages');
+        Route::post('missions/{id}/messages', [Cou::class, 'sendMessage'])->middleware('throttle:30,1,marketplace:c-messages-send');
+        Route::get('missions/{id}/messages/{msg}/attachment', [Cou::class, 'messageAttachment']);
     });
 });
 
@@ -38,4 +42,38 @@ Route::prefix('sender')->middleware('token:sender')->group(function () {
     Route::post('requests/{id}/raise', [Snd::class, 'raise'])->middleware('throttle:20,1,marketplace:requests-id-raise');
     Route::post('requests/{id}/counters/{offer}/accept', [Snd::class, 'acceptCounter'])->middleware('throttle:20,1,marketplace:requests-id-counters-offer-accept');
     Route::post('requests/{id}/cancel', [Snd::class, 'cancel'])->middleware('throttle:20,1,marketplace:requests-id-cancel');
+    Route::get('requests/{id}/messages', [Snd::class, 'messages'])->middleware('throttle:120,1,marketplace:s-messages');
+    Route::post('requests/{id}/messages', [Snd::class, 'sendMessage'])->middleware('throttle:30,1,marketplace:s-messages-send');
+    Route::get('requests/{id}/messages/{msg}/attachment', [Snd::class, 'messageAttachment']);
+    Route::get('requests/{id}/proofs/{proof}', [Snd::class, 'proof']);
+    Route::post('requests/{id}/review', [Snd::class, 'review'])->middleware('throttle:10,1,marketplace:s-review');
+    Route::get('requests/{id}/receipt', [Snd::class, 'receipt'])->middleware('throttle:20,1,marketplace:s-receipt');
+    Route::post('requests/{id}/attempt', [Snd::class, 'attempt'])->middleware('throttle:10,1,marketplace:s-attempt');
+
+    Route::get('addresses', [Acc::class, 'addresses']);
+    Route::post('addresses', [Acc::class, 'saveAddress'])->middleware('throttle:30,1,marketplace:s-addr');
+    Route::put('addresses/{id}', [Acc::class, 'saveAddress'])->middleware('throttle:30,1,marketplace:s-addr');
+    Route::delete('addresses/{id}', [Acc::class, 'deleteAddress']);
+    Route::get('recipients', [Acc::class, 'recipients']);
+    Route::post('recipients', [Acc::class, 'saveRecipient'])->middleware('throttle:30,1,marketplace:s-rcp');
+    Route::put('recipients/{id}', [Acc::class, 'saveRecipient'])->middleware('throttle:30,1,marketplace:s-rcp');
+    Route::delete('recipients/{id}', [Acc::class, 'deleteRecipient']);
+    Route::get('claims', [Acc::class, 'claims']);
+    Route::post('claims', [Acc::class, 'openClaim'])->middleware('throttle:10,1,marketplace:s-claim');
+    Route::get('claims/{id}', [Acc::class, 'claim']);
+    Route::post('claims/{id}/info', [Acc::class, 'addClaimInfo'])->middleware('throttle:10,1,marketplace:s-claim-info');
+    Route::get('tickets', [Acc::class, 'tickets']);
+    Route::post('tickets', [Acc::class, 'openTicket'])->middleware('throttle:10,1,marketplace:s-ticket');
+    Route::get('tickets/{id}', [Acc::class, 'ticket']);
+    Route::post('tickets/{id}/reply', [Acc::class, 'replyTicket'])->middleware('throttle:20,1,marketplace:s-ticket-reply');
+    Route::post('tickets/{id}/close', [Acc::class, 'closeTicket']);
+    Route::get('files/{kind}/{id}/{index}', [Acc::class, 'attachment'])->whereIn('kind', ['claim', 'ticket'])->whereNumber('index');
+    Route::get('notifications', [Acc::class, 'notifications']);
+    Route::post('notifications/read', [Acc::class, 'readNotifications']);
+    Route::delete('notifications/{id}', [Acc::class, 'deleteNotification'])->whereNumber('id');
+    Route::get('profile', [Acc::class, 'profile']);
+    Route::put('profile', [Acc::class, 'updateProfile'])->middleware('throttle:10,1,marketplace:s-profile');
+    Route::put('preferences', [Acc::class, 'updatePreferences']);
+    Route::post('password', [Acc::class, 'changePassword'])->middleware('throttle:5,1,marketplace:s-password');
+    Route::post('account/delete', [Acc::class, 'deleteAccount'])->middleware('throttle:3,1,marketplace:s-delete');
 });

@@ -5,12 +5,14 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
 
-Route::get('/', fn () => response()->view('status'));
+Route::get('/', fn () => response()->view('portal'));
 
 Route::view('/admin/{any?}', 'console', ['space' => 'admin'])->where('any', '.*');
 Route::view('/pro/{any?}', 'console', ['space' => 'pro'])->where('any', '.*');
-// Applications Flutter web : commerçant (B) dans public/entreprise, livreur (L) dans public/livreur ; les fichiers existants sont servis directement, le reste retombe sur index.html.
-foreach (['entreprise', 'livreur'] as $app) {
+// Ancienne adresse de l'application Expéditeur : redirection permanente.
+Route::get('/entreprise/{any?}', fn (?string $any = null) => redirect('/expediteur/'.($any ?? ''), 301))->where('any', '.*');
+// Applications Flutter web : Expéditeur (particuliers et commerçants) dans public/expediteur, Livreur dans public/livreur ; les fichiers existants sont servis directement, le reste retombe sur index.html.
+foreach (['expediteur', 'livreur'] as $app) {
     Route::get('/'.$app.'/{any?}', function () use ($app) {
         $f = public_path($app.'/index.html');
         abort_unless(is_file($f), 404);

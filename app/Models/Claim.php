@@ -24,4 +24,9 @@ class Claim extends Model
     {
         return ['attachments' => 'array', 'decided_at' => 'datetime', 'due_at' => 'datetime'];
     }
+
+    public function shipment(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    {
+        return $this->belongsTo(Shipment::class);
+    }
 }

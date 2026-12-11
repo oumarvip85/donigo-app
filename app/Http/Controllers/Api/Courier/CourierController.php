@@ -340,6 +340,7 @@ class CourierController extends Controller
             'parcel' => $s->snapshot['parcel'] ?? ['description' => $s->content_label],
             'price_xof' => $s->price_xof, 'commission_xof' => intdiv($s->price_xof * $bps, 10000), 'payment_mode' => $s->snapshot['payment_mode'] ?? null, 'payment_status' => $s->payment_status,
             'cod_amount_xof' => $s->cod_amount_xof, 'proof_policy' => $s->snapshot['proof_policy'] ?? ['photo'],
+            'returning' => in_array($s->status, ['RETURN_PENDING', 'RETURNING', 'RETURNED'], true), 'due_at' => $s->due_at, 'unread_messages' => \App\Models\ShipmentMessage::where(['shipment_id' => $s->id, 'author_side' => 'sender'])->whereNull('read_at')->count(),
             'events' => ShipmentEvent::where('shipment_id', $s->id)->orderBy('occurred_at')->get(['type', 'to_status', 'note', 'occurred_at']),
         ]]);
     }
@@ -359,13 +360,32 @@ class CourierController extends Controller
         }
         $s = ShipmentFlow::courierAction($s, $c, $d['action'], $payload);
         Platform::audit($r->user(), 'mission.'.$d['action'], 'shipment', $s->public_id, companyId: $s->company_id, role: '—');
-        if ($s->owner_type === 'customer' && ($u = User::find($s->owner_id))) {
-            $label = ['start_pickup' => 'Le livreur est en route vers le point de collecte', 'arrive_pickup' => 'Le livreur est arrivé au point de collecte', 'collect' => 'Colis collecté',
-                'start_dropoff' => 'Colis en route vers la destination', 'arrive_dropoff' => 'Le livreur est arrivé à destination', 'deliver' => 'Colis livré', 'fail_attempt' => 'Tentative de livraison échouée'][$d['action']] ?? null;
-            $label && Tenant::notifyUser($u, 'shipment', $label.' — '.$s->reference);
-        }
-
         return $this->mission($r, $id);
+    }
+
+    // ---------- L19 messagerie avec l'expéditeur ----------
+    public function messages(Request $r, string $id)
+    {
+        $s = $this->mine($r, $id);
+
+        return response()->json(['data' => \App\Support\ShipmentChat::list($s, 'courier'), 'writable' => \App\Support\ShipmentChat::writable($s)]);
+    }
+
+    public function sendMessage(Request $r, string $id)
+    {
+        $d = $r->validate(['body' => 'nullable|string|max:2000', 'photo' => 'nullable|file|max:5120|mimes:jpg,jpeg,png']);
+        $s = $this->mine($r, $id);
+        if (! Assignment::where(['active_shipment_id' => $s->id, 'courier_id' => $this->c($r)->id])->exists() && ! in_array($s->status, ['DELIVERED', 'RETURNED'], true)) {
+            throw DomainError::forbidden('not_assigned', 'Mission non attribuée à ce livreur.');
+        }
+        $m = \App\Support\ShipmentChat::send($s, $r->user(), 'courier', $d['body'] ?? null, $r->file('photo'), $r->header('Idempotency-Key'));
+
+        return response()->json(['data' => ['id' => $m->public_id]], 201);
+    }
+
+    public function messageAttachment(Request $r, string $id, string $msg)
+    {
+        return \App\Support\ShipmentChat::attachment($this->mine($r, $id), $msg);
     }
 
     // ---------- L22 gains ----------

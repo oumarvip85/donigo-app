@@ -104,56 +104,56 @@ L29,Aide et sécurité,L29.png (780x1604),,,,,,,A_FAIRE
 L30,Aucune mission proche,L30.png (780x1604),/livreur/accueil,livreur,HomeScreen (vide),—,,E2E l-flow,FAIT
 L31,Hors ligne / indisponible,L31.png (780x1604),/livreur/accueil,livreur,HomeScreen (hors ligne),/api/v1/courier/availability,,E2E l-flow,FAIT
 L32,Mot de passe oublié,L32.png (780x1604),/livreur/connexion,public,LoginScreen (dialogue),/api/v1/courier/auth/forgot,,—,FAIT
-C01,Bienvenue,C01.png (780x1604),,,,,,,A_FAIRE
-C02,Connexion,C02.png (780x1604),,,,,,,A_FAIRE
-C03,Création de compte,C03.png (780x1696),,,,,,,A_FAIRE
-C04,Vérification du téléphone,C04.png (780x1604),,,,,,,A_FAIRE
-C05,Mot de passe oublié,C05.png (780x1604),,,,,,,A_FAIRE
-C06,Accueil,C06.png (780x1604),,,,,,,A_FAIRE
-C07,Adresse de collecte (1/6),C07.png (780x2226),,,,,,,A_FAIRE
-C08,Destination et destinataire (2/6),C08.png (780x1686),,,,,,,A_FAIRE
-C09,Taille et poids (3/6),C09.png (780x1604),,,,,,,A_FAIRE
-C10,Contenu du colis (4/6),C10.png (780x1604),,,,,,,A_FAIRE
-C11,Protection / assurance (5/6),C11.png (780x1604),,,,,,,A_FAIRE
-C12,Vitesse de livraison (6/6),C12.png (780x1604),,,,,,,A_FAIRE
-C13,Programmer un créneau,C13.png (780x1604),,,,,,,A_FAIRE
-C14,Devis,C14.png (780x1604),,,,,,,A_FAIRE
-C15,Paiement,C15.png (780x1604),,,,,,,A_FAIRE
-C16,Livraison réservée,C16.png (780x1604),,,,,,,A_FAIRE
-C17,Livreur attribué,C17.png (780x1604),,,,,,,A_FAIRE
-C18,Suivi en direct,C18.png (780x1976),,,,,,,A_FAIRE
-C19,Messagerie livreur,C19.png (780x1604),,,,,,,A_FAIRE
-C20,Détails de livraison,C20.png (780x1604),,,,,,,A_FAIRE
-C21,Colis livré / preuve de remise,C21.png (780x1604),,,,,,,A_FAIRE
-C22,Évaluer le livreur,C22.png (780x1604),,,,,,,A_FAIRE
-C23,Reçu,C23.png (780x1604),,,,,,,A_FAIRE
-C24,Mes livraisons,C24.png (780x1604),,,,,,,A_FAIRE
-C25,Livraison passée,C25.png (780x1604),,,,,,,A_FAIRE
-C26,Adresses enregistrées,C26.png (780x1604),,,,,,,A_FAIRE
-C27,Ajouter / modifier une adresse,C27.png (780x2308),,,,,,,A_FAIRE
-C28,Destinataires,C28.png (780x1604),,,,,,,A_FAIRE
-C29,Ajouter / modifier un destinataire,C29.png (780x1736),,,,,,,A_FAIRE
-C30,Compte professionnel,C30.png (780x1604),,,,,,,A_FAIRE
-C31,Factures,C31.png (780x1604),,,,,,,A_FAIRE
-C32,Codes promotionnels,C32.png (780x1604),,,,,,,A_FAIRE
-C33,Parrainage,C33.png (780x1604),,,,,,,A_FAIRE
-C34,Tentative de remise échouée,C34.png (780x1604),,,,,,,A_FAIRE
-C35,Réserver une relivraison,C35.png (780x1604),,,,,,,A_FAIRE
-C36,Relivraison confirmée,C36.png (780x1604),,,,,,,A_FAIRE
-C37,Ouvrir une réclamation,C37.png (780x1604),,,,,,,A_FAIRE
-C38,Suivi de réclamation,C38.png (780x1604),,,,,,,A_FAIRE
-C39,Retour à l'expéditeur,C39.png (780x1604),,,,,,,A_FAIRE
-C40,Notifications,C40.png (780x1604),,,,,,,A_FAIRE
-C41,Compte,C41.png (780x1604),,,,,,,A_FAIRE
-C42,Informations personnelles,C42.png (780x1604),,,,,,,A_FAIRE
-C43,Moyens de paiement,C43.png (780x1604),,,,,,,A_FAIRE
-C44,Ajouter une carte,C44.png (780x1630),,,,,,,A_FAIRE
-C45,Paramètres,C45.png (780x1604),,,,,,,A_FAIRE
-C46,Aide et FAQ,C46.png (780x1870),,,,,,,A_FAIRE
-C47,Chat assistance,C47.png (780x1604),,,,,,,A_FAIRE
-C48,Aucune livraison,C48.png (780x1604),,,,,,,A_FAIRE
-C49,Adresse non desservie,C49.png (780x1604),,,,,,,A_FAIRE
-C50,Hors connexion,C50.png (780x1604),,,,,,,A_FAIRE
+C01,Bienvenue,C01.png (780x1604),/,expéditeur,,,,"SenderAppTest, PortalTest, E2E c-flow",FAIT — Portail 3 espaces (portal.blade.php)
+C02,Connexion,C02.png (780x1604),/expediteur/connexion,expéditeur,,,,"SenderAppTest, PortalTest, E2E c-flow",FAIT
+C03,Création de compte,C03.png (780x1696),/expediteur/inscription,expéditeur,,,,"SenderAppTest, PortalTest, E2E c-flow",FAIT — sans organisation ni document
+C04,Vérification du téléphone,C04.png (780x1604),/expediteur/inscription,expéditeur,,,,"SenderAppTest, PortalTest, E2E c-flow",PARTIEL — vérification par e-mail ; SMS BLOQUÉ
+C05,Mot de passe oublié,C05.png (780x1604),/expediteur/connexion,expéditeur,,,,"SenderAppTest, PortalTest, E2E c-flow",FAIT — lien par e-mail
+C06,Accueil,C06.png (780x1604),/expediteur/expedier,expéditeur,,,,"SenderAppTest, PortalTest, E2E c-flow",FAIT
+C07,Adresse de collecte (1/6),C07.png (780x2226),/expediteur/demandes/nouvelle,expéditeur,,,,"SenderAppTest, PortalTest, E2E c-flow",FAIT — géoloc + carnet
+C08,Destination et destinataire (2/6),C08.png (780x1686),/expediteur/demandes/nouvelle,expéditeur,,,,"SenderAppTest, PortalTest, E2E c-flow",FAIT — carnet destinataires
+C09,Taille et poids (3/6),C09.png (780x1604),/expediteur/demandes/nouvelle,expéditeur,,,,"SenderAppTest, PortalTest, E2E c-flow",FAIT
+C10,Contenu du colis (4/6),C10.png (780x1604),/expediteur/demandes/nouvelle,expéditeur,,,,"SenderAppTest, PortalTest, E2E c-flow","FAIT — catégorie, valeur déclarée, restrictions"
+C11,Protection / assurance (5/6),C11.png (780x1604),,expéditeur,,,,,BLOQUÉ — assurance non configurée
+C12,Vitesse de livraison (6/6),C12.png (780x1604),/expediteur/demandes/nouvelle,expéditeur,,,,"SenderAppTest, PortalTest, E2E c-flow",PARTIEL — pas de grille de vitesse : prix proposé par l’expéditeur
+C13,Programmer un créneau,C13.png (780x1604),/expediteur/demandes/nouvelle,expéditeur,,,,"SenderAppTest, PortalTest, E2E c-flow",PARTIEL
+C14,Devis,C14.png (780x1604),/expediteur/demandes/:id,expéditeur,,,,"SenderAppTest, PortalTest, E2E c-flow",FAIT — offres et contre-offres
+C15,Paiement,C15.png (780x1604),/expediteur/demandes/nouvelle,expéditeur,,,,"SenderAppTest, PortalTest, E2E c-flow",PARTIEL — espèces ; paiement en ligne BLOQUÉ
+C16,Livraison réservée,C16.png (780x1604),/expediteur/demandes/:id,expéditeur,,,,"SenderAppTest, PortalTest, E2E c-flow",FAIT
+C17,Livreur attribué,C17.png (780x1604),/expediteur/demandes/:id,expéditeur,,,,"SenderAppTest, PortalTest, E2E c-flow",FAIT
+C18,Suivi en direct,C18.png (780x1976),/expediteur/demandes/:id,expéditeur,,,,"SenderAppTest, PortalTest, E2E c-flow",PARTIEL — statuts + position texte ; carte BLOQUÉ
+C19,Messagerie livreur,C19.png (780x1604),/expediteur/demandes/:id/messages,expéditeur,,,,"SenderAppTest, PortalTest, E2E c-flow",FAIT
+C20,Détails de livraison,C20.png (780x1604),/expediteur/demandes/:id,expéditeur,,,,"SenderAppTest, PortalTest, E2E c-flow",FAIT
+C21,Colis livré / preuve de remise,C21.png (780x1604),/expediteur/demandes/:id,expéditeur,,,,"SenderAppTest, PortalTest, E2E c-flow",FAIT — photos + code de remise
+C22,Évaluer le livreur,C22.png (780x1604),/expediteur/demandes/:id/avis,expéditeur,,,,"SenderAppTest, PortalTest, E2E c-flow",FAIT
+C23,Reçu,C23.png (780x1604),/expediteur/demandes/:id,expéditeur,,,,"SenderAppTest, PortalTest, E2E c-flow",FAIT — PDF si payé
+C24,Mes livraisons,C24.png (780x1604),/expediteur/livraisons,expéditeur,,,,"SenderAppTest, PortalTest, E2E c-flow",FAIT
+C25,Livraison passée,C25.png (780x1604),/expediteur/demandes/:id,expéditeur,,,,"SenderAppTest, PortalTest, E2E c-flow",FAIT
+C26,Adresses enregistrées,C26.png (780x1604),/expediteur/adresses,expéditeur,,,,"SenderAppTest, PortalTest, E2E c-flow",FAIT
+C27,Ajouter / modifier une adresse,C27.png (780x2308),/expediteur/adresses/nouvelle,expéditeur,,,,"SenderAppTest, PortalTest, E2E c-flow",FAIT
+C28,Destinataires,C28.png (780x1604),/expediteur/destinataires,expéditeur,,,,"SenderAppTest, PortalTest, E2E c-flow",FAIT
+C29,Ajouter / modifier un destinataire,C29.png (780x1736),/expediteur/destinataires/nouveau,expéditeur,,,,"SenderAppTest, PortalTest, E2E c-flow",FAIT
+C30,Compte professionnel,C30.png (780x1604),/expediteur/moncompte/pro,expéditeur,,,,"SenderAppTest, PortalTest, E2E c-flow",PARTIEL — renvoi vers espace pro
+C31,Factures,C31.png (780x1604),/expediteur/moncompte/recus,expéditeur,,,,"SenderAppTest, PortalTest, E2E c-flow",PARTIEL — reçus de course ; facturation fiscale non configurée
+C32,Codes promotionnels,C32.png (780x1604),/expediteur/moncompte/promotions,expéditeur,,,,,BLOQUÉ — non configuré
+C33,Parrainage,C33.png (780x1604),/expediteur/moncompte/parrainage,expéditeur,,,,,BLOQUÉ — non configuré
+C34,Tentative de remise échouée,C34.png (780x1604),/expediteur/demandes/:id,expéditeur,,,,"SenderAppTest, PortalTest, E2E c-flow",FAIT
+C35,Réserver une relivraison,C35.png (780x1604),/expediteur/demandes/:id/relivraison,expéditeur,,,,"SenderAppTest, PortalTest, E2E c-flow",FAIT
+C36,Relivraison confirmée,C36.png (780x1604),/expediteur/demandes/:id,expéditeur,,,,"SenderAppTest, PortalTest, E2E c-flow",FAIT
+C37,Ouvrir une réclamation,C37.png (780x1604),/expediteur/demandes/:id/reclamation,expéditeur,,,,"SenderAppTest, PortalTest, E2E c-flow",FAIT
+C38,Suivi de réclamation,C38.png (780x1604),/expediteur/reclamations/:id,expéditeur,,,,"SenderAppTest, PortalTest, E2E c-flow",FAIT
+C39,Retour à l'expéditeur,C39.png (780x1604),/expediteur/demandes/:id,expéditeur,,,,"SenderAppTest, PortalTest, E2E c-flow",FAIT
+C40,Notifications,C40.png (780x1604),/expediteur/alertes,expéditeur,,,,"SenderAppTest, PortalTest, E2E c-flow",FAIT
+C41,Compte,C41.png (780x1604),/expediteur/moncompte,expéditeur,,,,"SenderAppTest, PortalTest, E2E c-flow",FAIT
+C42,Informations personnelles,C42.png (780x1604),/expediteur/moncompte/profil,expéditeur,,,,"SenderAppTest, PortalTest, E2E c-flow",FAIT — changement de téléphone : mot de passe (SMS BLOQUÉ)
+C43,Moyens de paiement,C43.png (780x1604),/expediteur/moncompte/paiements,expéditeur,,,,,BLOQUÉ — paiement en ligne non configuré
+C44,Ajouter une carte,C44.png (780x1630),,expéditeur,,,,,BLOQUÉ — paiement par carte non configuré
+C45,Paramètres,C45.png (780x1604),/expediteur/moncompte/parametres,expéditeur,,,,"SenderAppTest, PortalTest, E2E c-flow",FAIT
+C46,Aide et FAQ,C46.png (780x1870),/expediteur/aide,expéditeur,,,,"SenderAppTest, PortalTest, E2E c-flow",FAIT
+C47,Chat assistance,C47.png (780x1604),/expediteur/aide/discussions/:id,expéditeur,,,,"SenderAppTest, PortalTest, E2E c-flow",FAIT — tickets support
+C48,Aucune livraison,C48.png (780x1604),/expediteur/livraisons,expéditeur,,,,"SenderAppTest, PortalTest, E2E c-flow",FAIT
+C49,Adresse non desservie,C49.png (780x1604),/expediteur/demandes/nouvelle,expéditeur,,,,"SenderAppTest, PortalTest, E2E c-flow",PARTIEL — pas de zone de couverture configurée
+C50,Hors connexion,C50.png (780x1604),/expediteur/livraisons,expéditeur,,,,"SenderAppTest, PortalTest, E2E c-flow",FAIT — cache hors connexion
 S25,"Facturation, commissions et rapprochement global",ABSENT (fiche textuelle seulement),/admin/rapprochement,plateforme (RBAC par permission),Reconciliation.vue,"/api/v1/platform/reconciliation, reconcile, flag",,PlatformGateTest + E2E Playwright,FAIT
 S26,Dossier et invitation d’une entreprise de livraison,ABSENT (fiche textuelle seulement),"/admin/partenaires/nouveau, /admin/partenaires/:id/dossier",plateforme (RBAC par permission),PartnerForm.vue,"/api/v1/merchant/partners (POST/PUT), documents, submit",,PlatformGateTest + E2E Playwright,FAIT
 D32,Encaissements à la livraison (COD),ABSENT (fiche textuelle seulement),/pro/cod,entreprise (RBAC tperm par permission),Cod.vue,/api/v1/tenant/cod,,TenantGateTest + E2E Playwright,FAIT

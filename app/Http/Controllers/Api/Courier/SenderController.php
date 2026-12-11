@@ -10,12 +10,26 @@ use App\Models\DeliveryRequest;
 use App\Models\IntegrationConfig;
 use App\Models\RequestOffer;
 use App\Models\ShipmentEvent;
+use App\Domain\ShipmentFlow;
+use App\Models\Proof;
+use App\Models\Review;
+use App\Models\Shipment;
+use App\Models\ShipmentMessage;
+use App\Support\DomainError;
+use App\Support\PdfDoc;
 use App\Support\Platform;
+use App\Support\ShipmentChat;
+use App\Support\Tenant;
+use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Http\Request;
 
 /** Application Expéditeur (D25/D26) : demandes ouvertes, contre-offres, suivi du livreur attribué. */
 class SenderController extends Controller
 {
+    public const CATEGORIES = ['documents' => 'Documents', 'clothes' => 'Vêtements', 'electronics' => 'Électronique', 'food' => 'Alimentation', 'other' => 'Autre'];
+
     private const PHONE = 'regex:/^\+225\s?\d{2}\s?\d{2}\s?\d{2}\s?\d{2}\s?\d{2}$/';
 
     private function owner(Request $r): array
@@ -42,6 +56,9 @@ class SenderController extends Controller
                 ['value' => 'cash_pickup', 'label' => 'Espèces à la collecte', 'available' => true],
                 ['value' => 'prepaid', 'label' => 'Paiement avant expédition (mobile money)', 'available' => IntegrationConfig::where('key', 'payments.aggregator')->where('status', 'active')->exists()],
             ],
+            'categories' => collect(self::CATEGORIES)->map(fn ($l, $v) => ['value' => $v, 'label' => $l])->values(),
+            'restrictions' => 'Interdits : armes, munitions, explosifs, produits inflammables, drogues et stupéfiants, médicaments sans ordonnance, animaux vivants, espèces et objets de valeur non déclarés, contrefaçons et tout objet illégal en Côte d\'Ivoire.',
+            'delivery_code_available' => true,
             'sizes' => [['value' => 'small', 'label' => 'Petit (enveloppe, sac à main)'], ['value' => 'medium', 'label' => 'Moyen (carton à chaussures)'], ['value' => 'large', 'label' => 'Grand (carton, sac de voyage)']],
         ]]);
     }
@@ -54,6 +71,7 @@ class SenderController extends Controller
             'dropoff_label' => 'required|string|max:255', 'dropoff_commune' => 'required|string|max:80', 'dropoff_lat' => 'nullable|numeric|between:-90,90', 'dropoff_lng' => 'nullable|numeric|between:-180,180|required_with:dropoff_lat',
             'recipient_name' => 'required|string|max:120', 'recipient_phone' => ['required', self::PHONE], 'dropoff_notes' => 'nullable|string|max:500',
             'parcel_size' => 'required|in:small,medium,large', 'parcel_description' => 'required|string|max:200', 'weight_g' => 'nullable|integer|min:1|max:200000', 'fragile' => 'boolean',
+            'content_category' => 'nullable|in:'.implode(',', array_keys(self::CATEGORIES)), 'declared_value_xof' => 'nullable|integer|min:0|max:100000000', 'require_delivery_code' => 'boolean',
             'proposed_price_xof' => 'required|integer|min:1|max:10000000', 'payment_mode' => 'required|in:cash_pickup,cash_delivery,prepaid',
             'scheduled_at' => 'nullable|date|after:now',
         ], ['pickup_phone.regex' => 'Format attendu : +225 suivi de 10 chiffres.', 'recipient_phone.regex' => 'Format attendu : +225 suivi de 10 chiffres.']);
@@ -61,6 +79,10 @@ class SenderController extends Controller
             $d[$k] = '+225'.preg_replace('/\D/', '', substr($d[$k], 4));
         }
         $d['fragile'] = (bool) ($d['fragile'] ?? false);
+        if ($d['require_delivery_code'] ?? false) {
+            $d['delivery_code'] = Crypt::encryptString((string) random_int(100000, 999999)); // à transmettre au destinataire par l'expéditeur
+        }
+        unset($d['require_delivery_code']);
         [$t, $o] = $this->owner($r);
         $req = Marketplace::create($r->user(), $t, $o, $d);
 
@@ -71,13 +93,22 @@ class SenderController extends Controller
     {
         [$t, $o] = $this->owner($r);
         Marketplace::tick();
+        $tabs = ['active' => fn ($q) => $q->where(fn ($w) => $w->where('status', 'searching')->orWhereHas('shipment', fn ($x) => $x->whereIn('status', ShipmentChat::OPEN))),
+            'done' => fn ($q) => $q->whereHas('shipment', fn ($x) => $x->whereIn('status', ['DELIVERED', 'RETURNED'])),
+            'cancelled' => fn ($q) => $q->where(fn ($w) => $w->whereIn('status', ['cancelled', 'expired'])->orWhereHas('shipment', fn ($x) => $x->where('status', 'CANCELLED')))];
         $page = DeliveryRequest::where(['owner_type' => $t, 'owner_id' => $o])->when($r->query('status'), fn ($q, $s) => $q->whereIn('status', (array) $s))
-            ->with('shipment:id,public_id,status')->latest('id')->paginate(20);
+            ->when(isset($tabs[$r->query('tab')]), fn ($q) => $tabs[$r->query('tab')]($q))
+            ->when(trim((string) $r->query('q')), function ($q, $term) {
+                $like = '%'.str_replace(['%', '_'], ['\\%', '\\_'], $term).'%';
+                $q->where(fn ($w) => $w->where('reference', 'like', $like)->orWhere('recipient_name', 'like', $like)->orWhere('dropoff_commune', 'like', $like)
+                    ->orWhereHas('shipment', fn ($x) => $x->where('reference', 'like', $like)));
+            })
+            ->with('shipment:id,public_id,reference,status')->latest('id')->paginate(20);
 
         return response()->json(['data' => collect($page->items())->map(fn ($q) => [
             'id' => $q->public_id, 'reference' => $q->reference, 'status' => $q->status, 'mode' => $q->mode, 'scheduled_at' => $q->scheduled_at,
-            'route' => $q->pickup_commune.' → '.$q->dropoff_commune, 'price_xof' => $q->agreed_price_xof ?? $q->proposed_price_xof,
-            'shipment_status' => $q->shipment?->status, 'created_at' => $q->created_at,
+            'route' => $q->pickup_commune.' – '.$q->dropoff_commune, 'recipient' => $q->recipient_name, 'price_xof' => $q->agreed_price_xof ?? $q->proposed_price_xof,
+            'shipment_reference' => $q->shipment?->reference, 'shipment_status' => $q->shipment?->status, 'created_at' => $q->created_at,
         ]), 'meta' => ['page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total()]]);
     }
 
@@ -110,6 +141,110 @@ class SenderController extends Controller
         return response()->json(['data' => $this->detail(Marketplace::cancel($this->find($r, $id), $r->user(), $d['reason']))]);
     }
 
+    private function shipment(Request $r, string $id): Shipment
+    {
+        $q = $this->find($r, $id);
+        if (! $q->shipment) {
+            throw DomainError::rule('no_shipment', 'Aucun livreur n\'est encore attribué à cette demande.');
+        }
+
+        return $q->shipment;
+    }
+
+    // ---------- C19 messagerie ----------
+    public function messages(Request $r, string $id)
+    {
+        $s = $this->shipment($r, $id);
+
+        return response()->json(['data' => ShipmentChat::list($s, 'sender'), 'writable' => ShipmentChat::writable($s)]);
+    }
+
+    public function sendMessage(Request $r, string $id)
+    {
+        $d = $r->validate(['body' => 'nullable|string|max:2000', 'photo' => 'nullable|file|max:5120|mimes:jpg,jpeg,png']);
+        $m = ShipmentChat::send($this->shipment($r, $id), $r->user(), 'sender', $d['body'] ?? null, $r->file('photo'), $r->header('Idempotency-Key'));
+
+        return response()->json(['data' => ['id' => $m->public_id]], 201);
+    }
+
+    public function messageAttachment(Request $r, string $id, string $msg)
+    {
+        return ShipmentChat::attachment($this->shipment($r, $id), $msg);
+    }
+
+    // ---------- C21 preuve ----------
+    public function proof(Request $r, string $id, string $proof)
+    {
+        $s = $this->shipment($r, $id);
+        $p = Proof::where('shipment_id', $s->id)->where('public_id', $proof)->whereIn('stage', ['delivery', 'attempt', 'return'])->whereNotNull('path')->firstOrFail();
+
+        return Storage::disk('local')->response($p->path, null, ['Cache-Control' => 'private, no-store']);
+    }
+
+    // ---------- C22 évaluation ----------
+    public function review(Request $r, string $id)
+    {
+        $d = $r->validate(['rating' => 'required|integer|between:1,5', 'tags' => 'array|max:3', 'tags.*' => 'in:punctuality,care,communication', 'comment' => 'nullable|string|max:1000']);
+        $s = $this->shipment($r, $id);
+        if ($s->status !== 'DELIVERED') {
+            throw DomainError::rule('not_delivered', 'Vous pourrez noter le livreur après la livraison.');
+        }
+        $v = DB::transaction(function () use ($s, $d) {
+            if (Review::where('shipment_id', $s->id)->lockForUpdate()->exists()) {
+                throw DomainError::conflict('already_reviewed', 'Vous avez déjà noté cette livraison.');
+            }
+            $tags = ['punctuality' => 'Ponctualité', 'care' => 'Soin', 'communication' => 'Communication'];
+            $comment = trim(implode(' · ', array_map(fn ($t) => $tags[$t], $d['tags'] ?? [])).(! empty($d['comment']) ? "\n".$d['comment'] : ''));
+            $v = Review::create(['company_id' => $s->company_id, 'shipment_id' => $s->id, 'courier_id' => $s->courier_id, 'rating' => $d['rating'], 'comment' => $comment ?: null]);
+            if ($s->courier_id) {
+                $avg = Review::where(['courier_id' => $s->courier_id, 'status' => 'visible'])->avg('rating');
+                CourierProfile::whereKey($s->courier_id)->update(['rating_x100' => $avg ? (int) round($avg * 100) : null]);
+            }
+
+            return $v;
+        });
+
+        return response()->json(['data' => ['id' => $v->public_id, 'rating' => $v->rating]], 201);
+    }
+
+    // ---------- C23 reçu ----------
+    public function receipt(Request $r, string $id)
+    {
+        $q = $this->find($r, $id);
+        $s = $this->shipment($r, $id);
+        if ($s->payment_status !== 'paid') {
+            throw DomainError::rule('not_paid', 'Le reçu est disponible une fois la course réglée.');
+        }
+        $c = CourierProfile::with('user:id,name', 'company:id,trade_name,legal_name,source')->find($s->courier_id);
+
+        return PdfDoc::download('pdf.sender-receipt', ['q' => $q, 's' => $s, 'c' => $c, 'payer' => $r->user()], 'recu-'.$s->reference.'.pdf');
+    }
+
+    // ---------- C34–C36, C39 après une tentative échouée ----------
+    public function attempt(Request $r, string $id)
+    {
+        $d = $r->validate(['decision' => 'required|in:retry,return', 'slot' => 'required_if:decision,retry|nullable|date|after:now|before:+14 days', 'note' => 'nullable|string|max:500']);
+        $s = $this->shipment($r, $id);
+        $s = DB::transaction(function () use ($s, $d, $r) {
+            $s = ShipmentFlow::lock($s);
+            if ($s->status !== 'FAILED_ATTEMPT') {
+                throw DomainError::conflict('invalid_transition', 'Action possible uniquement après une tentative de livraison échouée.');
+            }
+            if ($d['decision'] === 'retry') {
+                $slot = \Carbon\Carbon::parse($d['slot']);
+
+                return ShipmentFlow::move($s, 'RESCHEDULED', 'rescheduled', 'sender', $r->user()->id, 'Nouvelle tentative le '.$slot->timezone('Africa/Abidjan')->format('d/m/Y H:i').(! empty($d['note']) ? ' — '.$d['note'] : ''), ['due_at' => $slot]);
+            }
+
+            return ShipmentFlow::move($s, 'RETURN_PENDING', 'return_requested', 'sender', $r->user()->id, $d['note'] ?? 'Retour demandé par l\'expéditeur', ['return_reason' => $d['note'] ?? 'Demande de l\'expéditeur', 'return_address' => $s->origin_label]);
+        });
+        $cu = CourierProfile::with('user')->find($s->courier_id)?->user;
+        $cu && Tenant::notifyUser($cu, 'mission', ($s->status === 'RESCHEDULED' ? 'Nouvelle tentative programmée — ' : 'Retour à l\'expéditeur demandé — ').$s->reference, 'l:/missions/'.$s->public_id);
+        Platform::audit($r->user(), 'shipment.'.$d['decision'], 'shipment', $s->public_id, companyId: $s->company_id, role: '—');
+
+        return response()->json(['data' => $this->detail($this->find($r, $id))]);
+    }
+
     private function detail(DeliveryRequest $q): array
     {
         $q->refresh();
@@ -139,10 +274,36 @@ class SenderController extends Controller
             'proposed_price_xof' => $q->proposed_price_xof, 'agreed_price_xof' => $q->agreed_price_xof, 'payment_mode' => $q->payment_mode,
             'search' => $q->status === 'searching' ? ['wave' => $q->wave, 'couriers_contacted' => $offers->count(), 'declined' => $offers->where('status', 'declined')->count(), 'expires_at' => $q->expires_at] : null,
             'counters' => $counters, 'courier' => $courier, 'cancel_reason' => $q->cancel_reason,
+            'content' => ['category' => $q->content_category, 'category_label' => self::CATEGORIES[$q->content_category] ?? null, 'declared_value_xof' => $q->declared_value_xof],
+            'delivery_code' => $q->delivery_code && (! $s || ! in_array($s->status, ['DELIVERED', 'CANCELLED', 'RETURNED'], true)) ? Crypt::decryptString($q->delivery_code) : null,
+            'delivery_code_required' => (bool) $q->delivery_code,
+            'after_sale' => $s ? $this->afterSale($s) : null,
             'shipment' => $s ? ['id' => $s->public_id, 'reference' => $s->reference, 'status' => $s->status, 'pickup_code' => in_array($s->status, ['ASSIGNED', 'EN_ROUTE_PICKUP', 'ARRIVED_PICKUP'], true) ? ($s->pickup_code ?: $s->reference) : null,
-                'payment_status' => $s->payment_status, 'delivered_at' => $s->delivered_at,
-                'events' => ShipmentEvent::where('shipment_id', $s->id)->orderBy('occurred_at')->get(['type', 'to_status', 'occurred_at'])] : null,
+                'payment_status' => $s->payment_status, 'delivered_at' => $s->delivered_at, 'due_at' => $s->due_at, 'attempts' => $s->attempts,
+                'events' => ShipmentEvent::where('shipment_id', $s->id)->orderBy('occurred_at')->get(['type', 'to_status', 'note', 'occurred_at'])->map(fn ($e) => ['type' => $e->type, 'to_status' => $e->to_status,
+                    'note' => in_array($e->type, ['fail_attempt', 'rescheduled', 'return_requested', 'cancelled'], true) ? $e->note : null, 'occurred_at' => $e->occurred_at])] : null,
             'created_at' => $q->created_at,
+        ];
+    }
+
+    /** Preuves, évaluation, reçu, messagerie, réclamation et décision après échec : tout ce que l'expéditeur peut voir ou faire une fois la course attribuée. */
+    private function afterSale(Shipment $s): array
+    {
+        $proofs = Proof::where('shipment_id', $s->id)->whereIn('stage', ['delivery', 'attempt', 'return'])->orderBy('id')->get();
+        $review = Review::where('shipment_id', $s->id)->first();
+        $claim = \App\Models\Claim::where('shipment_id', $s->id)->latest('id')->first();
+        $fail = $s->status === 'FAILED_ATTEMPT' ? ShipmentEvent::where(['shipment_id' => $s->id, 'type' => 'fail_attempt'])->latest('id')->first() : null;
+
+        return [
+            'proofs' => $proofs->map(fn ($p) => ['id' => $p->public_id, 'stage' => $p->stage, 'type' => $p->type, 'has_file' => (bool) $p->path, 'created_at' => $p->created_at])->values(),
+            'review' => $review ? ['rating' => $review->rating, 'comment' => $review->comment, 'created_at' => $review->created_at] : null,
+            'can_review' => $s->status === 'DELIVERED' && ! $review,
+            'receipt_available' => $s->payment_status === 'paid',
+            'chat' => ['available' => (bool) $s->courier_id && ShipmentChat::writable($s), 'unread' => ShipmentMessage::where(['shipment_id' => $s->id, 'author_side' => 'courier'])->whereNull('read_at')->count()],
+            'claim' => $claim ? ['id' => $claim->public_id, 'reference' => $claim->reference, 'status' => $claim->status] : null,
+            'can_claim' => ! $claim && in_array($s->status, ['DELIVERED', 'RETURNED', 'FAILED_ATTEMPT', 'COLLECTED', 'EN_ROUTE_DROPOFF', 'ARRIVED_DROPOFF', 'RESCHEDULED', 'RETURN_PENDING', 'RETURNING'], true),
+            'failed_attempt' => $fail ? ['reason' => $fail->note, 'at' => $fail->occurred_at, 'decisions' => ['retry', 'return']] : null,
+            'can_cancel' => in_array($s->status, ['ASSIGNED', 'EN_ROUTE_PICKUP', 'ARRIVED_PICKUP'], true),
         ];
     }
 }

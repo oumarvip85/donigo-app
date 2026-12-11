@@ -92,7 +92,7 @@ class Marketplace
             if ($r->expires_at && $r->expires_at->lte(now())) {
                 $r->update(['status' => 'expired', 'version' => $r->version + 1]);
                 RequestOffer::where('request_id', $r->id)->whereIn('status', self::OPEN_OFFER)->update(['status' => 'withdrawn']);
-                Tenant::notifyUser($r->sender, 'request', 'Aucun livreur trouvé pour '.$r->reference, null, 'Vous pouvez relancer la demande, éventuellement avec un autre prix.');
+                Tenant::notifyUser($r->sender, 'request', 'Aucun livreur trouvé pour '.$r->reference, 's:/demandes/'.$r->public_id, 'Vous pouvez relancer la demande, éventuellement avec un autre prix.');
                 Platform::emit('request.expired', 'delivery_request', $r->public_id);
 
                 return $r;
@@ -190,7 +190,7 @@ class Marketplace
                     throw DomainError::rule('counter_too_low', 'La contre-offre doit être supérieure au prix proposé.');
                 }
                 $o->update(['status' => 'countered', 'counter_price_xof' => $price, 'responded_at' => now(), 'expires_at' => now()->addSeconds((int) self::cfg()['counter_ttl_seconds'])]);
-                Tenant::notifyUser($r->sender, 'request', 'Contre-offre pour '.$r->reference, null, number_format($price, 0, ',', ' ').' F CFA proposés par un livreur');
+                Tenant::notifyUser($r->sender, 'request', 'Contre-offre pour '.$r->reference, 's:/demandes/'.$r->public_id, number_format($price, 0, ',', ' ').' F CFA proposés par un livreur');
                 Platform::emit('request.countered', 'delivery_request', $r->public_id);
 
                 return $r;
@@ -323,7 +323,9 @@ class Marketplace
             'due_at' => $r->scheduled_at,
             'snapshot' => ['marketplace' => true, 'request' => $r->public_id, 'payment_mode' => $r->payment_mode, 'commission_bps' => (int) $cfg['commission_bps'],
                 'parcel' => ['size' => $r->parcel_size, 'fragile' => $r->fragile, 'description' => $r->parcel_description],
-                'pickup_notes' => $r->pickup_notes, 'dropoff_notes' => $r->dropoff_notes, 'proof_policy' => ['photo'], 'scheduled_at' => $r->scheduled_at?->toIso8601String()],
+                'pickup_notes' => $r->pickup_notes, 'dropoff_notes' => $r->dropoff_notes, 'proof_policy' => $r->delivery_code ? ['photo', 'otp'] : ['photo'], 'scheduled_at' => $r->scheduled_at?->toIso8601String(),
+                'content_category' => $r->content_category, 'declared_value_xof' => $r->declared_value_xof],
+            'delivery_otp_hash' => $r->delivery_code ? \Illuminate\Support\Facades\Hash::make(\Illuminate\Support\Facades\Crypt::decryptString($r->delivery_code)) : null,
         ]);
         ShipmentFlow::event($s, 'created', null, 'ASSIGNED', 'courier', $c->id, 'Demande '.$r->reference.' acceptée à '.$price.' F CFA');
         Assignment::create(['shipment_id' => $s->id, 'company_id' => $c->company_id, 'courier_id' => $c->id, 'kind' => 'delivery', 'status' => 'active', 'active_shipment_id' => $s->id,
@@ -331,7 +333,7 @@ class Marketplace
         $o->update(['status' => 'accepted', 'responded_at' => now()]);
         RequestOffer::where('request_id', $r->id)->where('id', '!=', $o->id)->whereIn('status', self::OPEN_OFFER)->update(['status' => 'withdrawn']);
         $r->update(['status' => 'matched', 'agreed_price_xof' => $price, 'shipment_id' => $s->id, 'matched_courier_id' => $c->id, 'version' => $r->version + 1]);
-        Tenant::notifyUser($r->sender, 'request', 'Livreur trouvé pour '.$r->reference, null, ($c->user?->name ?? 'Un livreur').' — '.number_format($price, 0, ',', ' ').' F CFA');
+        Tenant::notifyUser($r->sender, 'request', 'Livreur trouvé pour '.$r->reference, 's:/demandes/'.$r->public_id, ($c->user?->name ?? 'Un livreur').' — '.number_format($price, 0, ',', ' ').' F CFA');
         Tenant::notify($c->company_id, 'missions.read', 'shipment', 'Course acceptée par '.($c->user?->name ?? 'un livreur').' : '.$s->reference, '/pro/missions/'.$s->public_id, 'mk:'.$s->id);
         Platform::emit('request.matched', 'delivery_request', $r->public_id, $c->company_id, ['shipment' => $s->public_id]);
         if ($r->mode === 'scheduled') {
@@ -376,7 +378,7 @@ class Marketplace
                 }
                 $r->update(['reminders_sent' => array_merge($sent, [$due])]);
                 $when = $r->scheduled_at->timezone('Africa/Abidjan')->format('H:i');
-                Tenant::notifyUser($r->sender, 'request', 'Rappel : collecte de '.$r->reference.' à '.$when, null);
+                Tenant::notifyUser($r->sender, 'request', 'Rappel : collecte de '.$r->reference.' à '.$when, 's:/demandes/'.$r->public_id);
                 self::mail($r->sender, 'Rappel : livraison programmée à '.$when, 'Le livreur passera récupérer le colis '.$r->reference.' à '.$when.'.');
                 if ($c = CourierProfile::with('user')->find($r->matched_courier_id)) {
                     if ($c->user) {

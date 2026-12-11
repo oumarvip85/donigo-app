@@ -34,6 +34,7 @@
         <div v-if="errors.accept_terms" class="err" role="alert">{{ errors.accept_terms[0] }}</div>
         <Btn kind="p" type="submit" :loading="busy">Créer mon compte et mon dossier</Btn>
         <Btn kind="t" to="/pro/connexion">Déjà inscrit ? Se connecter</Btn>
+        <p class="small muted" style="margin:16px 0 0;text-align:center;line-height:1.8">Particulier ou petit commerçant&nbsp;? <a href="/expediteur/connexion" style="color:var(--primary-dark)">Espace expéditeurs</a><br>Livreur&nbsp;? <a href="/livreur/connexion" style="color:var(--primary-dark)">Espace livreurs</a></p>
       </form>
     </div>
   </div>

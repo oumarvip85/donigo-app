@@ -45,6 +45,7 @@ class ShipmentFlow
         'deliver' => [['EN_ROUTE_DROPOFF', 'ARRIVED_DROPOFF'], 'DELIVERED'],
         'fail_attempt' => [['EN_ROUTE_DROPOFF', 'ARRIVED_DROPOFF'], 'FAILED_ATTEMPT'],
         'start_return' => [['RETURN_PENDING'], 'RETURNING'],
+        'complete_return' => [['RETURNING'], 'RETURNED'],
     ];
 
     /** Création d'un envoi confirmé à partir d'un devis figé (utilisé par B/C et les jeux de test hors production). */
@@ -123,6 +124,15 @@ class ShipmentFlow
         if ($s->owner_type === 'merchant' && $to && $to !== $from && isset($notify[$to]) && $actorType !== 'merchant') {
             $kind = in_array($to, ['FAILED_ATTEMPT', 'CANCELLED', 'RETURNING'], true) ? 'incident' : 'shipment';
             \App\Support\Merchant::notify((int) $s->owner_id, 'shipments.read', $kind, 'Colis '.$s->reference.' '.$notify[$to], '/colis/'.$s->public_id, 'ship:'.$s->id.':'.$to);
+        }
+        // Expéditeur de la place de marché (particulier ou membre d'organisation) : notification personnelle vers sa demande.
+        $notifyMk = $notify + ['ASSIGNED' => 'attribué', 'EN_ROUTE_PICKUP' => 'pris en charge : le livreur arrive', 'ARRIVED_PICKUP' => 'livreur arrivé au point de collecte', 'RESCHEDULED' => 'relivraison programmée', 'RETURN_PENDING' => 'retour demandé'];
+        if (($s->snapshot['marketplace'] ?? false) && $to && $to !== $from && isset($notifyMk[$to]) && $actorType !== 'sender' && $type !== 'created') {
+            $req = \App\Models\DeliveryRequest::where('shipment_id', $s->id)->with('sender')->first();
+            if ($req?->sender && ! ((int) $req->sender_user_id === (int) $actorId && in_array($actorType, ['staff', 'sender'], true))) {
+                \App\Support\Tenant::notifyUser($req->sender, in_array($to, ['FAILED_ATTEMPT', 'CANCELLED', 'RETURNING'], true) ? 'incident' : 'shipment',
+                    'Colis '.$s->reference.' '.$notifyMk[$to], 's:/demandes/'.$req->public_id, $note && $to === 'FAILED_ATTEMPT' ? 'Motif : '.$note : null);
+            }
         }
     }
 
@@ -225,6 +235,15 @@ class ShipmentFlow
                 TourStop::where(['shipment_id' => $s->id, 'kind' => 'dropoff'])->update(['status' => 'done']);
                 $c->increment('missions_count');
                 self::postCourierEarning($s, $c);
+            }
+            if ($action === 'complete_return') {
+                $photo = $d['photo'] ?? null;
+                if (! $photo instanceof UploadedFile) {
+                    throw DomainError::rule('proof_required', 'Photo de remise à l\'expéditeur exigée.');
+                }
+                self::storeProof($s, 'return', 'photo', $photo, 'courier', $c->id);
+                $extra['incident_open'] = false;
+                self::releaseActive($s, 'Retour effectué', 'completed');
             }
             if ($action === 'fail_attempt') {
                 if (empty($d['reason'])) {

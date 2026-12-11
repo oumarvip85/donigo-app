@@ -12,6 +12,7 @@ import 'screens/finance.dart';
 import 'screens/money.dart';
 import 'screens/requests.dart';
 import 'screens/send.dart';
+import 'screens/sender.dart';
 import 'screens/shipment.dart';
 import 'screens/support.dart';
 import 'screens/team.dart';
@@ -34,6 +35,10 @@ extension Ctx on BuildContext {
 
 const _public = ['/connexion', '/inscription'];
 
+/// Espace expéditeur (place de marché, phase C) : accessible au particulier et au membre autorisé d'une organisation.
+const _senderPrefixes = ['/expedier', '/demandes', '/livraisons', '/alertes', '/moncompte', '/adresses', '/destinataires', '/reclamations', '/aide'];
+bool _isSender(String loc) => _senderPrefixes.any((p) => loc == p || loc.startsWith('$p/'));
+
 GoRouter buildRouter(Session s) => GoRouter(
   initialLocation: '/aujourdhui',
   refreshListenable: s,
@@ -50,19 +55,18 @@ GoRouter buildRouter(Session s) => GoRouter(
         return loc == '/choix' ? null : '/choix';
       case Stage.personal:
         // espace expéditeur particulier : demandes ouvertes + ouverture facultative d'un compte professionnel
-        if (loc == '/expedier' || loc.startsWith('/demandes') || loc == '/inscription') return null;
+        if (_isSender(loc) || loc == '/inscription') return null;
         return '/expedier';
       case Stage.app:
         if (s.pending &&
             loc != '/inscription' &&
             loc != '/compte' &&
             !loc.startsWith('/assistance') &&
-            loc != '/expedier' &&
-            !loc.startsWith('/demandes') &&
+            !_isSender(loc) &&
             loc != '/profil')
           return '/inscription';
         if (_public.contains(loc) && !(loc == '/inscription' && s.pending) ||
-            (loc == '/expedier' || loc.startsWith('/demandes')) && !s.can('shipments.create') ||
+            _isSender(loc) && !s.can('shipments.create') ||
             loc == '/choix' ||
             loc == '/chargement')
           return '/aujourdhui';
@@ -155,8 +159,30 @@ GoRouter buildRouter(Session s) => GoRouter(
           SendScreen(draft: st.uri.queryParameters['brouillon']),
     ),
     GoRoute(path: '/expedier', builder: (c, st) => const SenderHomeScreen()),
-    GoRoute(path: '/demandes/nouvelle', builder: (c, st) => const NewRequestScreen()),
+    GoRoute(path: '/demandes/nouvelle', builder: (c, st) => NewRequestScreen(from: st.uri.queryParameters['depuis'])),
     GoRoute(path: '/demandes/:id', builder: (c, st) => RequestScreen(id: st.pathParameters['id']!)),
+    GoRoute(path: '/demandes/:id/messages', builder: (c, st) => ChatScreen(id: st.pathParameters['id']!)),
+    GoRoute(path: '/demandes/:id/avis', builder: (c, st) => ReviewScreen(id: st.pathParameters['id']!)),
+    GoRoute(path: '/demandes/:id/relivraison', builder: (c, st) => RetryScreen(id: st.pathParameters['id']!)),
+    GoRoute(path: '/demandes/:id/reclamation', builder: (c, st) => NewClaimScreen(id: st.pathParameters['id']!)),
+    GoRoute(path: '/livraisons', builder: (c, st) => DeliveriesScreen(q: st.uri.queryParameters['q'])),
+    GoRoute(path: '/alertes', builder: (c, st) => const SenderNotificationsScreen()),
+    GoRoute(path: '/moncompte', builder: (c, st) => const SenderAccountScreen()),
+    GoRoute(path: '/moncompte/profil', builder: (c, st) => const ProfileEditScreen()),
+    GoRoute(path: '/moncompte/parametres', builder: (c, st) => const SenderSettingsScreen()),
+    GoRoute(path: '/moncompte/recus', builder: (c, st) => const ReceiptsScreen()),
+    GoRoute(path: '/moncompte/:kind', builder: (c, st) => InfoScreen(kind: st.pathParameters['kind']!)),
+    GoRoute(path: '/adresses', builder: (c, st) => AddressesScreen(pick: st.uri.queryParameters['choisir'] == '1')),
+    GoRoute(path: '/adresses/nouvelle', builder: (c, st) => const AddressEditScreen()),
+    GoRoute(path: '/adresses/:id', builder: (c, st) => AddressEditScreen(initial: st.extra as Map?)),
+    GoRoute(path: '/destinataires', builder: (c, st) => RecipientsScreen(pick: st.uri.queryParameters['choisir'] == '1')),
+    GoRoute(path: '/destinataires/nouveau', builder: (c, st) => const RecipientEditScreen()),
+    GoRoute(path: '/destinataires/:id', builder: (c, st) => RecipientEditScreen(initial: st.extra as Map?)),
+    GoRoute(path: '/reclamations', builder: (c, st) => const ClaimsScreen()),
+    GoRoute(path: '/reclamations/:id', builder: (c, st) => ClaimScreen(id: st.pathParameters['id']!)),
+    GoRoute(path: '/aide', builder: (c, st) => HelpScreen(section: st.uri.queryParameters['section'])),
+    GoRoute(path: '/aide/nouvelle', builder: (c, st) => SenderNewTicketScreen(request: st.uri.queryParameters['demande'], subject: st.uri.queryParameters['sujet'])),
+    GoRoute(path: '/aide/discussions/:id', builder: (c, st) => SenderTicketScreen(id: st.pathParameters['id']!)),
     GoRoute(path: '/equipe', builder: (c, st) => const TeamScreen()),
     GoRoute(
       path: '/factures/:id',

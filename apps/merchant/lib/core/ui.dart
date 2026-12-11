@@ -788,7 +788,12 @@ class LoaderState extends State<Loader> {
 
   void _onRoute() {
     final p = _loc();
-    if (p == widget.refreshPath && _last != p && mounted && data != null) reload();
+    if (p == widget.refreshPath && _last != p && mounted && data != null) {
+      // Notification émise pendant la navigation : recharger au frame suivant.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) reload();
+      });
+    }
     _last = p;
   }
 
@@ -799,6 +804,7 @@ class LoaderState extends State<Loader> {
   }
 
   Future<void> reload() async {
+    if (!mounted) return;
     setState(() {
       error = null;
       loading = data == null;

@@ -8,7 +8,7 @@
     <div class="panel">
       <form class="auth-card" novalidate @submit.prevent="submit">
         <div class="brand" style="padding:0"><span class="logo" aria-hidden="true">{{ session.brand.charAt(0) }}</span>{{ session.brand }}</div>
-        <h1 style="font-size:22px">Gestion logistique</h1>
+        <h1 style="font-size:22px">Espace entreprises de livraison</h1>
         <div v-if="route.query.expired" class="alert alert-info">Votre session a expiré. Reconnectez-vous.</div>
         <template v-if="step === 'password'">
           <Field v-model="email" label="E-mail" type="email" autocomplete="username" required :error="errors.email" />
@@ -24,6 +24,7 @@
           <Btn kind="t" @click="forgot = true">Mot de passe oublié</Btn>
           <p class="small muted" style="margin:8px 0 0">Votre entreprise n'est pas encore partenaire ?</p>
           <Btn kind="o" to="/pro/inscription">Déposer une candidature</Btn>
+          <p class="small muted" style="margin:16px 0 0;text-align:center;line-height:1.8">Particulier ou petit commerçant&nbsp;? <a href="/expediteur/connexion" style="color:var(--primary-dark)">Espace expéditeurs</a><br>Livreur&nbsp;? <a href="/livreur/connexion" style="color:var(--primary-dark)">Espace livreurs</a></p>
         </template>
         <template v-else>
           <p class="muted">Votre compte a accès à plusieurs entreprises. Choisissez celle à ouvrir.</p>

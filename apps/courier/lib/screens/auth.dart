@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/api.dart';
+import '../core/portals.dart';
 import '../core/theme.dart';
 import '../core/ui.dart';
 import '../router.dart';
@@ -136,11 +137,17 @@ class _LoginScreenState extends State<LoginScreen> {
             textAlign: TextAlign.center,
             style: TextStyle(color: C.muted, fontSize: 12),
           ),
+          const OtherPortals(_portals),
         ]),
       ),
     );
   }
 }
+
+const _portals = [
+  ('Vous envoyez des colis ?', 'Espace particuliers et commerçants', '/expediteur/connexion'),
+  ('Entreprise de livraison ?', 'Espace entreprises', '/pro/connexion'),
+];
 
 // ---------- Inscription indépendant ----------
 class RegisterScreen extends StatefulWidget {
@@ -230,6 +237,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
           ),
           textAlign: TextAlign.center,
         ),
+        const OtherPortals(_portals),
       ]),
     ),
   );

@@ -41,6 +41,8 @@
 | D34 | Langue de l'application forcée en français (messages de validation, authentification, réinitialisation traduits) | Aucun message anglais affiché. |
 | D35 | Expéditeur : une seule app (`/entreprise`) ; inscription simple (prénom, nom, téléphone, e-mail, mot de passe) puis espace personnel d'envoi ; compte professionnel facultatif ; réseau plateforme exclu des transporteurs B2B | Demande propriétaire (« une seule app »). |
 | D36 | Application Livreur distincte (`/livreur`, Flutter, Android/iOS prêts : permissions GPS et appareil photo) ; position envoyée toutes les 20 s en ligne ou en mission ; navigation par lien Google Maps (sans clé) | Demande propriétaire ; cartographie intégrée BLOQUÉ. |
+| D37 | Trois espaces distincts, chacun avec sa propre inscription et connexion : entreprises de livraison (`/pro`), particuliers et petits commerçants (`/expediteur`, inscription simple sans organisation ni document), livreurs (`/livreur`). Page `/` = portail de choix ; `/entreprise/*` redirigé (301) vers `/expediteur/*` | Demande propriétaire (« distinguer 3 formulaires »). |
+| D38 | Expéditeur : messagerie avec le livreur ouverte pendant la mission et 24 h après ; code de remise facultatif ; reçu PDF uniquement si paiement encaissé, sans mention fiscale | Pas de données fiscales configurées. |
 
 ## Écarts maquettes / spécification (S)
 - Mise en page à barre latérale 240 px et cartes KPI conservées ; contenus des tableaux alignés sur les champs réels de l'API.

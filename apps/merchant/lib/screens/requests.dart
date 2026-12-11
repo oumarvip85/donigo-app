@@ -7,9 +7,11 @@ import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../core/api.dart';
+import '../core/files.dart';
 import '../core/theme.dart';
 import '../core/ui.dart';
 import '../router.dart';
+import 'sender.dart';
 
 const _reqStatus = {
   'searching': ('Recherche d’un livreur', Tone.warn),
@@ -17,17 +19,7 @@ const _reqStatus = {
   'expired': ('Aucun livreur trouvé', Tone.neutral),
   'cancelled': ('Annulée', Tone.error),
 };
-const _shipStatus = {
-  'ASSIGNED': 'Livreur attribué',
-  'EN_ROUTE_PICKUP': 'Livreur en route vers vous',
-  'ARRIVED_PICKUP': 'Livreur arrivé au point de collecte',
-  'COLLECTED': 'Colis collecté',
-  'EN_ROUTE_DROPOFF': 'En route vers le destinataire',
-  'ARRIVED_DROPOFF': 'Livreur arrivé chez le destinataire',
-  'DELIVERED': 'Livré',
-  'FAILED_ATTEMPT': 'Tentative échouée',
-  'CANCELLED': 'Annulée',
-};
+const _shipStatus = shipStatusFr;
 const _veh = {'foot': 'À pied', 'bike': 'Vélo', 'moto': 'Moto', 'car': 'Voiture', 'van': 'Camionnette'};
 const _pay = {'cash_pickup': 'Espèces à la collecte', 'cash_delivery': 'Espèces à la livraison', 'prepaid': 'Payé en ligne'};
 
@@ -39,7 +31,7 @@ Future<void> _open(BuildContext context, String url) async {
   }
 }
 
-/// Accueil expéditeur : envoyer un colis avec un livreur proche, suivre ses demandes.
+/// Accueil expéditeur (C06) : envoyer un colis, suivre une livraison, livraison en cours, dernières demandes.
 class SenderHomeScreen extends StatelessWidget {
   const SenderHomeScreen({super.key});
 
@@ -47,34 +39,28 @@ class SenderHomeScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = SessionScope.of(context);
     final personal = s.stage.name == 'personal';
+    final track = TextEditingController();
     return Scaffold(
       appBar: AppBar(
+        automaticallyImplyLeading: false,
         title: Text(personal ? 'Bonjour ${s.user['first_name'] ?? s.user['name'] ?? ''}' : 'Livreur à la demande'),
         leading: personal ? null : IconButton(tooltip: 'Retour', icon: const Icon(Icons.arrow_back), onPressed: () => back(context, '/aujourdhui')),
         actions: [
-          if (personal)
-            PopupMenuButton<String>(
-              tooltip: 'Menu du compte',
-              onSelected: (v) async {
-                if (v == 'pro') context.go('/inscription');
-                if (v == 'out') await s.logout();
-              },
-              itemBuilder: (c) => const [
-                PopupMenuItem(value: 'pro', child: Text('Ouvrir un compte professionnel')),
-                PopupMenuItem(value: 'out', child: Text('Se déconnecter')),
-              ],
-            ),
+          IconButton(tooltip: 'Notifications', icon: const Icon(Icons.notifications_outlined), onPressed: () => context.push('/alertes')),
+          IconButton(tooltip: 'Aide', icon: const Icon(Icons.help_outline), onPressed: () => context.push('/aide')),
         ],
       ),
+      bottomNavigationBar: const SenderNav(0),
       body: Loader(
         refreshPath: '/expedier',
         load: () async {
-          final r = await Future.wait([s.api.get('/sender/config'), s.api.get('/sender/requests')]);
-          return {'config': (r[0] as Map)['data'], 'requests': (r[1] as Map)['data']};
+          final r = await Future.wait([s.api.get('/sender/config'), s.api.get('/sender/requests'), s.api.get('/sender/requests', {'tab': 'active'})]);
+          return {'config': (r[0] as Map)['data'], 'requests': (r[1] as Map)['data'], 'active': (r[2] as Map)['data']};
         },
         builder: (c, d, reload) {
           final cfg = d['config'] as Map;
           final rows = d['requests'] as List;
+          final active = d['active'] as List;
           return PageBody(
             children: [
               Container(
@@ -84,7 +70,7 @@ class SenderHomeScreen extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('Envoyer un colis', style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w800)),
+                    const Text('Où souhaitez-vous envoyer votre colis ?', style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w800)),
                     const SizedBox(height: 4),
                     const Text(
                       'Proposez votre prix : les livreurs disponibles les plus proches reçoivent la demande, acceptent ou proposent un autre prix.',
@@ -92,51 +78,44 @@ class SenderHomeScreen extends StatelessWidget {
                     ),
                     const SizedBox(height: 12),
                     if (cfg['open'] == true)
-                      Btn('Nouvelle demande', icon: Icons.add, onPressed: () => context.push('/demandes/nouvelle'))
+                      Btn('Envoyer un colis', icon: Icons.add, onPressed: () => context.push('/demandes/nouvelle'))
                     else
                       const Alert('Service de livreurs à la demande pas encore ouvert. Revenez bientôt.', tone: Tone.info),
                   ],
                 ),
               ),
-              if (personal)
-                Box(
-                  onTap: () => context.go('/inscription'),
-                  child: const ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: Icon(Icons.storefront_outlined),
-                    title: Text('Vous êtes une entreprise ?'),
-                    subtitle: Text('Ouvrez un compte professionnel : envois en lot, factures, transporteurs partenaires.'),
-                    trailing: Icon(Icons.chevron_right),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: track,
+                      decoration: const InputDecoration(labelText: 'Suivre un envoi (référence)', prefixIcon: Icon(Icons.search)),
+                      onSubmitted: (v) => v.trim().isEmpty ? null : context.push('/livraisons?q=${Uri.encodeComponent(v.trim())}'),
+                    ),
                   ),
+                  const SizedBox(width: 8),
+                  Btn('Suivre', kind: K.o, full: false, onPressed: () => track.text.trim().isEmpty ? null : context.push('/livraisons?q=${Uri.encodeComponent(track.text.trim())}')),
+                ],
+              ),
+              const SizedBox(height: 8),
+              if (active.isNotEmpty) ...[
+                H('En cours (${active.length})'),
+                for (final r in active.take(3)) DeliveryTile(r),
+              ],
+              Row(
+                children: [
+                  const Expanded(child: H('Dernières demandes')),
+                  if (rows.isNotEmpty) TextButton(onPressed: () => context.go('/livraisons'), child: const Text('Voir toutes')),
+                ],
+              ),
+              if (rows.isEmpty)
+                Empty(
+                  title: 'Aucune livraison',
+                  text: 'Vos envois apparaîtront ici avec leur suivi.',
+                  icon: Icons.local_shipping_outlined,
+                  action: cfg['open'] == true ? Btn('Envoyer mon premier colis', full: false, onPressed: () => context.push('/demandes/nouvelle')) : null,
                 ),
-              const H('Mes demandes'),
-              if (rows.isEmpty) const Empty(title: 'Aucune demande', text: 'Vos envois apparaîtront ici avec leur suivi.', icon: Icons.local_shipping_outlined),
-              for (final r in rows)
-                Box(
-                  onTap: () => context.push('/demandes/${r['id']}'),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text('${r['route']}'.replaceAll('→', '–'), style: const TextStyle(fontWeight: FontWeight.w700)),
-                            Text(
-                              '${r['reference']} · ${r['scheduled_at'] != null ? 'Prévue ${Fmt.dt(r['scheduled_at'])}' : Fmt.dt(r['created_at'])}',
-                              style: const TextStyle(color: C.muted, fontSize: 13),
-                            ),
-                            const SizedBox(height: 6),
-                            r['shipment_status'] != null
-                                ? Pill(_shipStatus[r['shipment_status']] ?? '${r['shipment_status']}', tone: shipmentTone('${r['shipment_status']}'))
-                                : Pill(_reqStatus[r['status']]?.$1 ?? '${r['status']}', tone: _reqStatus[r['status']]?.$2 ?? Tone.neutral),
-                          ],
-                        ),
-                      ),
-                      Text(Fmt.xof(r['price_xof']), style: const TextStyle(fontWeight: FontWeight.w700)),
-                      const Icon(Icons.chevron_right),
-                    ],
-                  ),
-                ),
+              for (final r in rows.where((x) => !active.any((y) => y['id'] == x['id'])).take(5)) DeliveryTile(r),
             ],
           );
         },
@@ -147,20 +126,24 @@ class SenderHomeScreen extends StatelessWidget {
 
 /// Nouvelle demande : collecte (position GPS), livraison, colis, moment, prix proposé, paiement.
 class NewRequestScreen extends StatefulWidget {
-  const NewRequestScreen({super.key});
+  const NewRequestScreen({super.key, this.from});
+  /// Réexpédier (C25) : reprend adresses, destinataire et colis d'une demande passée, sans son prix.
+  final String? from;
   @override
   State<NewRequestScreen> createState() => _NewRequestScreenState();
 }
 
 class _NewRequestScreenState extends State<NewRequestScreen> {
   final c = {
-    for (final k in ['pickup_label', 'pickup_commune', 'pickup_contact', 'pickup_phone', 'pickup_notes', 'dropoff_label', 'dropoff_commune', 'recipient_name', 'recipient_phone', 'dropoff_notes', 'parcel_description', 'weight', 'price'])
+    for (final k in ['pickup_label', 'pickup_commune', 'pickup_contact', 'pickup_phone', 'pickup_notes', 'dropoff_label', 'dropoff_commune', 'recipient_name', 'recipient_phone', 'dropoff_notes', 'parcel_description', 'weight', 'price', 'declared'])
       k: TextEditingController(),
   };
   Map? cfg;
   Object? loadErr;
   String size = 'small', pay = 'cash_delivery';
-  bool fragile = false, later = false, busy = false, locating = false;
+  bool fragile = false, later = false, busy = false, locating = false, code = false, remember = false;
+  String? category;
+  double? dLat, dLng;
   double? lat, lng;
   int? accuracy;
   DateTime? when;
@@ -180,14 +163,79 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
   Future<void> load() async {
     try {
       final r = await context.session.api.get('/sender/config') as Map;
+      Map? prev;
+      if (widget.from != null) prev = ((await context.session.api.get('/sender/requests/${widget.from}')) as Map)['data'] as Map;
+      Map? home;
+      if (prev == null) {
+        final a = ((await context.session.api.get('/sender/addresses')) as Map)['data'] as List;
+        home = a.cast<Map?>().firstWhere((x) => x?['is_default'] == true, orElse: () => null);
+      }
       setState(() {
         cfg = r['data'] as Map;
         loadErr = null;
+        if (home != null) usePickup(home);
+        if (prev != null) {
+          final p = prev['pickup'] as Map, d = prev['dropoff'] as Map, pa = prev['parcel'] as Map;
+          c['pickup_label']!.text = '${p['label']}';
+          c['pickup_commune']!.text = '${p['commune']}';
+          c['pickup_contact']!.text = '${p['contact'] ?? ''}';
+          c['pickup_phone']!.text = '${p['phone'] ?? '+225'}';
+          c['pickup_notes']!.text = '${p['notes'] ?? ''}';
+          lat = (p['lat'] as num?)?.toDouble();
+          lng = (p['lng'] as num?)?.toDouble();
+          c['dropoff_label']!.text = '${d['label']}';
+          c['dropoff_commune']!.text = '${d['commune']}';
+          c['recipient_name']!.text = '${d['recipient'] ?? ''}';
+          c['recipient_phone']!.text = '${d['phone'] ?? '+225'}';
+          c['dropoff_notes']!.text = '${d['notes'] ?? ''}';
+          c['parcel_description']!.text = '${pa['description'] ?? ''}';
+          size = '${pa['size'] ?? 'small'}';
+          fragile = pa['fragile'] == true;
+          category = (prev['content'] as Map?)?['category'] as String?;
+          code = prev['delivery_code_required'] == true;
+        }
       });
     } catch (e) {
       setState(() => loadErr = e);
     }
   }
+
+  void usePickup(Map a) {
+    c['pickup_label']!.text = [a['address'], if (a['landmark'] != null) a['landmark']].join(', ');
+    c['pickup_commune']!.text = '${a['commune']}';
+    if (a['contact_name'] != null) c['pickup_contact']!.text = '${a['contact_name']}';
+    if (a['phone'] != null) c['pickup_phone']!.text = '${a['phone']}';
+    if (a['notes'] != null) c['pickup_notes']!.text = '${a['notes']}';
+    lat = (a['lat'] as num?)?.toDouble();
+    lng = (a['lng'] as num?)?.toDouble();
+    accuracy = null;
+  }
+
+  void useDropoff(Map a) {
+    c['dropoff_label']!.text = [a['address'], if (a['landmark'] != null) a['landmark']].join(', ');
+    c['dropoff_commune']!.text = '${a['commune']}';
+    if (a['notes'] != null) c['dropoff_notes']!.text = '${a['notes']}';
+    dLat = (a['lat'] as num?)?.toDouble();
+    dLng = (a['lng'] as num?)?.toDouble();
+  }
+
+  void useRecipient(Map r) {
+    c['recipient_name']!.text = '${r['name']}';
+    c['recipient_phone']!.text = '${r['phone']}';
+    if (r['address'] != null) c['dropoff_label']!.text = [r['address'], if (r['landmark'] != null) r['landmark']].join(', ');
+    if (r['commune'] != null) c['dropoff_commune']!.text = '${r['commune']}';
+    if (r['notes'] != null) c['dropoff_notes']!.text = '${r['notes']}';
+    remember = false;
+  }
+
+  void restrictions() => showDialog(
+    context: context,
+    builder: (x) => AlertDialog(
+      title: const Text('Objets interdits'),
+      content: Text('${cfg?['restrictions'] ?? ''}'),
+      actions: [FilledButton(onPressed: () => Navigator.pop(x), child: const Text('J’ai compris'))],
+    ),
+  );
 
   Future<void> locate() async {
     setState(() => locating = true);
@@ -230,13 +278,21 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
       final r = await context.session.api.post('/sender/requests', {
         'pickup_label': v('pickup_label'), 'pickup_commune': v('pickup_commune'), 'pickup_lat': lat, 'pickup_lng': lng,
         'pickup_contact': v('pickup_contact'), 'pickup_phone': c['pickup_phone']!.text.replaceAll(' ', ''), 'pickup_notes': v('pickup_notes'),
-        'dropoff_label': v('dropoff_label'), 'dropoff_commune': v('dropoff_commune'), 'recipient_name': v('recipient_name'),
+        'dropoff_label': v('dropoff_label'), 'dropoff_commune': v('dropoff_commune'), 'dropoff_lat': dLat, 'dropoff_lng': dLng, 'recipient_name': v('recipient_name'),
         'recipient_phone': c['recipient_phone']!.text.replaceAll(' ', ''), 'dropoff_notes': v('dropoff_notes'),
         'parcel_size': size, 'parcel_description': v('parcel_description'), 'fragile': fragile,
+        'content_category': category, 'declared_value_xof': int.tryParse(c['declared']!.text.replaceAll(RegExp(r'\D'), '')), 'require_delivery_code': code,
         'weight_g': v('weight') == null ? null : ((double.tryParse(v('weight')!.replaceAll(',', '.')) ?? 0) * 1000).round(),
         'proposed_price_xof': int.tryParse(c['price']!.text.replaceAll(RegExp(r'\D'), '')),
         'payment_mode': pay, 'scheduled_at': later ? when!.toUtc().toIso8601String() : null,
       }) as Map;
+      if (remember && v('recipient_name') != null) {
+        final parts = v('recipient_name')!.split(' ');
+        await context.session.api.post('/sender/recipients', {
+          'first_name': parts.first, 'last_name': parts.length > 1 ? parts.sublist(1).join(' ') : null, 'phone': c['recipient_phone']!.text.replaceAll(' ', ''),
+          'commune': v('dropoff_commune'), 'address': v('dropoff_label'), 'notes': v('dropoff_notes'),
+        }).catchError((_) => null); // demande déjà créée : l'enregistrement du contact est facultatif
+      }
       if (mounted) context.pushReplacement('/demandes/${(r['data'] as Map)['id']}');
     } on ApiError catch (e) {
       setState(() {
@@ -254,7 +310,7 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Nouvelle demande'),
+        title: Text(widget.from != null ? 'Réexpédier' : 'Envoyer un colis'),
         leading: IconButton(tooltip: 'Retour', icon: const Icon(Icons.arrow_back), onPressed: () => back(context, '/expedier')),
       ),
       body: cfg == null
@@ -278,19 +334,64 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
                     ],
                   ),
                 ),
-                Btn(lat != null ? 'Actualiser ma position' : 'Utiliser ma position actuelle', kind: K.o, icon: Icons.my_location, loading: locating, onPressed: locate),
+                Row(
+                  children: [
+                    Expanded(child: Btn(lat != null ? 'Actualiser ma position' : 'Me géolocaliser', kind: K.o, icon: Icons.my_location, loading: locating, onPressed: locate)),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Btn('Adresse enregistrée', kind: K.o, icon: Icons.bookmark_outline, onPressed: () async {
+                        final a = await context.push<Map>('/adresses?choisir=1');
+                        if (a != null) setState(() => usePickup(a));
+                      }),
+                    ),
+                  ],
+                ),
                 const SizedBox(height: 12),
                 Field('Adresse de collecte', controller: c['pickup_label'], required: true, hint: 'Quartier, rue, repère', error: fields['pickup_label']),
                 Field('Commune de collecte', controller: c['pickup_commune'], required: true, hint: 'Ex. Cocody', error: fields['pickup_commune']),
                 Field('Contact à la collecte', controller: c['pickup_contact'], required: true, error: fields['pickup_contact']),
                 Field('Téléphone à la collecte', controller: c['pickup_phone'], required: true, keyboard: TextInputType.phone, error: fields['pickup_phone']),
                 Field('Indications pour le livreur (facultatif)', controller: c['pickup_notes'], error: fields['pickup_notes']),
-                _section('Livraison'),
+                _section('Destinataire et livraison'),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Btn('Choisir un destinataire', kind: K.o, icon: Icons.people_outline, onPressed: () async {
+                        final r = await context.push<Map>('/destinataires?choisir=1');
+                        if (r != null) setState(() => useRecipient(r));
+                      }),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Btn('Adresse enregistrée', kind: K.o, icon: Icons.bookmark_outline, onPressed: () async {
+                        final a = await context.push<Map>('/adresses?choisir=1');
+                        if (a != null) setState(() => useDropoff(a));
+                      }),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
                 Field('Adresse de livraison', controller: c['dropoff_label'], required: true, hint: 'Quartier, rue, repère', error: fields['dropoff_label']),
                 Field('Commune de livraison', controller: c['dropoff_commune'], required: true, hint: 'Ex. Marcory', error: fields['dropoff_commune']),
                 Field('Nom du destinataire', controller: c['recipient_name'], required: true, error: fields['recipient_name']),
                 Field('Téléphone du destinataire', controller: c['recipient_phone'], required: true, keyboard: TextInputType.phone, error: fields['recipient_phone']),
                 Field('Indications de livraison (facultatif)', controller: c['dropoff_notes'], error: fields['dropoff_notes']),
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  controlAffinity: ListTileControlAffinity.leading,
+                  value: remember,
+                  activeColor: C.primary,
+                  onChanged: (v) => setState(() => remember = v ?? false),
+                  title: const Text('Mémoriser ce destinataire'),
+                ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  value: code,
+                  activeThumbColor: C.primary,
+                  onChanged: (v) => setState(() => code = v),
+                  title: const Text('Exiger un code de remise'),
+                  subtitle: const Text('Un code à 6 chiffres vous est affiché : transmettez-le au destinataire. Le livreur doit le saisir pour terminer la livraison.'),
+                ),
                 _section('Colis'),
                 Select<String>(
                   'Taille',
@@ -300,7 +401,22 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
                   error: fields['parcel_size'],
                   onChanged: (v) => setState(() => size = v ?? 'small'),
                 ),
-                Field('Contenu', controller: c['parcel_description'], required: true, hint: 'Ex. documents, vêtements', error: fields['parcel_description']),
+                const Text('Catégorie', style: TextStyle(fontWeight: FontWeight.w600)),
+                Chips<String?>(
+                  items: {for (final x in (cfg!['categories'] as List? ?? [])) '${x['value']}': '${x['label']}'},
+                  value: category,
+                  onChanged: (v) => setState(() => category = v),
+                ),
+                Field('Description du contenu', controller: c['parcel_description'], required: true, hint: 'Ex. 2 chemises, un dossier', error: fields['parcel_description']),
+                Field(
+                  'Valeur déclarée en F CFA (facultatif)',
+                  controller: c['declared'],
+                  keyboard: TextInputType.number,
+                  formatters: [FilteringTextInputFormatter.digitsOnly],
+                  help: 'Utile en cas de réclamation. Aucune assurance n’est proposée pour le moment.',
+                  error: fields['declared_value_xof'],
+                ),
+                Align(alignment: Alignment.centerLeft, child: TextButton.icon(onPressed: restrictions, icon: const Icon(Icons.block, size: 18), label: const Text('Voir les objets interdits'))),
                 Field('Poids approximatif en kg (facultatif)', controller: c['weight'], keyboard: const TextInputType.numberWithOptions(decimal: true), error: fields['weight_g']),
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
@@ -369,7 +485,7 @@ class _RequestScreenState extends State<RequestScreen> {
     _poll = Timer.periodic(const Duration(seconds: 5), (_) {
       final st = d?['status'];
       final ship = (d?['shipment'] as Map?)?['status'];
-      if (st == 'searching' || (st == 'matched' && ship != 'DELIVERED' && ship != 'CANCELLED')) load();
+      if (st == 'searching' || (st == 'matched' && !['DELIVERED', 'CANCELLED', 'RETURNED'].contains(ship))) load();
     });
   }
 
@@ -458,6 +574,7 @@ class _RequestScreenState extends State<RequestScreen> {
     final courier = d['courier'] as Map?;
     final search = d['search'] as Map?;
     final counters = (d['counters'] as List?) ?? [];
+    final after = d['after_sale'] as Map?;
     final rs = _reqStatus[st];
     return PageBody(
       bottom: st == 'searching' || st == 'expired' || (st == 'matched' && ['ASSIGNED', 'EN_ROUTE_PICKUP', 'ARRIVED_PICKUP'].contains(s?['status']))
@@ -539,6 +656,46 @@ class _RequestScreenState extends State<RequestScreen> {
               ],
             ),
           ),
+        if (d['delivery_code'] != null)
+          Box(
+            color: C.infoSoft,
+            child: Column(
+              children: [
+                const Text('Code de remise à transmettre au destinataire', style: TextStyle(color: C.plum)),
+                const SizedBox(height: 6),
+                Text('${d['delivery_code']}', semanticsLabel: 'Code de remise ${'${d['delivery_code']}'.split('').join(' ')}', style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800, letterSpacing: 6)),
+                const Text('Le livreur ne le connaît pas : le destinataire le lui donne à la remise.', style: TextStyle(color: C.muted, fontSize: 12)),
+              ],
+            ),
+          ),
+        if (after != null && after['failed_attempt'] != null)
+          Box(
+            color: C.warnSoft,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Row(children: [Icon(Icons.report_problem_outlined, color: C.warn), SizedBox(width: 8), Text('Livraison impossible', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16))]),
+                const SizedBox(height: 4),
+                Text('Motif : ${after['failed_attempt']['reason'] ?? 'non précisé'} · ${Fmt.dt(after['failed_attempt']['at'])}'),
+                const Text('Choisissez la suite : nouvelle tentative avec le même livreur, ou retour du colis à l’adresse de collecte.'),
+                const SizedBox(height: 10),
+                Btn('Programmer une nouvelle tentative', icon: Icons.event_repeat, onPressed: () async {
+                  await context.push('/demandes/${widget.id}/relivraison');
+                  await load();
+                }),
+                const SizedBox(height: 8),
+                Btn('Demander le retour', kind: K.o, icon: Icons.undo, loading: busy, onPressed: () async {
+                  if (await ask(context, 'Retour à l’expéditeur ?', 'Le livreur rapporte le colis à l’adresse de collecte. Cette décision est définitive.', ok: 'Demander le retour')) {
+                    if (mounted) await post('/attempt', {'decision': 'return'}, 'Retour demandé au livreur.');
+                  }
+                }),
+                TextButton(onPressed: () => context.push('/aide/nouvelle?demande=${widget.id}&sujet=${Uri.encodeComponent('Tentative échouée ${s?['reference'] ?? ''}')}'), child: const Text('Contacter l’assistance')),
+              ],
+            ),
+          ),
+        if (s != null && s['status'] == 'RESCHEDULED') Alert('Nouvelle tentative prévue le ${Fmt.dt(s['due_at'])}.', tone: Tone.info),
+        if (s != null && ['RETURN_PENDING', 'RETURNING'].contains(s['status'])) const Alert('Le livreur rapporte le colis à l’adresse de collecte. Préparez-vous à le récupérer.', tone: Tone.warn),
+        if (s != null && s['status'] == 'RETURNED') const Alert('Colis rapporté à l’adresse de collecte.', tone: Tone.neutral),
         if (courier != null)
           Box(
             child: Column(
@@ -555,6 +712,15 @@ class _RequestScreenState extends State<RequestScreen> {
                   runSpacing: 8,
                   children: [
                     if (courier['phone'] != null) Btn('Appeler', icon: Icons.call, full: false, small: true, onPressed: () => _open(context, 'tel:${courier['phone']}')),
+                    if (after?['chat']?['available'] == true || ((after?['chat']?['unread'] ?? 0) as num) > 0)
+                      Badge(
+                        isLabelVisible: ((after?['chat']?['unread'] ?? 0) as num) > 0,
+                        label: Text('${after?['chat']?['unread'] ?? 0}'),
+                        child: Btn('Message', icon: Icons.chat_bubble_outline, kind: K.o, full: false, small: true, onPressed: () async {
+                          await context.push('/demandes/${widget.id}/messages');
+                          await load();
+                        }),
+                      ),
                     if (courier['position'] != null)
                       Btn(
                         'Voir sur la carte',
@@ -575,11 +741,66 @@ class _RequestScreenState extends State<RequestScreen> {
               KV('Collecte', '${d['pickup']['label']}, ${d['pickup']['commune']}'),
               KV('Livraison', '${d['dropoff']['label']}, ${d['dropoff']['commune']}'),
               KV('Destinataire', '${d['dropoff']['recipient']} · ${d['dropoff']['phone']}'),
-              KV('Colis', '${d['parcel']['description']}${d['parcel']['fragile'] == true ? ' · fragile' : ''}'),
+              KV('Colis', [d['content']?['category_label'], d['parcel']['description'], if (d['parcel']['fragile'] == true) 'fragile'].where((x) => x != null).join(' · ')),
+              if (d['content']?['declared_value_xof'] != null) KV('Valeur déclarée', Fmt.xof(d['content']['declared_value_xof'])),
               KV(d['agreed_price_xof'] != null ? 'Prix convenu' : 'Prix proposé', Fmt.xof(d['agreed_price_xof'] ?? d['proposed_price_xof']), bold: true),
               KV('Paiement', '${_pay[d['payment_mode']] ?? d['payment_mode']}${s?['payment_status'] == 'paid' ? ' · réglé' : ''}'),
             ],
           ),
+        ),
+        if (after != null && s?['status'] == 'DELIVERED') ...[
+          const H('Preuve de remise'),
+          Box(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Livré le ${Fmt.dt(s?['delivered_at'])} à ${d['dropoff']['recipient']}', style: const TextStyle(fontWeight: FontWeight.w700)),
+                if ((after['proofs'] as List).any((p) => p['type'] == 'otp')) const Text('Code de remise validé.', style: TextStyle(color: C.success)),
+                const SizedBox(height: 8),
+                for (final p in (after['proofs'] as List).where((p) => p['has_file'] == true && p['stage'] == 'delivery'))
+                  AuthImage('/sender/requests/${widget.id}/proofs/${p['id']}', label: 'Photo de remise'),
+                if (!(after['proofs'] as List).any((p) => p['has_file'] == true)) const Text('Aucune photo disponible.', style: TextStyle(color: C.muted)),
+              ],
+            ),
+          ),
+        ],
+        if (after != null && s?['status'] == 'RETURNED')
+          for (final p in (after['proofs'] as List).where((p) => p['has_file'] == true && p['stage'] == 'return')) AuthImage('/sender/requests/${widget.id}/proofs/${p['id']}', label: 'Photo du retour'),
+        if (after != null && after['review'] != null)
+          Box(child: Text('Votre note : ${'★' * (after['review']['rating'] as num).toInt()}${after['review']['comment'] != null ? '\n${after['review']['comment']}' : ''}')),
+        if (after != null) ...[
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              if (after['can_review'] == true) Btn('Noter le livreur', icon: Icons.star_outline, full: false, onPressed: () async {
+                await context.push('/demandes/${widget.id}/avis');
+                await load();
+              }),
+              if (after['receipt_available'] == true)
+                Btn('Télécharger le reçu', icon: Icons.receipt_long_outlined, kind: K.o, full: false, onPressed: () async {
+                  final f = await act(context, () => context.session.api.download('/sender/requests/${widget.id}/receipt'));
+                  if (f != null) await openDownload(f);
+                }),
+              if (after['claim'] != null)
+                Btn('Réclamation ${after['claim']['reference']}', icon: Icons.gavel_outlined, kind: K.o, full: false, onPressed: () => context.push('/reclamations/${after['claim']['id']}')),
+              if (after['can_claim'] == true)
+                Btn('Signaler un problème', icon: Icons.report_outlined, kind: K.t, full: false, onPressed: () => context.push('/demandes/${widget.id}/reclamation')),
+            ],
+          ),
+          const SizedBox(height: 8),
+        ],
+        Wrap(
+          spacing: 8,
+          children: [
+            if (['cancelled', 'expired'].contains(st) || ['DELIVERED', 'RETURNED', 'CANCELLED'].contains(s?['status']))
+              TextButton.icon(onPressed: () => context.push('/demandes/nouvelle?depuis=${widget.id}'), icon: const Icon(Icons.replay), label: const Text('Réexpédier')),
+            TextButton.icon(
+              onPressed: () => context.push('/aide/nouvelle?demande=${widget.id}&sujet=${Uri.encodeComponent('Livraison ${s?['reference'] ?? d['reference']}')}'),
+              icon: const Icon(Icons.support_agent),
+              label: const Text('Aide'),
+            ),
+          ],
         ),
         if (s != null) ...[
           const H('Suivi'),
@@ -589,7 +810,7 @@ class _RequestScreenState extends State<RequestScreen> {
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.circle, size: 10, color: C.primary),
               title: Text(_shipStatus[e['to_status']] ?? '${e['to_status'] ?? e['type']}'),
-              subtitle: Text(Fmt.dt(e['occurred_at'])),
+              subtitle: Text([Fmt.dt(e['occurred_at']), if (e['note'] != null) '${e['note']}'].join(' · ')),
             ),
         ],
       ],
