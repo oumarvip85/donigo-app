@@ -25,6 +25,11 @@
         <section class="card"><h2>Profil</h2><dl class="dl"><dt>Téléphone</dt><dd>{{ c.phone || '—' }}</dd><dt>E-mail</dt><dd>{{ c.email || '—' }}</dd><dt>Inscrit le</dt><dd>{{ fmt.date(c.joined_at) }}</dd><dt>Approuvé le</dt><dd>{{ fmt.date(c.approved_at) }}</dd><dt>Dernière position</dt><dd>{{ fmt.dt(c.last_seen) }}</dd><dt>Missions actives</dt><dd>{{ c.active_missions }}</dd></dl></section>
         <section class="card"><h2>Véhicule et zone</h2><dl class="dl"><dt>Véhicule</dt><dd>{{ VEH[c.vehicle] || '—' }}</dd><dt>Zone</dt><dd>{{ c.zone || '—' }}</dd><dt>Pièces exigées</dt><dd>{{ c.required_documents.map(t => c.doc_types[t]).join(', ') }}</dd><dt>Dossier</dt><dd><Badge :s="c.documents_status" /></dd></dl></section>
       </div>
+      <section class="card stack" aria-label="Demandes ouvertes"><h2 style="margin:0">Demandes ouvertes (particuliers et commerçants)</h2>
+        <p class="small muted" style="margin:0">{{ c.independent ? 'Livreur indépendant : les demandes ouvertes sont sa seule source de missions.' : 'Sans votre autorisation, ce livreur salarié ne reçoit pas les demandes des particuliers et commerçants hors de vos clients.' }}<template v-if="c.marketplace_at"> Dernier changement : {{ fmt.dt(c.marketplace_at) }}.</template></p>
+        <Switch :model-value="!!c.marketplace" :disabled="!can('couriers.verify') || busy || (c.status !== 'approved' && !c.marketplace)" label="Autoriser les demandes ouvertes" @update:model-value="market" />
+        <p v-if="c.status !== 'approved' && !c.marketplace" class="small muted" style="margin:0">Validez d’abord le dossier du livreur.</p>
+      </section>
       <section class="card"><h2>Journal des décisions</h2><div v-if="!c.decisions.length" class="muted">Aucune décision.</div>
         <ul class="timeline"><li v-for="(x, i) in c.decisions" :key="i"><strong>{{ DEC[x.decision] || x.decision }}</strong> <span class="small muted">· {{ x.actor || 'Système' }} · {{ fmt.dt(x.at) }}</span><div v-if="x.reason" class="small">{{ x.reason }}</div></li></ul></section>
     </template>
@@ -58,7 +63,7 @@
 import { ref, computed, onMounted } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { get, post, fmt } from '../../admin/api.js';
-import { can, Btn, Kpi, Badge, Tabs, Field, Modal, DataTable, useLoad, useAction } from '../../admin/ui.js';
+import { can, Btn, Kpi, Badge, Tabs, Field, Modal, DataTable, Switch, useLoad, useAction } from '../../admin/ui.js';
 
 const route = useRoute(), router = useRouter();
 const VEH = { foot: 'À pied', bike: 'Vélo', moto: 'Moto', car: 'Voiture', van: 'Fourgon' };
@@ -72,5 +77,6 @@ const pcols = [{ key: 'reference', label: 'Lot' }, { key: 'net_xof', label: 'Net
 const susp = ref(''), reason = ref('');
 const { busy, errors, run } = useAction();
 async function suspend() { try { await run(() => post('/tenant/couriers/' + c.value.id + '/suspension', { action: susp.value, reason: reason.value }), { success: 'Statut mis à jour.' }); susp.value = ''; reason.value = ''; load(); } catch {} }
+async function market(allowed) { try { await run(() => post('/tenant/couriers/' + c.value.id + '/marketplace', { allowed }), { success: allowed ? 'Demandes ouvertes autorisées.' : 'Demandes ouvertes désactivées.' }); load(); } catch {} }
 onMounted(load);
 </script>

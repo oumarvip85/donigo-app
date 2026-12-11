@@ -1,0 +1,105 @@
+<template>
+  <div class="page-head"><div><h1>Place de marché</h1><p class="muted" style="margin:4px 0 0">Demandes ouvertes des particuliers et commerçants, proposées aux livreurs les plus proches.</p></div>
+    <Btn kind="o" sm @click="load">Actualiser</Btn></div>
+  <p v-if="error" class="alert error">{{ error }} <Btn kind="t" sm @click="load">Réessayer</Btn></p>
+  <div v-else-if="!d" class="card muted">Chargement…</div>
+  <template v-else>
+    <div class="grid g3" style="margin-bottom:16px">
+      <Kpi label="État" :value="d.settings.enabled ? 'Ouverte' : 'Fermée'" :hint="d.settings.enabled ? 'Commission ' + pct(d.settings.commission_bps) : 'Aucune demande acceptée'" />
+      <Kpi label="Livreurs disponibles" :value="d.online" hint="Autorisés et en ligne" />
+      <Kpi label="Demandes aujourd’hui" :value="todayTotal" :hint="Object.entries(d.today).map(([k, n]) => statusLabel(k) + ' ' + n).join(' · ') || '—'" />
+    </div>
+
+    <section class="card stack" style="margin-bottom:16px" aria-label="Réseau plateforme">
+      <h2 style="margin:0;font-size:17px">Réseau plateforme (livreurs indépendants)</h2>
+      <template v-if="d.network">
+        <p class="small" style="margin:0"><strong>{{ d.network.name }}</strong> · <Badge :s="d.network.status" /> · Livreurs : {{ Object.entries(d.network.couriers).map(([k, n]) => statusLabel(k) + ' ' + n).join(' · ') || 'aucun' }}</p>
+        <p class="small muted" style="margin:0">Les dossiers des indépendants (pièces, selfie, véhicule) se vérifient dans la console entreprise, rubrique Livreurs<template v-if="d.can_manage_network"> : <a href="/pro/livreurs">ouvrir la console</a></template><template v-else> (réservé aux administrateurs du réseau)</template>.</p>
+      </template>
+      <template v-else>
+        <p class="small" style="margin:0">Aucun réseau : les livreurs indépendants ne peuvent pas s’inscrire. Créez-le ; vous en deviendrez administrateur et validerez les dossiers depuis la console entreprise.</p>
+        <div v-if="can('partners.approve')"><Btn kind="p" sm @click="openNet">Créer le réseau plateforme</Btn></div>
+      </template>
+    </section>
+
+    <section class="card stack" style="margin-bottom:16px" aria-label="Réglages">
+      <div class="row between"><h2 style="margin:0;font-size:17px">Réglages</h2><span class="small muted">Version {{ d.version }}</span></div>
+      <fieldset :disabled="!can('settings.update')" class="stack" style="border:0;padding:0;margin:0;min-width:0">
+        <Switch v-model="v.enabled" label="Place de marché ouverte" />
+        <div class="grid g3">
+          <Field v-model="commissionPct" label="Commission plateforme (%)" type="number" min="0" max="50" step="0.1" :required="v.enabled" help="Prélevée sur le prix convenu, due par le livreur." :error="errors.commission_bps" />
+          <Field v-model="v.min_price_xof" label="Prix minimum proposé (FCFA)" type="number" min="0" help="Vide = aucun minimum." :error="errors.min_price_xof" />
+          <Field v-model="v.max_active_missions" label="Missions simultanées par livreur" type="number" min="1" max="10" :error="errors.max_active_missions" />
+          <Field v-model="v.wave_size" label="Livreurs par vague" type="number" min="1" max="50" :error="errors.wave_size" />
+          <Field v-model="v.wave_seconds" label="Délai entre vagues (s)" type="number" min="10" max="600" :error="errors.wave_seconds" />
+          <Field v-model="v.offer_ttl_seconds" label="Durée d’une offre (s)" type="number" min="15" max="900" :error="errors.offer_ttl_seconds" />
+          <Field v-model="v.radius_km" label="Rayon initial (km)" type="number" min="0.5" max="50" step="0.5" :error="errors.radius_km" />
+          <Field v-model="v.radius_step_km" label="Élargissement par vague (km)" type="number" min="0" max="50" step="0.5" :error="errors.radius_step_km" />
+          <Field v-model="v.max_radius_km" label="Rayon maximum (km)" type="number" min="1" max="200" :error="errors.max_radius_km" />
+          <Field v-model="v.counter_ttl_seconds" label="Validité d’une contre-offre (s)" type="number" min="30" max="3600" :error="errors.counter_ttl_seconds" />
+          <Field v-model="v.gps_stale_minutes" label="Position GPS valable (min)" type="number" min="1" max="60" :error="errors.gps_stale_minutes" />
+          <Field v-model="v.search_minutes" label="Durée de recherche immédiate (min)" type="number" min="2" max="240" :error="errors.search_minutes" />
+          <Field v-model="v.booking_min_minutes" label="Délai minimum d’une réservation (min)" type="number" min="15" max="10080" :error="errors.booking_min_minutes" />
+          <Field v-model="remindersText" label="Rappels avant réservation (min, séparés par des virgules)" placeholder="60, 15" :error="errors.reminder_minutes || errors['reminder_minutes.0']" />
+        </div>
+        <div v-if="can('settings.update')"><Btn kind="p" @click="confirmSave = true">Enregistrer…</Btn></div>
+      </fieldset>
+    </section>
+
+    <section class="card" aria-label="Dernières demandes">
+      <h2 style="margin:0 0 12px;font-size:17px">Dernières demandes</h2>
+      <DataTable :cols="cols" :rows="d.requests" empty-text="Aucune demande pour le moment.">
+        <template #c-status="{ row }"><Badge :s="row.status" /></template>
+        <template #c-shipment_status="{ row }"><Badge v-if="row.shipment_status" :s="row.shipment_status" /><span v-else>—</span></template>
+      </DataTable>
+    </section>
+  </template>
+
+  <Confirm v-if="confirmSave" title="Changement sensible" :danger="false" confirm-label="Confirmer et enregistrer" :busy="busy" @close="confirmSave = false" @confirm="save">
+    <p>Ces réglages s’appliquent immédiatement à toutes les demandes ouvertes et aux gains des livreurs. Le changement est journalisé.</p>
+  </Confirm>
+
+  <Modal v-if="net" title="Créer le réseau plateforme" @close="net = null">
+    <form class="stack" @submit.prevent="createNet">
+      <Field v-model="net.trade_name" label="Nom commercial" required :error="errors.trade_name" />
+      <Field v-model="net.legal_name" label="Raison sociale" required :error="errors.legal_name" />
+      <Field v-model="net.city" label="Ville" required :error="errors.city" />
+      <Field v-model="net.contact_email" label="E-mail de contact" type="email" required :error="errors.contact_email" />
+      <Field v-model="net.contact_phone" label="Téléphone" placeholder="+225XXXXXXXXXX" required :error="errors.contact_phone" />
+    </form>
+    <template #foot><Btn kind="o" @click="net = null">Annuler</Btn><Btn kind="p" :loading="busy" @click="createNet">Créer</Btn></template>
+  </Modal>
+</template>
+
+<script setup>
+import { ref, reactive, computed, onMounted } from 'vue';
+import { get, post, put, fmt } from '../api.js';
+import { can, Btn, Badge, Field, Switch, Kpi, Modal, Confirm, DataTable, statusLabel, useAction } from '../ui.js';
+
+const d = ref(null), error = ref(''), v = reactive({}), commissionPct = ref(null), remindersText = ref(''), confirmSave = ref(false), net = ref(null);
+const { busy, errors, run } = useAction();
+const pct = (bps) => (bps === null || bps === undefined ? '—' : (bps / 100).toLocaleString('fr-FR') + ' %');
+const MODES = { cash_pickup: 'Payé à la collecte', cash_delivery: 'Payé à la livraison', prepaid: 'Prépayé' };
+const cols = [
+  { key: 'reference', label: 'Réf.' }, { key: 'created_at', label: 'Créée', fmt: (x) => fmt.dt(x) }, { key: 'mode', label: 'Type', fmt: (x) => (x === 'scheduled' ? 'Réservation' : 'Immédiate') },
+  { key: 'route', label: 'Trajet' }, { key: 'proposed_price_xof', label: 'Proposé', right: true, fmt: (x) => fmt.xof(x) }, { key: 'agreed_price_xof', label: 'Convenu', right: true, fmt: (x) => (x ? fmt.xof(x) : '—') },
+  { key: 'payment_mode', label: 'Paiement', fmt: (x) => MODES[x] || x }, { key: 'offers', label: 'Offres', right: true }, { key: 'status', label: 'Demande' }, { key: 'shipment_status', label: 'Livraison' },
+];
+const todayTotal = computed(() => Object.values(d.value?.today || {}).reduce((a, n) => a + Number(n), 0));
+function apply(x) {
+  d.value = x;
+  Object.assign(v, JSON.parse(JSON.stringify(x.settings)));
+  commissionPct.value = x.settings.commission_bps === null ? null : x.settings.commission_bps / 100;
+  remindersText.value = (x.settings.reminder_minutes || []).join(', ');
+}
+async function load() { error.value = ''; try { apply((await get('/platform/marketplace')).data); } catch (e) { error.value = e.message; } }
+async function save() {
+  const body = { ...v, version: d.value.version, confirm_sensitive: true,
+    commission_bps: commissionPct.value === null || commissionPct.value === '' ? null : Math.round(commissionPct.value * 100),
+    reminder_minutes: remindersText.value.split(',').map((x) => x.trim()).filter(Boolean).map(Number) };
+  try { await run(() => put('/platform/settings/marketplace', body), { success: 'Réglages enregistrés.' }); await load(); } catch {} finally { confirmSave.value = false; }
+}
+function openNet() { errors.value = {}; net.value = { trade_name: '', legal_name: '', city: 'Abidjan', contact_email: '', contact_phone: '+225' }; }
+async function createNet() { try { await run(() => post('/platform/marketplace/network', net.value), { success: 'Réseau plateforme créé.' }); net.value = null; await load(); } catch {} }
+onMounted(load);
+</script>

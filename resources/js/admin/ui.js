@@ -41,6 +41,7 @@ const STATUS = {
   in_progress: ['En cours', 'info'], requested: ['Demandé', 'warn'], remitted: ['Remis', 'info'], expected: ['Attendu', 'muted'], collected: ['Encaissé', 'warn'],
   correction: ['Correction demandée', 'warn'], on_hold: ['En attente', 'warn'], visible: ['Visible', 'success'], hidden: ['Masqué', 'muted'], restricted: ['Restreint', 'error'],
   assigned: ['Attribuée', 'info'], done: ['Terminée', 'success'], escalated: ['Escaladée', 'info'], superseded: ['Remplacée', 'muted'], settled: ['Reversé', 'success'], online: ['En ligne', 'success'], offline: ['Hors ligne', 'muted'],
+  searching: ['Recherche', 'warn'], matched: ['Attribuée', 'success'],
   low: ['Basse', 'muted'], normal: ['Normale', 'info'], high: ['Haute', 'warn'], urgent: ['Urgente', 'error'],
 };
 export const statusLabel = (s) => (STATUS[s] || [s])[0];
