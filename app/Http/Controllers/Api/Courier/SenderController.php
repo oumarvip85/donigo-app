@@ -139,7 +139,7 @@ class SenderController extends Controller
             'proposed_price_xof' => $q->proposed_price_xof, 'agreed_price_xof' => $q->agreed_price_xof, 'payment_mode' => $q->payment_mode,
             'search' => $q->status === 'searching' ? ['wave' => $q->wave, 'couriers_contacted' => $offers->count(), 'declined' => $offers->where('status', 'declined')->count(), 'expires_at' => $q->expires_at] : null,
             'counters' => $counters, 'courier' => $courier, 'cancel_reason' => $q->cancel_reason,
-            'shipment' => $s ? ['id' => $s->public_id, 'reference' => $s->reference, 'status' => $s->status, 'pickup_code' => in_array($s->status, ['ASSIGNED', 'EN_ROUTE_PICKUP', 'ARRIVED_PICKUP'], true) ? $s->reference : null,
+            'shipment' => $s ? ['id' => $s->public_id, 'reference' => $s->reference, 'status' => $s->status, 'pickup_code' => in_array($s->status, ['ASSIGNED', 'EN_ROUTE_PICKUP', 'ARRIVED_PICKUP'], true) ? ($s->pickup_code ?: $s->reference) : null,
                 'payment_status' => $s->payment_status, 'delivered_at' => $s->delivered_at,
                 'events' => ShipmentEvent::where('shipment_id', $s->id)->orderBy('occurred_at')->get(['type', 'to_status', 'occurred_at'])] : null,
             'created_at' => $q->created_at,

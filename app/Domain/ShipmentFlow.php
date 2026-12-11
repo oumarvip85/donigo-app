@@ -188,7 +188,7 @@ class ShipmentFlow
             $extra = [];
             $note = $d['note'] ?? null;
             if ($action === 'collect') {
-                if (! hash_equals($s->reference, (string) ($d['code'] ?? ''))) {
+                if (! hash_equals((string) ($s->pickup_code ?: $s->reference), trim((string) ($d['code'] ?? '')))) {
                     throw DomainError::rule('bad_pickup_code', 'Code de collecte incorrect.');
                 }
                 $extra['collected_at'] = now();

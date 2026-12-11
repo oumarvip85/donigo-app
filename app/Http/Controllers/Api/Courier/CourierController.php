@@ -348,7 +348,7 @@ class CourierController extends Controller
     {
         $c = $this->c($r);
         $s = $this->mine($r, $id);
-        $d = $r->validate(['action' => ['required', Rule::in(array_keys(ShipmentFlow::COURIER))], 'code' => 'nullable|string|max:40', 'reason' => 'nullable|string|max:500',
+        $d = $r->validate(['action' => ['required', Rule::in(array_keys(ShipmentFlow::COURIER))], 'code' => 'nullable|string|max:40', 'otp' => 'nullable|digits:6', 'reason' => 'nullable|string|max:500',
             'photo' => 'nullable|file|max:8192|mimes:jpg,jpeg,png', 'cod_collected_xof' => 'nullable|integer|min:0', 'cod_method' => 'nullable|in:cash,mobile_money']);
         $payload = $d;
         if ($r->hasFile('photo')) {

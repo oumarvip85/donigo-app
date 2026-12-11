@@ -8,6 +8,8 @@ class Shipment extends Model
 {
     protected $guarded = ['id'];
 
+    protected $hidden = ['pickup_code', 'delivery_otp_hash'];
+
     protected static function booted(): void
     {
         static::creating(fn ($m) => $m->public_id ??= (string) \Illuminate\Support\Str::uuid());

@@ -165,8 +165,12 @@ class MarketplaceTest extends TenantTestCase
         $this->bt($ntok)->getJson("/api/v1/courier/missions/{$s->public_id}")->assertNotFound();
         $m = $this->bt($ftok)->getJson("/api/v1/courier/missions/{$s->public_id}")->assertOk()->assertJsonPath('data.pickup.phone', '+2250102030405')->json('data');
         $this->assertStringContainsString('google.com/maps/dir', $m['pickup']['navigation_url']);
+        // le code de collecte (6 chiffres) n'est connu que de l'expéditeur
+        $this->assertMatchesRegularExpression('/^\d{6}$/', $code);
+        $this->assertStringNotContainsString($code, json_encode($m));
+        $this->assertNotSame($s->reference, $code);
         $this->bt($ftok)->postJson('/api/v1/courier/availability', ['available' => false])->assertOk()->assertJsonPath('me.available', false);
-        foreach (['start_pickup' => [], 'collect' => ['code' => 'MAUVAIS'], ] as $a => $extra) {
+        foreach (['start_pickup' => [], 'collect' => ['code' => $s->reference], ] as $a => $extra) {
             $resp = $this->bt($ftok)->postJson("/api/v1/courier/missions/{$s->public_id}/actions", ['action' => $a] + $extra);
             $a === 'collect' ? $resp->assertStatus(422) : $resp->assertOk();
         }

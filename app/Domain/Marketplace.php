@@ -311,7 +311,7 @@ class Marketplace
     {
         $cfg = self::cfg();
         $s = Shipment::create([
-            'reference' => Platform::reference('LIV', 'shipments'),
+            'reference' => Platform::reference('LIV', 'shipments'), 'pickup_code' => (string) random_int(100000, 999999),
             'owner_type' => $r->owner_type, 'owner_id' => $r->owner_id, 'company_id' => $c->company_id, 'courier_id' => $c->id,
             'status' => 'ASSIGNED', 'service' => $r->mode === 'scheduled' ? 'scheduled' : 'on_demand',
             'origin_label' => $r->pickup_label, 'destination_label' => $r->dropoff_label,
