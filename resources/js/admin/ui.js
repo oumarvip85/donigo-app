@@ -37,6 +37,10 @@ const STATUS = {
   ARRIVED_DROPOFF: ['En livraison', 'primary'], DELIVERED: ['Livré', 'success'], FAILED_ATTEMPT: ['Tentative échouée', 'warn'], RESCHEDULED: ['Relivraison programmée', 'info'],
   RETURN_PENDING: ['Retour en cours', 'warn'], RETURNING: ['Retour en cours', 'warn'], RETURNED: ['Retourné', 'muted'], CANCELLED: ['Annulé', 'error'],
   // priorités
+  // console entreprise (D)
+  in_progress: ['En cours', 'info'], requested: ['Demandé', 'warn'], remitted: ['Remis', 'info'], expected: ['Attendu', 'muted'], collected: ['Encaissé', 'warn'],
+  correction: ['Correction demandée', 'warn'], on_hold: ['En attente', 'warn'], visible: ['Visible', 'success'], hidden: ['Masqué', 'muted'], restricted: ['Restreint', 'error'],
+  assigned: ['Attribuée', 'info'], done: ['Terminée', 'success'], escalated: ['Escaladée', 'info'], superseded: ['Remplacée', 'muted'], settled: ['Reversé', 'success'], online: ['En ligne', 'success'], offline: ['Hors ligne', 'muted'],
   low: ['Basse', 'muted'], normal: ['Normale', 'info'], high: ['Haute', 'warn'], urgent: ['Urgente', 'error'],
 };
 export const statusLabel = (s) => (STATUS[s] || [s])[0];
