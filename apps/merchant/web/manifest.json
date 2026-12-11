@@ -1,0 +1,35 @@
+{
+    "name": "Donigo Entreprise",
+    "short_name": "Donigo",
+    "start_url": ".",
+    "display": "standalone",
+    "background_color": "#F5F6FA",
+    "theme_color": "#D10AA4",
+    "description": "Expéditions, factures et encaissements.",
+    "orientation": "any",
+    "prefer_related_applications": false,
+    "icons": [
+        {
+            "src": "icons/Icon-192.png",
+            "sizes": "192x192",
+            "type": "image/png"
+        },
+        {
+            "src": "icons/Icon-512.png",
+            "sizes": "512x512",
+            "type": "image/png"
+        },
+        {
+            "src": "icons/Icon-maskable-192.png",
+            "sizes": "192x192",
+            "type": "image/png",
+            "purpose": "maskable"
+        },
+        {
+            "src": "icons/Icon-maskable-512.png",
+            "sizes": "512x512",
+            "type": "image/png",
+            "purpose": "maskable"
+        }
+    ]
+}

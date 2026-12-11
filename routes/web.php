@@ -9,6 +9,14 @@ Route::get('/', fn () => response()->view('status'));
 
 Route::view('/admin/{any?}', 'console', ['space' => 'admin'])->where('any', '.*');
 Route::view('/pro/{any?}', 'console', ['space' => 'pro'])->where('any', '.*');
+// Application commerçant (B) : build Flutter web dans public/entreprise ; les fichiers existants sont servis directement, le reste retombe sur index.html.
+Route::get('/entreprise/{any?}', function () {
+    $f = public_path('entreprise/index.html');
+    abort_unless(is_file($f), 404);
+
+    return response()->file($f, ['Content-Type' => 'text/html; charset=UTF-8', 'Cache-Control' => 'no-cache', 'X-Frame-Options' => 'DENY', 'Referrer-Policy' => 'same-origin',
+        'Content-Security-Policy' => "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"]);
+})->where('any', '.*');
 Route::view('/invitation/{token}', 'console', ['space' => 'public'])->where('token', '[A-Za-z0-9]{20,80}');
 Route::view('/installation', 'console', ['space' => 'public']);
 Route::view('/reinitialisation/{token}', 'console', ['space' => 'public'])->name('password.reset');

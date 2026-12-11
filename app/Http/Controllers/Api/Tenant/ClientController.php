@@ -639,7 +639,7 @@ class ClientController extends TenantController
             $t->update(['status' => 'pending', 'last_reply_at' => now(), 'agent_read_at' => now()]);
             Platform::emit('ticket.message', 'ticket', $t->public_id, $t->company_id);
             if ($t->requester_user_id && $t->merchant_id) {
-                \App\Models\InboxNotification::create(['user_id' => $t->requester_user_id, 'type' => 'support', 'title' => 'Nouvelle réponse à '.$t->reference, 'link' => 'b:'.$t->merchant_id.':/assistance/'.$t->public_id]);
+                (((User::find($t->requester_user_id)?->preferences ?? [])['notify_support'] ?? true) === false) ?: \App\Models\InboxNotification::create(['user_id' => $t->requester_user_id, 'type' => 'support', 'title' => 'Nouvelle réponse à '.$t->reference, 'link' => 'b:'.$t->merchant_id.':/assistance/'.$t->public_id]);
             } elseif ($t->requester_user_id) {
                 Tenant::notifyUser(User::find($t->requester_user_id), 'ticket', 'Nouvelle réponse à '.$t->reference);
             }

@@ -15,7 +15,7 @@ up() { local SIZE; SIZE=$(stat -c%s "$1")
 inst() { curl -sf -m 900 -H "X-Install-Token: $INSTALL_TOKEN" "$SITE/install-$STAGE.php?step=$1"; echo; }
 case "${1:-}" in
   build)
-    rm -rf "$WORK/app" && mkdir -p "$WORK/app" && (cd "$ROOT" && npm ci --silent && npm run build --silent && git archive HEAD | tar -x -C "$WORK/app" && cp -r public/build "$WORK/app/public/")
+    rm -rf "$WORK/app" && mkdir -p "$WORK/app" && (cd "$ROOT" && npm ci --silent && npm run build --silent && (PATH="${FLUTTER_BIN:-/opt/sdk/flutter/bin}:$PATH" apps/merchant/build.sh) && git archive HEAD | tar -x -C "$WORK/app" && rm -rf "$WORK/app/apps" && cp -r public/build public/entreprise "$WORK/app/public/")
     (cd "$WORK/app" && rm -rf tests && composer install --no-dev --optimize-autoloader --no-interaction --no-scripts -q && php artisan package:discover -q && find vendor -name .git -type d -prune -exec rm -rf {} +)
     (cd "$WORK/app" && rm -f ../app.zip && zip -qr ../app.zip . -x '.env' 'storage/logs/*') && echo "archive $WORK/app.zip" ;;
   upload)
