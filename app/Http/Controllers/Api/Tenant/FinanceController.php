@@ -144,6 +144,7 @@ class FinanceController extends TenantController
             'prepared_by' => $names[$p->prepared_by] ?? null, 'approved_by' => $names[$p->approved_by] ?? null, 'confirmed_by' => $names[$p->confirmed_by] ?? null,
             'proof_reference' => $p->proof_reference, 'reject_reason' => $p->reject_reason, 'created_at' => $p->created_at, 'approved_at' => $p->approved_at, 'paid_at' => $p->paid_at,
             'mine' => $p->prepared_by === request()->user()->id,
+            'by_merchant' => $p->kind === 'merchant' && $p->prepared_by && ! \App\Models\Membership::where(['user_id' => $p->prepared_by, 'scope' => 'tenant', 'scope_id' => $p->company_id])->exists(),
             'lines' => $lines->map(fn ($l) => ['beneficiary' => $l->beneficiary_type === 'courier' ? CourierProfile::with('user:id,name')->find($l->beneficiary_id)?->user?->name : MerchantOrganization::whereKey($l->beneficiary_id)->value('name'),
                 'masked' => $l->beneficiary_masked, 'gross_xof' => (int) $l->gross_xof, 'fees_xof' => (int) $l->fees_xof, 'net_xof' => (int) $l->net_xof, 'items' => $l->items])];
     }

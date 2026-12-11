@@ -22,6 +22,7 @@ return Application::configure(basePath: dirname(__DIR__))
         then: function () {
             Route::middleware(['web', 'idempotency'])->prefix('api/v1')->group(base_path('routes/platform.php'));
             Route::middleware(['web', 'idempotency'])->prefix('api/v1')->group(base_path('routes/tenant.php'));
+            Route::middleware(['api', 'idempotency'])->prefix('api/v1')->group(base_path('routes/merchant.php'));
         },
     )
     ->withMiddleware(function (Middleware $middleware): void {
@@ -32,10 +33,14 @@ return Application::configure(basePath: dirname(__DIR__))
             'idempotency' => \App\Http\Middleware\Idempotency::class,
             'tenant' => \App\Http\Middleware\TenantSession::class,
             'tperm' => \App\Http\Middleware\RequireTenantPermission::class,
+            'merchant' => \App\Http\Middleware\MerchantSession::class,
+            'mperm' => \App\Http\Middleware\RequireMerchantPermission::class,
         ]);
         $middleware->trustProxies(at: '*');
     })
     ->withExceptions(function (Exceptions $exceptions): void {
+        // refus métier attendus (409/422/403…) : réponse structurée, pas d'entrée d'erreur dans le journal
+        $exceptions->dontReport(\App\Support\DomainError::class);
         $exceptions->render(function (Throwable $e, $request) {
             if (! $request->is('api/*')) {
                 return null;

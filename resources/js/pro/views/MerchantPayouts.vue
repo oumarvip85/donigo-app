@@ -25,7 +25,7 @@
   <section class="card stack"><h2 style="margin:0">Lots</h2>
     <div class="filters"><Field v-model="filters.status" label="Statut" :options="[{ value: 'prepared', label: 'Préparé' }, { value: 'approved', label: 'Approuvé' }, { value: 'paid', label: 'Versé' }, { value: 'rejected', label: 'Refusé' }]" placeholder="Tous" /><Field v-model="filters.from" label="Du" type="date" /><Field v-model="filters.to" label="Au" type="date" /></div>
     <DataTable :cols="cols" :rows="res?.data || []" :loading="loading" :error="error" :filtered="filtered" clickable empty-text="Aucun lot." @retry="load" @reset="reset" @row="(r) => (cur = r)">
-      <template #c-merchant="{ row }">{{ row.lines[0]?.beneficiary }}<div class="small muted">{{ row.lines[0]?.masked }}</div></template>
+      <template #c-merchant="{ row }">{{ row.lines[0]?.beneficiary }}<div class="small muted">{{ row.lines[0]?.masked }}<span v-if="row.by_merchant"> · demandé par le commerçant</span></div></template>
       <template #c-status="{ row }"><Badge :s="row.status" /></template>
       <template #c-actions="{ row }"><Btn kind="t" sm @click.stop="cur = row">Détail</Btn></template>
     </DataTable>

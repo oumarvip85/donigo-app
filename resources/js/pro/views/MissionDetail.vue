@@ -81,7 +81,7 @@
 </template>
 
 <script setup>
-const PAY = { none: 'Aucun', paid: 'Payé en ligne', awaiting: 'En attente de paiement', cod: 'À encaisser à la livraison', refunded: 'Remboursé', partial_refund: 'Remboursé partiellement' };
+const PAY = { none: 'Aucun', paid: 'Payé en ligne', awaiting: 'En attente de paiement', cod: 'À encaisser à la livraison', refunded: 'Remboursé', partial_refund: 'Remboursé partiellement', invoice: 'Sur facture' };
 import { ref, reactive, onMounted } from 'vue';
 import { useRoute } from 'vue-router';
 import { get, post, fmt } from '../../admin/api.js';

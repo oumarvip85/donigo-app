@@ -27,6 +27,8 @@ class User extends Authenticatable
             'recovery_codes' => 'encrypted:array',
             'totp_confirmed_at' => 'datetime',
             'locked_until' => 'datetime',
+            'preferences' => 'array',
+            'phone_verified_at' => 'datetime',
             'last_login_at' => 'datetime',
         ];
     }

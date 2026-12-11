@@ -69,6 +69,9 @@ Route::middleware('tenant')->prefix('tenant')->group(function () {
     Route::post('merchants/{id}/contract', [Cli::class, 'uploadContract'])->middleware('tperm:merchants.manage');
     Route::get('merchants/{id}/contract/{version}', [Cli::class, 'contract'])->whereNumber('version')->middleware('tperm:merchants.read');
     Route::post('merchants/{id}/invite', [Cli::class, 'inviteMerchant'])->middleware('tperm:merchants.manage');
+    Route::get('merchants/{id}/documents/{doc}', [Cli::class, 'merchantDocument'])->middleware('tperm:merchants.read');
+    Route::get('merchants/{id}/invoices/{inv}/pdf', [Cli::class, 'merchantInvoicePdf'])->middleware('tperm:payouts.read');
+    Route::post('merchants/{id}/invoices/{inv}/payment', [Cli::class, 'recordInvoicePayment'])->middleware('tperm:payouts.confirm');
     Route::post('merchants/{id}/payout-account/verify', [Cli::class, 'verifyPayoutAccount'])->middleware('tperm:merchants.approve');
     Route::get('shippers', [Cli::class, 'shippers'])->middleware('tperm:shippers.read');
     Route::get('shippers/{id}', [Cli::class, 'shipper'])->middleware('tperm:shippers.read');

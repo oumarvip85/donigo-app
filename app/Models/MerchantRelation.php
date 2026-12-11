@@ -24,4 +24,14 @@ class MerchantRelation extends Model
     {
         return ['approved_at' => 'datetime', 'suspended_at' => 'datetime'];
     }
+
+    public function company(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    {
+        return $this->belongsTo(DeliveryCompany::class, 'company_id');
+    }
+
+    public function merchant(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    {
+        return $this->belongsTo(MerchantOrganization::class, 'merchant_id');
+    }
 }

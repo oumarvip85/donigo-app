@@ -11,4 +11,9 @@ class TenantPayoutLine extends Model
     protected $guarded = ['id'];
 
     public $timestamps = false;
+
+    public function payout(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    {
+        return $this->belongsTo(TenantPayout::class, 'payout_id');
+    }
 }

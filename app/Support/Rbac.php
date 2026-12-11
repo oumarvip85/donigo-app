@@ -151,6 +151,40 @@ class Rbac
         ]],
     ];
 
+    /** Catalogue des permissions commerçant (organisation expéditrice) : clé => [module, libellé]. */
+    public const MERCHANT = [
+        'dashboard.read' => ['Accueil', 'Consulter le tableau de bord'],
+        'shipments.read' => ['Envois', 'Consulter les lots et colis'],
+        'shipments.create' => ['Envois', 'Créer des lots et des colis'],
+        'labels.print' => ['Envois', 'Générer les étiquettes'],
+        'cod.read' => ['Encaissements', 'Consulter les encaissements'],
+        'payouts.read' => ['Encaissements', 'Consulter les fonds et reversements'],
+        'payouts.request' => ['Encaissements', 'Demander un reversement'],
+        'payout_account.manage' => ['Encaissements', 'Modifier le compte de versement'],
+        'invoices.read' => ['Facturation', 'Consulter factures et dépenses'],
+        'billing.manage' => ['Facturation', 'Modifier les informations de facturation'],
+        'team.read' => ['Équipe', 'Consulter l\'équipe'],
+        'team.manage' => ['Équipe', 'Inviter, modifier, révoquer'],
+        'support.use' => ['Assistance', 'Écrire au support'],
+        'organization.manage' => ['Compte', 'Modifier le dossier de l\'organisation'],
+    ];
+
+    /** Rôles système de chaque organisation expéditrice. */
+    public const MERCHANT_ROLES = [
+        'merchant_owner' => ['Propriétaire commerçant', 100, ['*']],
+        'merchant_shipper' => ['Employé expédition', 50, ['dashboard.read', 'shipments.read', 'shipments.create', 'labels.print', 'support.use', 'team.read']],
+        'merchant_accountant' => ['Comptable', 40, ['dashboard.read', 'shipments.read', 'cod.read', 'payouts.read', 'invoices.read', 'billing.manage', 'team.read', 'support.use']],
+    ];
+
+    public static function syncMerchant(int $merchantId): void
+    {
+        $all = Permission::where('scope', 'merchant')->get()->mapWithKeys(fn ($p) => [substr($p->key, 2) => $p->id]);
+        foreach (self::MERCHANT_ROLES as $key => [$name, $rank, $perms]) {
+            $role = Role::updateOrCreate(['scope' => 'merchant', 'scope_id' => $merchantId, 'key' => $key], ['name' => $name, 'rank' => $rank, 'is_system' => true]);
+            $role->permissions()->sync($perms === ['*'] ? $all->values() : $all->only($perms)->values());
+        }
+    }
+
     /** Crée ou resynchronise les rôles système d'un tenant (les rôles personnalisés ne sont pas touchés). */
     public static function syncTenant(int $companyId): void
     {
@@ -180,6 +214,12 @@ class Rbac
             foreach (Role::where('scope', 'tenant')->distinct()->pluck('scope_id') as $cid) {
                 self::syncTenant((int) $cid);
             }
+            foreach (self::MERCHANT as $key => [$module, $label]) {
+                Permission::updateOrCreate(['key' => 'm:'.$key], ['scope' => 'merchant', 'module' => $module, 'label' => $label]);
+            }
+            foreach (Role::where('scope', 'merchant')->distinct()->pluck('scope_id') as $mid) {
+                self::syncMerchant((int) $mid);
+            }
         });
     }
 
@@ -199,7 +239,7 @@ class Rbac
             ->when($scopeId === null, fn ($q) => $q->whereNull('scope_id'), fn ($q) => $q->where('scope_id', $scopeId))
             ->with('role.permissions')->first();
 
-        $perms = $m ? $m->role->permissions->pluck('key')->map(fn ($k) => str_starts_with($k, 't:') ? substr($k, 2) : $k)->all() : [];
+        $perms = $m ? $m->role->permissions->pluck('key')->map(fn ($k) => (str_starts_with($k, 't:') || str_starts_with($k, 'm:')) ? substr($k, 2) : $k)->all() : [];
         $bag?->set($k, $perms);
 
         return $perms;

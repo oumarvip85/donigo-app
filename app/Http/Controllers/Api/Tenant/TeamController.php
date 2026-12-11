@@ -276,6 +276,8 @@ class TeamController extends TenantController
             'proof' => ['delivery' => 'required|array|min:1', 'delivery.*' => 'in:photo,otp,signature'],
             'notifications' => ['inapp_incident' => 'required|boolean', 'inapp_claim' => 'required|boolean', 'inapp_ticket' => 'required|boolean', 'email_incident' => 'required|boolean'],
             'security' => ['session_minutes' => 'required|integer|min:15|max:1440'],
+            'pickup' => ['windows' => 'present|array|max:12', 'windows.*.start' => 'required|date_format:H:i', 'windows.*.end' => 'required|date_format:H:i', 'windows.*.capacity' => 'required|integer|min:1|max:1000',
+                'days_ahead' => 'required|integer|min:1|max:60', 'lead_minutes' => 'required|integer|min:0|max:1440'],
         };
         $d = $r->validate($rules + ['version' => 'required|integer', 'confirm' => 'nullable|boolean'], ['support_phone.regex' => 'Format attendu : +225 suivi de 10 chiffres.']);
         $cid = $this->cid($r);
@@ -287,6 +289,14 @@ class TeamController extends TenantController
         }
         if (in_array($section, ['courier_pay', 'security', 'proof'], true) && empty($d['confirm'])) {
             throw DomainError::rule('confirm_required', 'Changement sensible : confirmation requise.');
+        }
+        if ($section === 'pickup') {
+            foreach ($d['windows'] as $i => $w) {
+                if ($w['end'] <= $w['start']) {
+                    throw DomainError::rule('window_invalid', 'Créneau '.($i + 1).' : la fin doit suivre le début.');
+                }
+            }
+            $d['windows'] = collect($d['windows'])->sortBy('start')->values()->all();
         }
         $val = array_diff_key($d, ['version' => 1, 'confirm' => 1]);
         $row = DB::transaction(function () use ($cid, $section, $val, $d, $r) {

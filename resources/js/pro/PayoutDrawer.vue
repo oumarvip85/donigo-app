@@ -1,7 +1,8 @@
 <template>
   <Modal drawer :title="'Lot ' + p.reference" @close="$emit('close')">
     <div class="stack">
-      <div class="row"><Badge :s="p.status" :label="PS[p.status]" /><span class="small muted">Préparé par {{ p.prepared_by || '—' }} le {{ fmt.dt(p.created_at) }}</span></div>
+      <div class="row"><Badge :s="p.status" :label="PS[p.status]" /><span class="small muted">{{ p.by_merchant ? 'Demandé par le commerçant' : 'Préparé' }} par {{ p.prepared_by || '—' }} le {{ fmt.dt(p.created_at) }}</span></div>
+      <div v-if="p.by_merchant && p.status === 'prepared'" class="alert alert-info">Demande émise depuis l'application commerçant : vérifiez les encaissements et le compte bénéficiaire avant approbation.</div>
       <dl class="dl" style="grid-template-columns:120px 1fr"><dt>Brut</dt><dd class="num">{{ fmt.xof(p.gross_xof) }}</dd><dt>Frais</dt><dd class="num">{{ fmt.xof(p.fees_xof) }}</dd><dt>Net</dt><dd class="num"><strong>{{ fmt.xof(p.net_xof) }}</strong></dd>
         <dt>Approuvé</dt><dd>{{ p.approved_by ? p.approved_by + ' · ' + fmt.dt(p.approved_at) : '—' }}</dd><dt>Versé</dt><dd>{{ p.paid_at ? (p.confirmed_by || '') + ' · ' + fmt.dt(p.paid_at) + ' · réf. ' + p.proof_reference : '—' }}</dd>
         <template v-if="p.reject_reason"><dt>Motif de refus</dt><dd>{{ p.reject_reason }}</dd></template></dl>

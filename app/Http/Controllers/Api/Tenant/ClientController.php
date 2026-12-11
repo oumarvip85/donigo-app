@@ -107,7 +107,47 @@ class ClientController extends TenantController
             'cod' => $this->can($r, 'cod.read') ? ['available_xof' => -1 * \App\Support\Ledger::balance(TenantFinance::codAvailable($cid, $m->id)), 'pending_xof' => -1 * \App\Support\Ledger::balance(TenantFinance::codPending($cid, $m->id))] : null,
             'payout_account' => $acc ? ['id' => $acc->id, 'method' => $acc->method, 'masked' => $acc->masked, 'verified' => (bool) $acc->verified_at] : null,
             'history' => $ev->map(fn ($e) => ['type' => $e->type, 'body' => $e->body, 'actor' => $names[$e->actor_id] ?? 'Commerçant', 'at' => $e->created_at]),
+            'documents' => \App\Models\MerchantDocument::where('merchant_id', $m->id)->latest('id')->get()->map(fn ($x) => ['id' => $x->public_id, 'type' => $x->type, 'name' => $x->original_name, 'size' => $x->size, 'created_at' => $x->created_at]),
+            'submitted_at' => $m->submitted_at,
+            'invoices' => $this->can($r, 'payouts.read') ? \App\Models\MerchantInvoice::where(['company_id' => $cid, 'merchant_id' => $m->id])->latest('id')->limit(24)->get()
+                ->map(fn ($i) => ['id' => $i->public_id, 'number' => $i->number, 'period' => $i->period_start->toDateString().' → '.$i->period_end->toDateString(), 'amount_xof' => (int) $i->amount_xof,
+                    'status' => $i->status, 'due_on' => $i->due_on?->toDateString(), 'overdue' => $i->status === 'issued' && $i->due_on?->isPast(), 'paid_at' => $i->paid_at, 'payment_reference' => $i->payment_reference]) : null,
         ]]);
+    }
+
+    /** Pièce justificative du dossier commerçant (lecture seule, privée). */
+    public function merchantDocument(Request $r, string $id, string $doc)
+    {
+        $rel = $this->relation($r, $id);
+        $d = \App\Models\MerchantDocument::where(['merchant_id' => $rel->merchant_id, 'public_id' => $doc])->firstOrFail();
+        Tenant::audit($r, 'merchant.document_viewed', 'merchant_document', $d->public_id);
+
+        return Storage::disk('local')->download($d->path, $d->original_name, ['Cache-Control' => 'private, no-store']);
+    }
+
+    private function merchantInvoice(Request $r, string $id, string $inv): \App\Models\MerchantInvoice
+    {
+        $rel = $this->relation($r, $id);
+
+        return \App\Models\MerchantInvoice::where(['company_id' => $this->cid($r), 'merchant_id' => $rel->merchant_id, 'public_id' => $inv])->firstOrFail();
+    }
+
+    public function merchantInvoicePdf(Request $r, string $id, string $inv)
+    {
+        $i = $this->merchantInvoice($r, $id, $inv);
+
+        return \App\Support\PdfDoc::download('pdf.merchant-invoice', ['i' => $i, 'receipt' => false], $i->number.'.pdf');
+    }
+
+    /** Règlement reçu hors ligne (virement, espèces) : référence unique et preuve obligatoires. */
+    public function recordInvoicePayment(Request $r, string $id, string $inv)
+    {
+        $this->requirePerm($r, 'payouts.confirm');
+        $d = $r->validate(['reference' => 'required|string|max:80', 'proof' => 'required|file|mimes:pdf,jpg,jpeg,png|max:5120', 'confirm' => 'accepted']);
+        $i = \App\Domain\MerchantBilling::recordPayment($this->merchantInvoice($r, $id, $inv), $r->user(), trim($d['reference']), $d['proof']);
+        Tenant::audit($r, 'invoice.paid', 'merchant_invoice', $i->number, after: ['amount_xof' => (int) $i->amount_xof, 'reference' => $i->payment_reference]);
+
+        return response()->json(['data' => ['id' => $i->public_id, 'status' => $i->status, 'paid_at' => $i->paid_at]]);
     }
 
     private function termsRules(): array
@@ -231,6 +271,8 @@ class ClientController extends TenantController
             Tenant::notifyUser($m->user, 'merchant', 'Décision du transporteur '.Tenant::company($r)->trade_name.' : '.['approve' => 'approuvé', 'needs_info' => 'correction demandée', 'reject' => 'refusé', 'suspend' => 'suspendu', 'reactivate' => 'réactivé'][$d['decision']], null, $d['reason'] ?? null);
         }
         Platform::emit('merchant_relation.'.$d['decision'], 'merchant_relation', $rel->public_id, $rel->company_id);
+        $labels = ['approve' => 'approuvée', 'needs_info' => 'à compléter', 'reject' => 'refusée', 'suspend' => 'suspendue', 'reactivate' => 'réactivée'];
+        \App\Support\Merchant::notify((int) $rel->merchant_id, 'dashboard.read', 'relation', 'Votre relation avec '.Tenant::company($r)->trade_name.' est '.($labels[$d['decision']] ?? $d['decision']), '/compte', 'rel-dec:'.$rel->id.':'.now()->timestamp, $d['reason'] ?? null);
         Tenant::audit($r, 'merchant.'.$d['decision'], 'merchant', $rel->public_id, after: ['status' => $rel->status, 'terms_version' => $rel->current_terms_version], reason: $d['reason'] ?? null);
 
         return response()->json(['data' => ['status' => $rel->status, 'terms_version' => $rel->current_terms_version]]);
@@ -275,7 +317,8 @@ class ClientController extends TenantController
             throw DomainError::conflict('already_member', 'Le commerçant a déjà un responsable actif.');
         }
         $email = mb_strtolower($d['email'] ?? $m->contact_email);
-        $role = Role::firstOrCreate(['scope' => 'merchant', 'scope_id' => $m->id, 'key' => 'merchant_owner'], ['name' => 'Propriétaire commerçant', 'rank' => 100, 'is_system' => true]);
+        \App\Support\Rbac::syncMerchant($m->id);
+        $role = Role::where(['scope' => 'merchant', 'scope_id' => $m->id, 'key' => 'merchant_owner'])->firstOrFail();
         $token = Str::random(48);
         Invitation::where(['scope' => 'merchant', 'scope_id' => $m->id, 'email' => $email])->whereNull('accepted_at')->whereNull('revoked_at')->update(['revoked_at' => now()]);
         $inv = Invitation::create(['email' => $email, 'name' => $m->contact_name, 'scope' => 'merchant', 'scope_id' => $m->id, 'role_id' => $role->id, 'token_hash' => hash('sha256', $token), 'expires_at' => now()->addHours(config('donigo.invitation_ttl_hours')), 'invited_by' => $r->user()->id]);
@@ -595,7 +638,9 @@ class ClientController extends TenantController
         if (! $internal) {
             $t->update(['status' => 'pending', 'last_reply_at' => now(), 'agent_read_at' => now()]);
             Platform::emit('ticket.message', 'ticket', $t->public_id, $t->company_id);
-            if ($t->requester_user_id) {
+            if ($t->requester_user_id && $t->merchant_id) {
+                \App\Models\InboxNotification::create(['user_id' => $t->requester_user_id, 'type' => 'support', 'title' => 'Nouvelle réponse à '.$t->reference, 'link' => 'b:'.$t->merchant_id.':/assistance/'.$t->public_id]);
+            } elseif ($t->requester_user_id) {
                 Tenant::notifyUser(User::find($t->requester_user_id), 'ticket', 'Nouvelle réponse à '.$t->reference);
             }
         }

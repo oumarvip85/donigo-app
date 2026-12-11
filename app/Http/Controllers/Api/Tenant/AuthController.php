@@ -116,14 +116,14 @@ class AuthController extends Controller
 
     public function notifications(Request $r)
     {
-        $q = InboxNotification::where('user_id', $r->user()->id);
+        $q = InboxNotification::where('user_id', $r->user()->id)->where(fn ($w) => $w->whereNull('link')->orWhere('link', 'not like', 'b:%'));
 
         return response()->json(['unread' => (clone $q)->whereNull('read_at')->count(), 'data' => $q->latest('id')->limit(20)->get(['id', 'type', 'title', 'body', 'link', 'read_at', 'created_at'])]);
     }
 
     public function readNotifications(Request $r)
     {
-        InboxNotification::where('user_id', $r->user()->id)->whereNull('read_at')->when($r->input('id'), fn ($q, $id) => $q->whereKey($id))->update(['read_at' => now()]);
+        InboxNotification::where('user_id', $r->user()->id)->where(fn ($w) => $w->whereNull('link')->orWhere('link', 'not like', 'b:%'))->whereNull('read_at')->when($r->input('id'), fn ($q, $id) => $q->whereKey($id))->update(['read_at' => now()]);
 
         return response()->json(['ok' => true]);
     }

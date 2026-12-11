@@ -167,7 +167,7 @@ class AuthController extends Controller
         }
         RateLimiter::hit($key, 900);
         $user = User::where('email', mb_strtolower($r->email))->first();
-        if ($user && ($user->platformMembership() || $user->memberships()->where('scope', 'tenant')->where('status', 'active')->exists())) {
+        if ($user && ($user->platformMembership() || $user->memberships()->whereIn('scope', ['tenant', 'merchant'])->where('status', 'active')->exists() || ($user->preferences['onboarding'] ?? null) === 'merchant')) {
             Password::broker()->sendResetLink(['email' => $user->email]);
             Platform::audit($user, 'auth.password_reset_requested', 'user', $user->public_id);
         }
@@ -182,6 +182,7 @@ class AuthController extends Controller
             $user->password = $password;
             $user->session_version++;
             $user->save();
+            $user->tokens()->delete();
             Platform::audit($user, 'auth.password_reset', 'user', $user->public_id);
         });
         if ($status !== Password::PASSWORD_RESET) {
@@ -241,6 +242,12 @@ class AuthController extends Controller
                     throw DomainError::forbidden('company_not_active', 'L\'entreprise n\'est pas active.');
                 }
             }
+            if ($inv->scope === 'merchant') {
+                $org = \App\Models\MerchantOrganization::findOrFail($inv->scope_id);
+                if (in_array($org->status, ['rejected', 'suspended'], true)) {
+                    throw DomainError::forbidden('merchant_not_active', 'L\'organisation n\'est pas active.');
+                }
+            }
             $user = User::where('email', $inv->email)->first();
             if (! $user) {
                 $user = User::create(['name' => $data['name'], 'email' => $inv->email, 'password' => $data['password'], 'status' => 'active', 'email_verified_at' => now()]);
@@ -254,8 +261,9 @@ class AuthController extends Controller
             }
             $inv->accepted_at = now();
             $inv->save();
-            Platform::audit($user, 'invitation.accepted', 'invitation', $inv->public_id, companyId: $inv->scope !== 'platform' ? $inv->scope_id : null);
-            Platform::emit('membership.created', 'user', $user->public_id, $inv->scope !== 'platform' ? $inv->scope_id : null);
+            $cid = in_array($inv->scope, ['tenant', 'courier'], true) ? $inv->scope_id : null;
+            Platform::audit($user, 'invitation.accepted', 'invitation', $inv->public_id, companyId: $cid);
+            Platform::emit('membership.created', 'user', $user->public_id, $cid);
 
             return response()->json(['ok' => true, 'scope' => $inv->scope]);
         });

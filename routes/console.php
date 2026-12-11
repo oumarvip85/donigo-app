@@ -5,6 +5,9 @@ use App\Models\DeliveryCompany;
 use App\Models\OutboxEvent;
 use App\Support\Health;
 use App\Support\Platform;
+use App\Domain\MerchantBilling;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Schedule;
 
@@ -32,3 +35,10 @@ Schedule::call(function () {
 })->name('outbox')->everyMinute()->withoutOverlapping(10);
 
 Schedule::command('queue:work --stop-when-empty --max-time=50')->everyMinute()->withoutOverlapping(10);
+
+// Factures commerçants (B13) : émission le 1er du mois pour le mois écoulé ; idempotente (une facture par relation et période).
+Artisan::command('merchants:invoice {--month= : AAAA-MM, mois écoulé par défaut}', function () {
+    $m = $this->option('month') ? Carbon::createFromFormat('Y-m-d', $this->option('month').'-01') : now()->subMonthNoOverflow();
+    $this->info(MerchantBilling::issueMonth($m).' facture(s) émise(s) pour '.$m->format('m/Y'));
+})->purpose('Émettre les factures commerçants du mois');
+Schedule::command('merchants:invoice')->monthlyOn(1, '02:13')->name('merchant-invoices')->withoutOverlapping(60);

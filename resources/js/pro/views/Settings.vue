@@ -16,6 +16,18 @@
           <template v-if="!s.hours[k].closed"><Field v-model="s.hours[k].open" label="Ouverture" type="time" :error="errors[k + '.open']" /><Field v-model="s.hours[k].close" label="Fermeture" type="time" :error="errors[k + '.close']" /></template>
         </div>
       </template>
+      <template v-if="tab === 'pickup'">
+        <p class="small muted" style="margin:0">Créneaux de collecte proposés aux commerçants (dans les horaires d'activité). Capacité = nombre de lots ou envois réservables par créneau.</p>
+        <div v-if="!s.pickup.windows.length" class="alert alert-info">Aucun créneau : les commerçants ne peuvent pas confirmer de lot tant qu'aucun créneau n'est défini.</div>
+        <div v-for="(w, i) in s.pickup.windows" :key="i" class="row" style="align-items:end">
+          <Field v-model="w.start" label="Début" type="time" :error="errors['windows.' + i + '.start']" /><Field v-model="w.end" label="Fin" type="time" :error="errors['windows.' + i + '.end']" />
+          <Field v-model="w.capacity" label="Capacité" type="number" min="1" max="1000" :error="errors['windows.' + i + '.capacity']" />
+          <Btn kind="t" sm :aria-label="'Retirer le créneau ' + (i + 1)" @click="s.pickup.windows.splice(i, 1)">Retirer</Btn>
+        </div>
+        <div><Btn kind="o" sm :disabled="s.pickup.windows.length >= 12" @click="s.pickup.windows.push({ start: '09:00', end: '12:00', capacity: 10 })">Ajouter un créneau</Btn></div>
+        <div class="grid g2"><Field v-model="s.pickup.days_ahead" label="Réservable jusqu'à (jours)" type="number" min="1" max="60" :error="errors.days_ahead" />
+          <Field v-model="s.pickup.lead_minutes" label="Délai minimal avant le créneau (min)" type="number" min="0" max="1440" :error="errors.lead_minutes" /></div>
+      </template>
       <template v-if="tab === 'dispatch'">
         <div class="grid g3">
           <Field v-model="s.dispatch.max_active_per_courier" label="Missions actives max. par livreur" type="number" min="1" max="20" :error="errors.max_active_per_courier" />
@@ -66,9 +78,9 @@ const DAYS = { mon: 'Lundi', tue: 'Mardi', wed: 'Mercredi', thu: 'Jeudi', fri: '
 const VEH = { foot: 'À pied', bike: 'Vélo', moto: 'Moto', car: 'Voiture', van: 'Fourgon' };
 const DOCS = { identity: "Pièce d'identité", license: 'Permis', insurance: 'Assurance', vehicle: 'Carte grise' };
 const PROOFS = { photo: 'Photo de remise', otp: 'Code de remise (SMS)', signature: 'Signature' };
-const MAP = { general: 'general', hours: 'hours', dispatch: 'dispatch', pay: 'courier_pay', requirements: 'courier_requirements', proof: 'proof', notifications: 'notifications', security: 'security' };
+const MAP = { general: 'general', hours: 'hours', dispatch: 'dispatch', pay: 'courier_pay', requirements: 'courier_requirements', proof: 'proof', notifications: 'notifications', security: 'security', pickup: 'pickup' };
 const SENSITIVE = ['courier_pay', 'security', 'proof'];
-const tabs = [{ value: 'general', label: 'Général' }, { value: 'hours', label: 'Horaires' }, { value: 'dispatch', label: 'Attribution et délais' }, { value: 'pay', label: 'Rémunération' }, { value: 'requirements', label: 'Exigences livreurs' }, { value: 'proof', label: 'Preuves' }, { value: 'notifications', label: 'Notifications' }, { value: 'security', label: 'Sécurité' }];
+const tabs = [{ value: 'general', label: 'Général' }, { value: 'hours', label: 'Horaires' }, { value: 'pickup', label: 'Collecte' }, { value: 'dispatch', label: 'Attribution et délais' }, { value: 'pay', label: 'Rémunération' }, { value: 'requirements', label: 'Exigences livreurs' }, { value: 'proof', label: 'Preuves' }, { value: 'notifications', label: 'Notifications' }, { value: 'security', label: 'Sécurité' }];
 const s = ref(null), company = ref({}), error = ref(''), tab = ref('general'), confirm = ref(false);
 const section = computed(() => MAP[tab.value]);
 const { busy, errors, run } = useAction();

@@ -43,8 +43,32 @@
         <a v-if="t.has_contract" class="btn btn-o sm" style="margin-top:6px" :href="'/api/v1/tenant/merchants/' + m.id + '/contract/' + t.version">Télécharger le contrat ({{ t.contract_name }})</a>
       </div>
       <div v-if="can('merchants.manage')" class="row"><input type="file" accept=".pdf" aria-label="Contrat PDF" @change="contract = $event.target.files[0]" /><Btn kind="o" :disabled="!contract" :loading="busy" @click="uploadContract">Joindre un contrat (PDF)</Btn></div>
-      <p class="small muted">Factures : émises côté espace commerçant (phase B) à partir des conditions approuvées.</p>
     </section>
+    <section v-if="tab === 'docs'" class="card stack">
+      <p class="small muted" style="margin:0">Pièces déposées par le commerçant lors de son inscription<span v-if="m.submitted_at"> · dossier transmis le {{ fmt.dt(m.submitted_at) }}</span>.</p>
+      <div v-if="!m.documents.length" class="muted">Aucune pièce déposée.</div>
+      <div v-for="d in m.documents" :key="d.id" class="row between"><span><strong>{{ DOC[d.type] || d.type }}</strong> <span class="small muted">{{ d.name }} · {{ Math.ceil(d.size / 1024) }} Ko · {{ fmt.dt(d.created_at) }}</span></span>
+        <a class="btn btn-o sm" :href="'/api/v1' + base() + '/documents/' + d.id">Télécharger</a></div>
+    </section>
+    <section v-if="tab === 'invoices'" class="card">
+      <DataTable :cols="icols" :rows="m.invoices || []" empty-text="Aucune facture émise. Les factures sont émises le 1er du mois pour les envois sur facture du mois écoulé.">
+        <template #c-amount_xof="{ row }">{{ fmt.xof(row.amount_xof) }}</template>
+        <template #c-status="{ row }"><Badge :s="row.status === 'paid' ? 'approved' : row.overdue ? 'rejected' : 'pending'" :label="row.status === 'paid' ? 'Réglée' : row.status === 'cancelled' ? 'Annulée' : row.overdue ? 'En retard' : 'À régler'" /></template>
+        <template #c-due_on="{ row }">{{ fmt.date(row.due_on) }}</template>
+        <template #c-actions="{ row }"><div class="row" style="justify-content:flex-end">
+          <a class="btn btn-o sm" :href="'/api/v1' + base() + '/invoices/' + row.id + '/pdf'">PDF</a>
+          <Btn v-if="row.status === 'issued' && can('payouts.confirm')" kind="p" sm @click="openPay(row)">Enregistrer un règlement</Btn>
+          <span v-if="row.status === 'paid'" class="small muted">Réf. {{ row.payment_reference }}</span></div></template>
+      </DataTable>
+      <p class="small muted">Aucun paiement en ligne n'est configuré : le règlement est enregistré ici à réception (virement, espèces), avec une référence unique et une preuve.</p>
+    </section>
+    <Modal v-if="pay" :title="'Règlement ' + pay.number" @close="pay = null">
+      <div class="alert alert-info">Montant : {{ fmt.xof(pay.amount_xof) }}. L'écriture de trésorerie et le reçu commerçant sont générés à la confirmation.</div>
+      <Field v-model="payRef" label="Référence du paiement *" :error="errors.reference" placeholder="ex. VIR-2026-0042" />
+      <div class="field"><label for="pay-proof">Preuve (PDF, JPG, PNG · 5 Mo max) *</label><input id="pay-proof" type="file" accept=".pdf,.jpg,.jpeg,.png" @change="payProof = $event.target.files[0]" /><div v-if="errors.proof" class="err">{{ errors.proof }}</div></div>
+      <label class="row small"><input v-model="payOk" type="checkbox" /> Je confirme avoir reçu ce règlement.</label>
+      <template #foot><Btn kind="o" @click="pay = null">Annuler</Btn><Btn kind="p" :disabled="!payRef || !payProof || !payOk" :loading="busy" @click="recordPay">Enregistrer</Btn></template>
+    </Modal>
     <section v-if="tab === 'members'" class="card stack">
       <div v-if="!m.members.length" class="muted">Aucun membre actif côté commerçant.</div>
       <div v-for="(x, i) in m.members" :key="i" class="row between"><span>{{ x.name }} <span class="muted small">{{ x.email }}</span></span><span class="small">{{ x.role }}</span></div>
@@ -83,11 +107,16 @@ const BILL = { prepaid: 'Prépayé', invoice: 'Sur facture' };
 const FREQ = { weekly: 'hebdomadaire', biweekly: 'bimensuel', monthly: 'mensuel' };
 const TS = { draft: 'Brouillon', approved: 'En vigueur', superseded: 'Remplacée' };
 const DT = { approve: 'Approuver les conditions', needs_info: 'Demander une correction', reject: 'Refuser la relation', suspend: 'Suspendre le commerçant', reactivate: 'Réactiver le commerçant' };
-const EV = { created: 'Création', updated: 'Mise à jour', submitted: 'Soumis', approve: 'Approuvé', needs_info: 'Correction demandée', reject: 'Refusé', suspend: 'Suspendu', reactivate: 'Réactivé', contract: 'Contrat', invited: 'Invitation', account_verified: 'Compte vérifié' };
+const EV = { requested: 'Demande du commerçant', created: 'Création', updated: 'Mise à jour', submitted: 'Soumis', approve: 'Approuvé', needs_info: 'Correction demandée', reject: 'Refusé', suspend: 'Suspendu', reactivate: 'Réactivé', contract: 'Contrat', invited: 'Invitation', account_verified: 'Compte vérifié' };
 const { data, error, load } = useLoad(() => get('/tenant/merchants/' + route.params.id));
 const m = computed(() => data.value?.data);
 const tab = ref('lots'), lot = ref(null), dec = ref(''), reason = ref(''), contract = ref(null), invEmail = ref(''), link = ref(null), verifyOpen = ref(false);
-const tabs = [{ value: 'lots', label: 'Lots' }, { value: 'terms', label: 'Conditions et contrats' }, { value: 'members', label: 'Membres' }, { value: 'history', label: 'Historique' }];
+const tabs = computed(() => [{ value: 'lots', label: 'Lots' }, { value: 'terms', label: 'Conditions et contrats' }, { value: 'docs', label: 'Dossier' }, ...(m.value?.invoices ? [{ value: 'invoices', label: 'Factures' }] : []), { value: 'members', label: 'Membres' }, { value: 'history', label: 'Historique' }]);
+const DOC = { registry: 'Registre du commerce', identity: 'Pièce d\'identité', tax: 'Attestation fiscale', address: 'Justificatif d\'adresse', other: 'Autre pièce' };
+const icols = [{ key: 'number', label: 'Numéro' }, { key: 'period', label: 'Période' }, { key: 'amount_xof', label: 'Montant', right: true }, { key: 'due_on', label: 'Échéance' }, { key: 'status', label: 'Statut' }, { key: 'actions', label: '' }];
+const pay = ref(null), payRef = ref(''), payProof = ref(null), payOk = ref(false);
+function openPay(row) { pay.value = row; payRef.value = ''; payProof.value = null; payOk.value = false; }
+async function recordPay() { const fd = new FormData(); fd.append('reference', payRef.value); fd.append('proof', payProof.value); fd.append('confirm', '1'); try { await run(() => post(base() + '/invoices/' + pay.value.id + '/payment', fd), { success: 'Règlement enregistré, reçu disponible pour le commerçant.' }); pay.value = null; load(); } catch {} }
 const scols = [{ key: 'reference', label: 'Référence' }, { key: 'recipient', label: 'Destinataire' }, { key: 'price_xof', label: 'Prix', right: true, fmt: fmt.xof }, { key: 'status', label: 'Statut' }, { key: 'created_at', label: 'Créé' }];
 const { busy, errors, run } = useAction();
 const base = () => '/tenant/merchants/' + route.params.id;

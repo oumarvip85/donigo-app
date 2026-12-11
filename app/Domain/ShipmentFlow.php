@@ -119,6 +119,11 @@ class ShipmentFlow
     public static function event(Shipment $s, string $type, ?string $from, ?string $to, ?string $actorType, $actorId, ?string $note = null): void
     {
         ShipmentEvent::create(['shipment_id' => $s->id, 'type' => $type, 'from_status' => $from, 'to_status' => $to, 'actor_type' => $actorType, 'actor_id' => $actorId, 'note' => $note, 'occurred_at' => now()]);
+        $notify = ['COLLECTED' => 'collecté', 'DELIVERED' => 'livré', 'FAILED_ATTEMPT' => 'en échec de livraison', 'CANCELLED' => 'annulé', 'RETURNING' => 'en retour', 'RETURNED' => 'retourné'];
+        if ($s->owner_type === 'merchant' && $to && $to !== $from && isset($notify[$to]) && $actorType !== 'merchant') {
+            $kind = in_array($to, ['FAILED_ATTEMPT', 'CANCELLED', 'RETURNING'], true) ? 'incident' : 'shipment';
+            \App\Support\Merchant::notify((int) $s->owner_id, 'shipments.read', $kind, 'Colis '.$s->reference.' '.$notify[$to], '/colis/'.$s->public_id, 'ship:'.$s->id.':'.$to);
+        }
     }
 
     /** Verrouille l'envoi et vérifie la version attendue (concurrence optimiste + verrou). */
@@ -258,6 +263,9 @@ class ShipmentFlow
         }
         Platform::emit('incident.opened', 'incident', $i->public_id, $s->company_id);
         Tenant::notify($s->company_id, 'incidents.manage', 'incident', 'Incident '.$i->reference.' sur '.$s->reference, '/pro/incidents?ref='.$i->reference, 'inc:'.$i->id);
+        if ($s->owner_type === 'merchant') {
+            \App\Support\Merchant::notify((int) $s->owner_id, 'shipments.read', 'incident', 'Incident signalé sur le colis '.$s->reference, '/colis/'.$s->public_id, 'inc:'.$i->id);
+        }
 
         return $i;
     }

@@ -89,6 +89,7 @@ class TenantFinance
             $cod->update(['status' => 'reconciled', 'reconciled_by' => $by->id, 'reconciled_at' => now(), 'discrepancy_note' => $gap ? $note : $cod->discrepancy_note]);
             Shipment::whereKey($cod->shipment_id)->update(['cod_status' => 'reconciled']);
             Platform::emit('cod.reconciled', 'cod', $cod->public_id, $cod->company_id);
+            \App\Support\Merchant::notify((int) $cod->merchant_id, 'cod.read', 'cod', 'Encaissement rapproché : '.$amt.' F CFA disponibles', '/encaissements', 'cod-rec:'.$cod->id);
 
             return $cod;
         });
@@ -207,6 +208,11 @@ class TenantFinance
             }
             CodCollection::where('payout_id', $p->id)->update(['payout_id' => null]);
             $p->update(['status' => 'rejected', 'reject_reason' => $reason]);
+            if ($p->kind === 'merchant') {
+                foreach (TenantPayoutLine::where('payout_id', $p->id)->get() as $ml) {
+                    \App\Support\Merchant::notify((int) $ml->beneficiary_id, 'payouts.read', 'cod', 'Reversement '.$p->reference.' refusé : fonds de nouveau disponibles', '/reversements', 'payout-rej:'.$p->id);
+                }
+            }
 
             return $p;
         });
@@ -243,6 +249,9 @@ class TenantFinance
                 CodCollection::where('payout_id', $p->id)->update(['status' => 'settled']);
                 Shipment::whereIn('id', $ships)->update(['cod_status' => 'settled']);
                 Platform::emit('cod.settled', 'payout', $p->public_id, $cid);
+                foreach (TenantPayoutLine::where('payout_id', $p->id)->get() as $ml) {
+                    \App\Support\Merchant::notify((int) $ml->beneficiary_id, 'payouts.read', 'cod', 'Reversement '.$p->reference.' effectué : '.$ml->net_xof.' F CFA', '/reversements', 'payout-paid:'.$p->id);
+                }
             }
             $p->update(['status' => 'paid', 'confirmed_by' => $by->id, 'proof_reference' => $reference, 'proof_path' => $path, 'paid_at' => now()]);
 

@@ -53,6 +53,7 @@ class Tenant
         'proof' => ['delivery' => ['photo']],
         'notifications' => ['inapp_incident' => true, 'inapp_claim' => true, 'inapp_ticket' => true, 'email_incident' => false],
         'security' => ['session_minutes' => 480],
+        'pickup' => ['windows' => [], 'days_ahead' => 7, 'lead_minutes' => 60],
     ];
 
     public static function settings(int $companyId): array
