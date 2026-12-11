@@ -28,6 +28,7 @@
 | D21 | Arbre d'accessibilité Flutter toujours actif sur le web ; chaque champ porte son libellé | Lecteurs d'écran, tests E2E. |
 | D22 | Clés des services externes saisies uniquement dans `/admin/integrations` (chiffrées, masquées, mot de passe exigé, jamais journalisées) ; activation seulement après test réel ; fournisseur sans connecteur : « Configuré », fonction BLOQUÉE | Aucun secret dans le chat ni le dépôt. |
 | D23 | Builds Android/iOS non produits ici : dl.google.com bloqué par le réseau de la session, iOS exige macOS + compte Apple. Procédure : `cd apps/merchant && flutter build apk --release --dart-define=API_BASE=https://donigo.prix2gros.fr` / `flutter build ipa` | Dépendances hors environnement. |
+| D24 | Candidature en ligne des entreprises de livraison (W06/S26) : `/pro/inscription` crée compte + dossier brouillon (source « self ») ; e-mail vérifié par code avant dépôt des pièces dans l'espace privé `/pro/candidature` ; soumission → notification aux approbateurs ; décision par `/admin` (motif visible du demandeur, e-mail) ; approbation → le demandeur devient administrateur de l'espace, sans invitation ; aucun accès à la gestion avant approbation | Demande utilisateur 11/12/2026 ; pièces sensibles jamais via formulaire public ouvert. |
 
 ## Écarts maquettes / spécification (S)
 - Mise en page à barre latérale 240 px et cartes KPI conservées ; contenus des tableaux alignés sur les champs réels de l'API.

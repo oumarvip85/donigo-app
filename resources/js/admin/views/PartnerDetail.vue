@@ -7,7 +7,7 @@
       <div class="page-actions">
         <Btn v-if="can('partners.create') && c.status !== 'rejected'" kind="o" :to="'/admin/partenaires/' + c.id + '/dossier'">Modifier le dossier</Btn>
         <Btn v-if="c.status === 'pending' && can('partners.approve')" kind="p" :to="'/admin/partenaires/' + c.id + '/approbation'">Examiner</Btn>
-        <Btn v-if="c.status === 'approved' && can('partners.invite')" kind="p" @click="inv = { email: c.contact_email }">Inviter le responsable</Btn>
+        <Btn v-if="c.status === 'approved' && c.source !== 'self' && can('partners.invite')" kind="p" @click="inv = { email: c.contact_email }">Inviter le responsable</Btn>
         <Btn v-if="c.status === 'approved' && !c.suspension?.scheduled && can('partners.suspend')" kind="r" :to="'/admin/partenaires/' + c.id + '/suspension'">Suspendre</Btn>
         <Btn v-if="(c.status === 'suspended' || c.suspension?.scheduled) && can('partners.suspend')" kind="g" @click="react = { reason: '' }">{{ c.status === 'suspended' ? 'Réactiver' : 'Annuler la suspension programmée' }}</Btn>
       </div>

@@ -22,6 +22,8 @@
           <label class="row" style="gap:8px"><input v-model="remember" type="checkbox" /> Rester connecté</label>
           <Btn kind="p" type="submit" :loading="busy">Se connecter</Btn>
           <Btn kind="t" @click="forgot = true">Mot de passe oublié</Btn>
+          <p class="small muted" style="margin:8px 0 0">Votre entreprise n'est pas encore partenaire ?</p>
+          <Btn kind="o" to="/pro/inscription">Déposer une candidature</Btn>
         </template>
         <template v-else>
           <p class="muted">Votre compte a accès à plusieurs entreprises. Choisissez celle à ouvrir.</p>
@@ -59,7 +61,7 @@ function done(r) { session.user = r.user; session.perms = r.user.permissions; co
 async function submit() {
   try {
     const r = await run(() => post('/auth/tenant/login', { email: email.value, password: password.value, remember: remember.value }, { allow401: true }));
-    if (r.step === 'select') { companies.value = r.companies; step.value = 'select'; } else done(r);
+    if (r.step === 'select') { companies.value = r.companies; step.value = 'select'; } else if (r.step === 'application') router.replace('/pro/candidature'); else done(r);
   } catch {}
 }
 async function choose(id) {

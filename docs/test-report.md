@@ -80,3 +80,9 @@ Page `/admin/integrations` (Playwright) : refus avec mauvais mot de passe, enreg
 - `/admin/integrations` sans session : redirige vers `/admin/connexion`. `/pro/connexion` : 200. `/.env` : 403. `/api/v1/merchant/me` sans jeton : 401.
 - Installateur supprimé après finish (404). Version précédente conservée pour retour arrière.
 - Correctif : l'installateur copie désormais `public/entreprise` (étape `public`, aussi utilisée par extract et rollback).
+
+## Candidature en ligne des entreprises de livraison — 11/12/2026
+- `PartnerApplicationTest` (2 tests, 77 assertions) : consentement et mot de passe, normalisation, e-mail vérifié avant pièces, dossier incomplet refusé, conflit de version, dossier figé en examen, notification approbateurs, connexion → espace candidature sans accès D, compléments demandés puis resoumission, approbation → administrateur de l'espace, espace candidature fermé ; doublons e-mail/nom/RCCM, isolement entre demandeurs, pas de session plateforme, refus motivé.
+- Régression trouvée et corrigée : session invalide juste après l'inscription (version de session non relue en base) ; le test échoue sans le correctif.
+- Navigateur (Playwright, local) : 11 étapes de l'inscription à l'accès `/pro/vue-ensemble`, aucune erreur console.
+- Suite complète : 52 tests.

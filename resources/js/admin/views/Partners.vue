@@ -21,7 +21,7 @@
     <Chips v-model="filters.status" multi label="Filtrer par état" :options="statusOpts" />
     <DataTable :cols="cols" :rows="res?.data || []" :loading="loading" :error="error" :filtered="filtered" clickable
       :empty-text="approvals ? 'Aucun dossier en attente.' : 'Aucun partenaire. Créez un premier dossier.'" @retry="load" @reset="reset" @row="open">
-      <template #c-trade_name="{ row }"><strong>{{ row.trade_name }}</strong><div class="small muted">{{ row.legal_name }}</div></template>
+      <template #c-trade_name="{ row }"><strong>{{ row.trade_name }}</strong><div class="small muted">{{ row.legal_name }}<span v-if="row.source === 'self'"> · Candidature en ligne</span></div></template>
       <template #c-status="{ row }"><Badge :s="row.status" /> <span v-if="row.scheduled_suspension" class="badge b-warn">Suspension programmée</span></template>
       <template #c-actions="{ row }">
         <Btn v-if="row.status === 'pending' && can('partners.approve')" kind="p" sm :to="'/admin/partenaires/' + row.id + '/approbation'" @click.stop>Examiner</Btn>

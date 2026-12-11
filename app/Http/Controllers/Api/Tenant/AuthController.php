@@ -52,13 +52,22 @@ class AuthController extends Controller
             return $generic();
         }
         $list = $user->status === 'active' ? $this->memberships($user) : collect();
+        if ($list->isEmpty() && $user->status === 'active' && ($app = ApplicationController::pendingFor($user))) {
+            // candidature en ligne non approuvée : espace candidature uniquement, aucun accès à la gestion
+            $user->failed_logins = 0;
+            $user->save();
+            app(ApplicationController::class)->open($r, $user, $app);
+            Platform::audit($user, 'partner.application_login', 'user', $user->public_id, companyId: $app->id, role: '—');
+
+            return response()->json(['step' => 'application', 'status' => $app->status]);
+        }
         if ($list->isEmpty()) {
             Platform::audit($user, 'tenant.login_refused_scope', 'user', $user->public_id, outcome: 'failure', role: '—');
 
             return $generic();
         }
         $r->session()->regenerate();
-        $r->session()->forget(['platform_mfa', 'sv', 'tenant_id', 'tenant_sv']);
+        $r->session()->forget(['platform_mfa', 'sv', 'tenant_id', 'tenant_sv', 'applicant']);
         $user->failed_logins = 0;
         $user->save();
         if ($list->count() === 1) {

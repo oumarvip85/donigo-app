@@ -6,10 +6,12 @@ use App\Http\Controllers\Controller;
 use App\Models\CompanyDocument;
 use App\Models\DeliveryCompany;
 use App\Models\Invitation;
+use App\Models\Membership;
 use App\Models\PlanVersion;
 use App\Models\Role;
 use App\Models\Shipment;
 use App\Models\Subscription;
+use App\Models\User;
 use App\Support\DomainError;
 use App\Support\Ledger;
 use App\Support\Platform;
@@ -96,23 +98,10 @@ class PartnerController extends Controller
 
     public function uploadDocument(Request $r, DeliveryCompany $company)
     {
-        $r->validate([
-            'type' => ['required', Rule::in(array_keys(Settings::get('partners')['document_types']))],
-            'file' => 'required|file|max:'.config('donigo.documents_max_kb').'|mimes:'.implode(',', config('donigo.documents_mimes')),
-        ]);
         if (! in_array($company->status, ['draft', 'needs_info', 'pending'], true)) {
             throw DomainError::rule('not_editable', 'Les pièces ne peuvent être ajoutées qu\'à un dossier en cours.');
         }
-        $file = $r->file('file');
-        $mime = $file->getMimeType();
-        if (! in_array($mime, ['application/pdf', 'image/jpeg', 'image/png'], true)) {
-            throw DomainError::rule('invalid_file', 'Type de fichier refusé.');
-        }
-        $path = $file->storeAs('private/companies/'.$company->public_id, Str::uuid().'.'.$file->extension(), 'local');
-        $doc = $company->documents()->create([
-            'type' => $r->type, 'original_name' => mb_substr($file->getClientOriginalName(), 0, 180), 'path' => $path,
-            'mime' => $mime, 'size' => $file->getSize(), 'sha256' => hash_file('sha256', $file->getRealPath()), 'uploaded_by' => $r->user()->id,
-        ]);
+        $doc = self::storeDocument($company, $r, $r->user());
         Platform::audit($r->user(), 'partner.document_added', 'company_document', $doc->public_id, after: ['type' => $doc->type, 'name' => $doc->original_name], companyId: $company->id);
 
         return response()->json(['data' => $this->doc($doc)], 201);
@@ -146,7 +135,7 @@ class PartnerController extends Controller
         if (! in_array($company->status, ['draft', 'needs_info'], true)) {
             throw DomainError::rule('invalid_state', 'Ce dossier ne peut pas être soumis dans son état actuel.');
         }
-        $missing = $this->missing($company);
+        $missing = self::missing($company);
         if ($missing) {
             throw new DomainError('incomplete', 'Dossier incomplet : '.implode(', ', $missing).'.', 422);
         }
@@ -177,7 +166,7 @@ class PartnerController extends Controller
             if (in_array(false, $checklist, true)) {
                 throw DomainError::rule('checklist_incomplete', 'Tous les contrôles doivent être cochés avant approbation.');
             }
-            if ($missing = $this->missing($company)) {
+            if ($missing = self::missing($company)) {
                 throw DomainError::rule('incomplete', 'Dossier incomplet : '.implode(', ', $missing).'.');
             }
             if (! $company->plan_version_id) {
@@ -195,7 +184,22 @@ class PartnerController extends Controller
                 Ledger::companyPayable($company->id);
             }
             $this->transition($r, $company, $to, $kind, $data['reason'] ?? null, $extra, $checklist);
+            if ($to === 'approved' && $company->source === 'self' && $company->created_by) {
+                // candidature en ligne : le demandeur devient administrateur de son espace, sans invitation
+                $role = Role::where(['scope' => 'tenant', 'scope_id' => $company->id, 'key' => 'tenant_admin'])->firstOrFail();
+                Membership::updateOrCreate(['user_id' => $company->created_by, 'scope' => 'tenant', 'scope_id' => $company->id],
+                    ['role_id' => $role->id, 'status' => 'active', 'granted_by' => $r->user()->id, 'revoked_at' => null]);
+            }
         });
+        if ($company->source === 'self') {
+            $space = url('/pro/connexion');
+            [$subject, $body] = match ($to) {
+                'approved' => ['Candidature acceptée', "Votre candidature pour {$company->trade_name} est acceptée.\nConnectez-vous à votre espace de gestion avec votre adresse et votre mot de passe :\n{$space}"],
+                'needs_info' => ['Candidature à compléter', "Votre candidature pour {$company->trade_name} doit être complétée.\nMotif : {$data['reason']}\nConnectez-vous pour la mettre à jour : {$space}"],
+                default => ['Candidature refusée', "Votre candidature pour {$company->trade_name} n'a pas été retenue.\nMotif : {$data['reason']}"],
+            };
+            $this->notifyContact($company->fresh(), $subject.' — '.config('donigo.brand_name'), "Bonjour,\n\n{$body}\n");
+        }
 
         return response()->json(['data' => $this->detail($company->fresh(), $r)]);
     }
@@ -298,7 +302,7 @@ class PartnerController extends Controller
         });
     }
 
-    private function missing(DeliveryCompany $c): array
+    public static function missing(DeliveryCompany $c): array
     {
         $m = [];
         foreach (['legal_name' => 'raison sociale', 'trade_name' => 'nom commercial', 'contact_name' => 'responsable', 'contact_email' => 'e-mail', 'contact_phone' => 'téléphone', 'city' => 'ville'] as $f => $l) {
@@ -320,25 +324,68 @@ class PartnerController extends Controller
         return $m;
     }
 
-    private function validated(Request $r, ?DeliveryCompany $c = null): array
+    public const MESSAGES = ['contact_phone.regex' => 'Format attendu : +225 suivi de 10 chiffres.', 'trade_name.unique' => 'Ce nom commercial est déjà utilisé.',
+        'registration_number.unique' => 'Ce numéro RCCM est déjà enregistré.', 'tax_id.unique' => 'Ce numéro fiscal est déjà enregistré.'];
+
+    /** Règles communes au dossier (administration et candidature en ligne). */
+    public static function companyRules(?DeliveryCompany $c = null): array
     {
         $id = $c?->id;
-        $data = $r->validate([
+
+        return [
             'legal_name' => 'required|string|max:160',
             'trade_name' => ['required', 'string', 'max:120', Rule::unique('delivery_companies', 'trade_name')->ignore($id)],
             'registration_number' => ['nullable', 'string', 'max:80', Rule::unique('delivery_companies', 'registration_number')->ignore($id)],
             'tax_id' => ['nullable', 'string', 'max:80', Rule::unique('delivery_companies', 'tax_id')->ignore($id)],
             'city' => 'required|string|max:80',
             'zones' => 'nullable|array|max:50',
-            'zones.*' => 'string|max:80',
+            'zones.*' => 'nullable|string|max:80',
+            'contact_phone' => ['required', 'string', 'regex:/^\+225\s?\d{2}\s?\d{2}\s?\d{2}\s?\d{2}\s?\d{2}$/'],
+        ];
+    }
+
+    public static function normalize(array $data): array
+    {
+        $data['contact_phone'] = '+225'.preg_replace('/\D/', '', substr($data['contact_phone'], 4));
+        if (isset($data['contact_email'])) {
+            $data['contact_email'] = mb_strtolower($data['contact_email']);
+        }
+        if (isset($data['zones'])) {
+            $data['zones'] = array_values(array_unique(array_filter(array_map(fn ($z) => trim((string) $z), $data['zones']))));
+        }
+
+        return $data;
+    }
+
+    /** Pièce justificative : contrôle du type réel, stockage privé, empreinte. */
+    public static function storeDocument(DeliveryCompany $company, Request $r, User $by): CompanyDocument
+    {
+        $r->validate([
+            'type' => ['required', Rule::in(array_keys(Settings::get('partners')['document_types']))],
+            'file' => 'required|file|max:'.config('donigo.documents_max_kb').'|mimes:'.implode(',', config('donigo.documents_mimes')),
+        ]);
+        $file = $r->file('file');
+        $mime = $file->getMimeType();
+        if (! in_array($mime, ['application/pdf', 'image/jpeg', 'image/png'], true)) {
+            throw DomainError::rule('invalid_file', 'Type de fichier refusé.');
+        }
+        $path = $file->storeAs('private/companies/'.$company->public_id, Str::uuid().'.'.$file->extension(), 'local');
+
+        return $company->documents()->create([
+            'type' => $r->type, 'original_name' => mb_substr($file->getClientOriginalName(), 0, 180), 'path' => $path,
+            'mime' => $mime, 'size' => $file->getSize(), 'sha256' => hash_file('sha256', $file->getRealPath()), 'uploaded_by' => $by->id,
+        ]);
+    }
+
+    private function validated(Request $r, ?DeliveryCompany $c = null): array
+    {
+        $data = $r->validate(self::companyRules($c) + [
             'contact_name' => 'required|string|max:120',
             'contact_email' => 'required|email|max:190',
-            'contact_phone' => ['required', 'string', 'regex:/^\+225\s?\d{2}\s?\d{2}\s?\d{2}\s?\d{2}\s?\d{2}$/'],
             'billing_mode' => 'required|in:subscription,commission,mixed',
             'plan_version_id' => 'nullable|string',
-        ], ['contact_phone.regex' => 'Format attendu : +225 suivi de 10 chiffres.']);
-        $data['contact_phone'] = '+225'.preg_replace('/\D/', '', substr($data['contact_phone'], 4));
-        $data['contact_email'] = mb_strtolower($data['contact_email']);
+        ], self::MESSAGES);
+        $data = self::normalize($data);
         if (! empty($data['plan_version_id'])) {
             $pv = PlanVersion::whereHas('plan', fn ($q) => $q->where('public_id', $data['plan_version_id'])->whereNull('archived_at'))->orderByDesc('version')->first();
             if (! $pv) {
@@ -358,7 +405,7 @@ class PartnerController extends Controller
             'id' => $c->public_id, 'trade_name' => $c->trade_name, 'legal_name' => $c->legal_name, 'city' => $c->city, 'zones' => $c->zones ?? [],
             'couriers' => (int) $c->couriers_count, 'volume' => (int) $c->shipments_count,
             'commission_pct' => $c->planVersion ? $c->planVersion->commission_bps / 100 : null, 'plan' => $c->planVersion?->name,
-            'status' => $c->status, 'scheduled_suspension' => (bool) ($c->suspension['scheduled'] ?? false), 'updated_at' => $c->updated_at,
+            'source' => $c->source, 'status' => $c->status, 'scheduled_suspension' => (bool) ($c->suspension['scheduled'] ?? false), 'updated_at' => $c->updated_at,
         ];
     }
 
@@ -385,7 +432,7 @@ class PartnerController extends Controller
             'billing_mode' => $c->billing_mode, 'plan_id' => $c->planVersion?->plan?->public_id, 'plan_version' => $c->planVersion ? ['name' => $c->planVersion->name, 'version' => $c->planVersion->version, 'price_xof' => $c->planVersion->price_xof, 'period' => $c->planVersion->period] : null,
             'checklist' => $c->checklist ?? [], 'checklist_items' => Settings::get('partners')['checklist'],
             'document_types' => Settings::get('partners')['document_types'],
-            'missing' => in_array($c->status, ['draft', 'needs_info', 'pending'], true) ? $this->missing($c) : [],
+            'missing' => in_array($c->status, ['draft', 'needs_info', 'pending'], true) ? self::missing($c) : [],
             'suspension' => $c->suspension, 'submitted_at' => $c->submitted_at, 'approved_at' => $c->approved_at, 'suspended_at' => $c->suspended_at,
             'version' => $c->version, 'source' => $c->source,
             'kpis' => ['volume_30d' => Shipment::where('company_id', $c->id)->where('created_at', '>=', $since)->count(), 'couriers' => (int) $c->couriers_count,

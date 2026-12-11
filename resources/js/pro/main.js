@@ -13,6 +13,8 @@ const P = { missions: ['Missions', '/pro/missions'], couriers: ['Livreurs', '/pr
 
 const routes = [
   { path: '/pro/connexion', component: v('Login'), meta: { public: true, title: 'Connexion' } },
+  { path: '/pro/inscription', component: v('Register'), meta: { public: true, title: 'Candidature entreprise de livraison' } },
+  { path: '/pro/candidature', component: v('Application'), meta: { public: true, title: 'Ma candidature' } },
   { path: '/pro', redirect: '/pro/vue-ensemble' },
   r('/vue-ensemble', 'Dashboard', "Vue d'ensemble", 'dashboard.read'),
   r('/carte', 'LiveMap', 'Carte en direct', 'dashboard.read'),
