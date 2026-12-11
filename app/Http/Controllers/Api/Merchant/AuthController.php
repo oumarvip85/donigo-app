@@ -32,10 +32,12 @@ class AuthController extends Controller
 
     private const ONBOARDING_TTL_HOURS = 2;
 
+    private const PERSONAL_TTL_HOURS = 72;
+
     // ---------- Session ----------
     public function login(Request $r)
     {
-        $d = $r->validate(['email' => 'required|email|max:190', 'password' => 'required|string|max:200', 'device' => 'nullable|string|max:80']);
+        $d = $r->validate(['email' => 'required|email|max:190', 'password' => 'required|string|max:200', 'device' => 'nullable|string|max:80', 'space' => 'nullable|in:sender']);
         $key = 'mlogin:'.$r->ip();
         if (RateLimiter::tooManyAttempts($key, 20)) {
             return Platform::error('rate_limited', 'Trop de tentatives, réessayez dans quelques minutes.', 429);
@@ -68,17 +70,18 @@ class AuthController extends Controller
         $user->save();
         Platform::audit($user, 'merchant.login', 'user', $user->public_id, role: '—');
 
-        return response()->json($this->sessionFor($user, $d['device'] ?? 'app'));
+        return response()->json($this->sessionFor($user, $d['device'] ?? 'app', senderOnly: ($d['space'] ?? null) === 'sender'));
     }
 
     /** Ouvre la bonne étape : vérification e-mail, organisation, choix, ou application. */
-    private function sessionFor(User $user, string $device, ?MerchantOrganization $prefer = null): array
+    private function sessionFor(User $user, string $device, ?MerchantOrganization $prefer = null, bool $senderOnly = false): array
     {
         $orgs = $this->orgs($user);
         if (! $user->email_verified_at) {
             return ['step' => 'verify', 'token' => $this->issue($user, ['onboarding'], $device)];
         }
-        if ($orgs->isEmpty()) {
+        // application Particuliers et commerçants : espace personnel, même si le compte appartient à une organisation
+        if ($orgs->isEmpty() || $senderOnly) {
             return ['step' => 'personal', 'token' => $this->issue($user, ['onboarding', 'sender'], $device), 'me' => $this->personal($user)];
         }
         $org = $prefer ?? ($orgs->count() === 1 ? $orgs->first()[1] : null);
@@ -104,7 +107,12 @@ class AuthController extends Controller
 
     private function issue(User $u, array $abilities, string $device): array
     {
-        $ttl = in_array('onboarding', $abilities, true) ? self::ONBOARDING_TTL_HOURS : self::ORG_TTL_HOURS;
+        $ttl = match (true) {
+            // compte personnel (application Particuliers et commerçants) : même durée que l'application Livreur
+            $abilities === ['onboarding', 'sender'] => self::PERSONAL_TTL_HOURS,
+            in_array('onboarding', $abilities, true) => self::ONBOARDING_TTL_HOURS,
+            default => self::ORG_TTL_HOURS,
+        };
         $t = $u->createToken('b:'.mb_substr($device, 0, 60), $abilities, now()->addHours($ttl));
 
         return ['value' => $t->plainTextToken, 'expires_at' => $t->accessToken->expires_at];
@@ -265,7 +273,7 @@ class AuthController extends Controller
 
     public function verify(Request $r)
     {
-        $d = $r->validate(['code' => 'required|digits:6']);
+        $d = $r->validate(['code' => 'required|digits:6', 'space' => 'nullable|in:sender']);
         $u = $r->user();
         if (! $u->email_verified_at) {
             Otp::check($u, 'register', $d['code']);
@@ -274,7 +282,7 @@ class AuthController extends Controller
             Platform::audit($u, 'merchant.email_verified', 'user', $u->public_id, role: '—');
         }
 
-        if ($this->orgs($u)->isEmpty()) {
+        if ($this->orgs($u)->isEmpty() || ($d['space'] ?? null) === 'sender') {
             // compte personnel prêt : nouveau jeton avec la capacité « sender » (D25)
             return response()->json(['step' => 'personal', 'token' => $this->issue($u, ['onboarding', 'sender'], 'app'), 'me' => $this->personal($u)]);
         }

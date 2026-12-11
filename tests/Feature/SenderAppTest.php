@@ -170,6 +170,21 @@ class SenderAppTest extends TenantTestCase
         $this->bt($stok)->deleteJson('/api/v1/sender/notifications/'.$n['data'][0]['id'])->assertOk();
     }
 
+    public function test_sender_space_login_ignores_organizations_and_gives_long_token(): void
+    {
+        [, $u] = $this->sender();
+        $org = \App\Models\MerchantOrganization::create(['name' => 'Boutique test', 'status' => 'approved', 'city' => 'Abidjan']);
+        \App\Support\Rbac::syncMerchant($org->id);
+        \App\Models\Membership::create(['user_id' => $u->id, 'scope' => 'merchant', 'scope_id' => $org->id, 'status' => 'active',
+            'role_id' => \App\Models\Role::where(['scope' => 'merchant', 'scope_id' => $org->id, 'key' => 'merchant_owner'])->value('id')]);
+        // sans espace : l'organisation est proposée ; avec space=sender : espace personnel
+        $this->assertNotSame('personal', $this->bt(null)->postJson('/api/v1/merchant/auth/login', ['email' => $u->email, 'password' => 'Sender-Passw0rd1'])->assertOk()->json('step'));
+        $r = $this->bt(null)->postJson('/api/v1/merchant/auth/login', ['email' => $u->email, 'password' => 'Sender-Passw0rd1', 'space' => 'sender'])->assertOk()->assertJsonPath('step', 'personal');
+        $this->assertTrue(\Illuminate\Support\Carbon::parse($r->json('token.expires_at'))->gt(now()->addHours(70)));
+        $this->bt($r->json('token.value'))->getJson('/api/v1/sender/profile')->assertOk()->assertJsonPath('data.email', $u->email);
+        $this->bt(null)->postJson('/api/v1/merchant/auth/login', ['email' => $u->email, 'password' => 'Sender-Passw0rd1', 'space' => 'admin'])->assertStatus(422);
+    }
+
     public function test_address_book_recipients_and_account(): void
     {
         [$stok, $su] = $this->sender();

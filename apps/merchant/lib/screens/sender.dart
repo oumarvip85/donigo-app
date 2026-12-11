@@ -1303,7 +1303,7 @@ class SenderAccountScreen extends StatelessWidget {
       onTap: () => context.push(path),
     );
     return Scaffold(
-      appBar: senderBar(context, 'Mon compte', fallback: isPersonal(context) ? null : '/compte'),
+      appBar: senderBar(context, 'Mon compte'),
       bottomNavigationBar: const SenderNav(3),
       body: Loader(
         refreshPath: '/moncompte',
@@ -1349,7 +1349,6 @@ class SenderAccountScreen extends StatelessWidget {
                   row(Icons.account_balance_wallet_outlined, 'Moyens de paiement', '/moncompte/paiements'),
                   row(Icons.local_offer_outlined, 'Codes promotionnels', '/moncompte/promotions'),
                   row(Icons.card_giftcard_outlined, 'Parrainage', '/moncompte/parrainage'),
-                  if (isPersonal(context)) row(Icons.storefront_outlined, 'Compte professionnel', '/moncompte/pro'),
                 ],
               ),
             ),
@@ -1639,10 +1638,10 @@ class InfoScreen extends StatelessWidget {
         Tone.neutral,
       ),
       _ => (
-        'Compte professionnel',
-        Icons.storefront_outlined,
-        'Entreprise ou commerçant ? Ouvrez un compte professionnel : envois en lot, transporteurs partenaires, factures mensuelles et encaissement à la livraison selon votre contrat. Votre compte personnel est conservé.',
-        Tone.primary,
+        'Page introuvable',
+        Icons.help_outline,
+        'Cette page n’existe pas.',
+        Tone.neutral,
       ),
     };
     return Scaffold(
@@ -1653,10 +1652,6 @@ class InfoScreen extends StatelessWidget {
           Center(child: CircleAvatar(radius: 40, backgroundColor: C.primarySoft, child: Icon(icon, size: 38, color: C.primary))),
           const SizedBox(height: 16),
           Alert(text, tone: tone),
-          if (kind == 'pro') ...[
-            const SizedBox(height: 8),
-            Btn('Créer un compte professionnel', onPressed: () => context.go('/inscription')),
-          ],
           const SizedBox(height: 8),
           Btn('Retour', kind: K.t, onPressed: () => back(context, '/moncompte')),
         ],
