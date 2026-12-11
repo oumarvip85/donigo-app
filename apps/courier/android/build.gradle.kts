@@ -22,3 +22,9 @@ subprojects {
 tasks.register<Delete>("clean") {
     delete(rootProject.layout.buildDirectory)
 }
+
+// Analyse lint « vital » des modules de plugins désactivée : l'outil plante sur certains plugins (image_picker) ;
+// la qualité du code Dart est contrôlée par « flutter analyze » dans l'intégration continue.
+subprojects {
+    tasks.matching { it.name.startsWith("lintVital") }.configureEach { enabled = false }
+}
