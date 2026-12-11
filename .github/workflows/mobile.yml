@@ -84,6 +84,28 @@ jobs:
           path: ${{ runner.temp }}/out/
           retention-days: 30
 
+  release:
+    # Version de test publiée sur GitHub (APK + empreintes), récupérée ensuite pour le site.
+    needs: android
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - name: Publier
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd out
+          sha256sum *.apk > SHA256SUMS
+          gh release create "android-${{ github.run_number }}" *.apk SHA256SUMS \
+            --repo "${{ github.repository }}" --target "${{ github.sha }}" --prerelease \
+            --title "Applications Android (build ${{ github.run_number }})" \
+            --notes "APK Particuliers et commerçants, Livreur, Entreprise. Commit ${{ github.sha }}."
+
   ios:
     if: github.event_name == 'workflow_dispatch' && inputs.ios
     runs-on: macos-latest
