@@ -9,6 +9,7 @@ Route::get('/', fn () => response()->view('status'));
 
 Route::view('/admin/{any?}', 'console', ['space' => 'admin'])->where('any', '.*');
 Route::view('/invitation/{token}', 'console', ['space' => 'public'])->where('token', '[A-Za-z0-9]{20,80}');
+Route::view('/installation', 'console', ['space' => 'public']);
 Route::view('/reinitialisation/{token}', 'console', ['space' => 'public'])->name('password.reset');
 
 Route::get('/media/logo', function () {
@@ -33,4 +34,8 @@ Route::post('/_ops/{task}', function (string $task) {
     };
 
     return response($out, 200)->header('Content-Type', 'text/plain');
-})->withoutMiddleware(\Illuminate\Foundation\Http\Middleware\VerifyCsrfToken::class)->middleware('throttle:20,1');
+})->withoutMiddleware([
+    \Illuminate\Foundation\Http\Middleware\VerifyCsrfToken::class,
+    \Illuminate\Session\Middleware\StartSession::class,
+    \Illuminate\View\Middleware\ShareErrorsFromSession::class,
+])->middleware('throttle:20,1');

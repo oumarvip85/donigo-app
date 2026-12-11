@@ -13,6 +13,7 @@ const routes = isPublic
   ? [
       { path: '/invitation/:token', component: v('Invitation'), meta: { public: true } },
       { path: '/reinitialisation/:token', component: v('ResetPassword'), meta: { public: true } },
+      { path: '/installation', component: v('Setup'), meta: { public: true } },
     ]
   : [
       { path: '/admin/connexion', component: v('Login'), meta: { public: true, title: 'Connexion' } },
