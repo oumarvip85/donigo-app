@@ -149,6 +149,11 @@ class _MissionScreenState extends State<MissionScreen> {
       if (r == null) return;
       extra['reason'] = r;
     } else if (a == 'deliver') {
+      if (((m['proof_policy'] as List?) ?? const []).contains('otp')) {
+        final otp = await _ask('Code de remise', 'Demandez au destinataire le code à 6 chiffres qu’il a reçu.', 'Code de remise', number: true);
+        if (otp == null) return;
+        extra['otp'] = otp;
+      }
       if (((m['proof_policy'] as List?) ?? ['photo']).contains('photo')) {
         if (!mounted) return;
         final src = await showModalBottomSheet<ImageSource>(

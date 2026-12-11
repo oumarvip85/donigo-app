@@ -87,3 +87,13 @@ Page `/admin/integrations` (Playwright) : refus avec mauvais mot de passe, enreg
 - Navigateur (Playwright, local) : 11 étapes de l'inscription à l'accès `/pro/vue-ensemble`, aucune erreur console.
 - Suite complète : 52 tests.
 - Production : `/pro/inscription`, `/pro/candidature`, `/pro/connexion` : 200 ; envoi vide → 8 erreurs de champ affichées, aucune donnée créée ; `/pro/candidature` sans session → `/pro/connexion` ; `/api/v1/partner-application` sans session : 401. Cache CDN purgé (redirection 301 périmée sur `/entreprise/`), puis 200.
+
+## Place de marché, application Livreur, expéditeur particulier — 11/12/2026
+- `MarketplaceTest` (3 tests) : négociation à la demande, attribution unique, suivi, règlement (commission 10 % : 2 000 / 200 / 1 800) ; contre-offre acceptée, relance après expiration, autorisation des salariés ; réservation et rappels. Ajouts : code de collecte à 6 chiffres absent de la réponse livreur, référence refusée comme code ; selfie exigé par le réseau.
+- Suite complète : 55 tests, 1 770 assertions.
+- Navigateur (Playwright, local, chaîne complète sur base neuve) :
+  - `/admin/place-de-marche` : création du réseau, refus d'ouverture sans commission, ouverture à 10 %.
+  - `/livreur` (l-reg, l-flow ; 15 étapes) : inscription (erreurs en français), code e-mail, véhicule et zone, 5 pièces, validation du dossier dans `/pro`, bascule « Autoriser les demandes ouvertes » active, passage en ligne avec GPS, offre reçue (1 350 F CFA net), contre-offre (prix inférieur refusé), acceptation par l'expéditeur, collecte (mauvais code refusé), livraison avec photo et confirmation des espèces, gains (1 800 F CFA), historique.
+  - `/entreprise` (s-flow ; 6 étapes) : inscription particulier, espace personnel, formulaire (position GPS), contre-offre affichée et acceptée, livreur et code de collecte affichés, suivi jusqu'à « Livré », compte professionnel facultatif accessible.
+  - Régression B (b-reg, b-app) : inscription professionnelle via l'espace personnel puis parcours commerçant complet, aucune erreur.
+- Corrections trouvées par ces tests : messages de validation en anglais (traduction ajoutée), quotas anonymes partagés entre routes, polices de secours chargées depuis l'extérieur (bloquées par la CSP), photo `blob:` bloquée par la CSP de `/livreur`, code de collecte non lisible par lecteur d'écran.

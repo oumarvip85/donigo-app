@@ -120,6 +120,17 @@ class DashboardScreen extends StatelessWidget {
                       : null,
                 ),
               ]),
+              if (s.can('shipments.create'))
+                Box(
+                  onTap: () => c.push('/expedier'),
+                  child: const ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: Icon(Icons.delivery_dining, color: C.primary),
+                    title: Text('Livreur à la demande'),
+                    subtitle: Text('Proposez votre prix : un livreur proche accepte et vient chercher le colis.'),
+                    trailing: Icon(Icons.chevron_right),
+                  ),
+                ),
               Container(
                 margin: const EdgeInsets.only(bottom: 12),
                 padding: const EdgeInsets.all(16),

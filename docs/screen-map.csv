@@ -72,38 +72,38 @@ B15,Dépenses,B15.png (780x1604),/entreprise/depenses,commerçant (merchant_owne
 B16,Informations de facturation,B16.png (780x1736),/entreprise/facturation,commerçant (merchant_owner / merchant_shipper / merchant_accountant),apps/merchant (Flutter) BillingScreen,/api/v1/merchant/billing,,MerchantGateTest + E2E Playwright (Flutter web),FAIT
 B17,Notifications pro,B17.png (780x1604),/entreprise/notifications,commerçant (merchant_owner / merchant_shipper / merchant_accountant),apps/merchant (Flutter) NotificationsScreen,"/api/v1/merchant/notifications, /api/v1/merchant/notifications/read",,MerchantGateTest + E2E Playwright (Flutter web),FAIT
 B18,Paramètres et compte pro,B18.png (780x1604),/entreprise/compte,commerçant (merchant_owner / merchant_shipper / merchant_accountant),"apps/merchant (Flutter) AccountScreen, ProfileScreen","/api/v1/merchant/me, /api/v1/merchant/preferences, /api/v1/merchant/profile, /api/v1/merchant/logout",,MerchantGateTest + E2E Playwright (Flutter web),FAIT
-L01,Connexion livreur,L01.png (780x1604),,,,,,,A_FAIRE
-L02,Devenir livreur,L02.png (780x1696),,,,,,,A_FAIRE
-L03,Vérifier le téléphone,L03.png (780x1604),,,,,,,A_FAIRE
-L04,Véhicule et zone,L04.png (780x1604),,,,,,,A_FAIRE
-L05,Documents,L05.png (780x1604),,,,,,,A_FAIRE
-L06,En attente d'approbation,L06.png (780x1604),,,,,,,A_FAIRE
-L07,Passer en ligne,L07.png (780x1604),,,,,,,A_FAIRE
-L08,En ligne / accueil missions,L08.png (780x1604),,,,,,,A_FAIRE
-L09,Nouvelle offre,L09.png (780x2014),,,,,,,A_FAIRE
+L01,Connexion livreur,L01.png (780x1604),/livreur/connexion,livreur (jeton courier),apps/courier auth.dart LoginScreen,"/api/v1/courier/auth/login, auth/forgot",,MarketplaceTest + E2E Playwright l-reg,FAIT
+L02,Devenir livreur,L02.png (780x1696),/livreur/inscription,public,RegisterScreen,/api/v1/courier/register,,MarketplaceTest + E2E l-reg,FAIT
+L03,Vérifier le téléphone,L03.png (780x1604),/livreur/verification,livreur,VerifyScreen,"/api/v1/courier/verify, resend",,E2E l-reg,PARTIEL : code par e-mail ; SMS BLOQUÉ
+L04,Véhicule et zone,L04.png (780x1604),/livreur/dossier,livreur,DossierScreen,/api/v1/courier/profile,,E2E l-reg,FAIT
+L05,Documents,L05.png (780x1604),/livreur/dossier,livreur,DossierScreen,/api/v1/courier/documents,,MarketplaceTest + E2E l-reg,FAIT
+L06,En attente d'approbation,L06.png (780x1604),/livreur/accueil,livreur,HomeScreen (alerte dossier),/api/v1/courier/me,,E2E l-reg,FAIT
+L07,Passer en ligne,L07.png (780x1604),/livreur/accueil,livreur,HomeScreen (bascule GPS),"/api/v1/courier/availability, position",,MarketplaceTest + E2E l-flow,FAIT
+L08,En ligne / accueil missions,L08.png (780x1604),/livreur/accueil,livreur,HomeScreen,/api/v1/courier/offers,,E2E l-flow,FAIT
+L09,Nouvelle offre,L09.png (780x2014),/livreur/accueil,livreur,HomeScreen (carte offre),/api/v1/courier/offers/{id},"accepter, contre-proposer, refuser",MarketplaceTest + E2E l-flow,FAIT
 L10,Tournée,L10.png (780x1604),,,,,,,A_FAIRE
-L11,Vers le point de collecte,L11.png (780x1604),,,,,,,A_FAIRE
-L12,Scanner à la collecte,L12.png (780x1604),,,,,,,A_FAIRE
+L11,Vers le point de collecte,L11.png (780x1604),/livreur/missions/{id},livreur,MissionScreen,"/api/v1/courier/missions/{id}, actions","itinéraire Google Maps, appel",E2E l-flow,FAIT
+L12,Scanner à la collecte,L12.png (780x1604),/livreur/missions/{id},livreur,MissionScreen (code de collecte),/api/v1/courier/missions/{id}/actions,,MarketplaceTest + E2E l-flow,PARTIEL : code à 6 chiffres ; scan QR A_FAIRE
 L13,Contrôle du colis,L13.png (780x1604),,,,,,,A_FAIRE
-L14,Vers le point de remise,L14.png (780x1604),,,,,,,A_FAIRE
-L15,Code de remise,L15.png (780x1604),,,,,,,A_FAIRE
-L16,Photo et signature,L16.png (780x1604),,,,,,,A_FAIRE
-L17,Tentative échouée,L17.png (780x1604),,,,,,,A_FAIRE
-L18,Livraison terminée,L18.png (780x1604),,,,,,,A_FAIRE
+L14,Vers le point de remise,L14.png (780x1604),/livreur/missions/{id},livreur,MissionScreen,/api/v1/courier/missions/{id}/actions,,E2E l-flow,FAIT
+L15,Code de remise,L15.png (780x1604),/livreur/missions/{id},livreur,MissionScreen (code de remise),/api/v1/courier/missions/{id}/actions,,ShipmentFlow tests,FAIT
+L16,Photo et signature,L16.png (780x1604),/livreur/missions/{id},livreur,MissionScreen (photo),/api/v1/courier/missions/{id}/actions (multipart),,E2E l-flow,PARTIEL : photo ; signature A_FAIRE
+L17,Tentative échouée,L17.png (780x1604),/livreur/missions/{id},livreur,MissionScreen (motif),/api/v1/courier/missions/{id}/actions,,—,FAIT
+L18,Livraison terminée,L18.png (780x1604),/livreur/missions/{id},livreur,MissionScreen,—,,E2E l-flow,FAIT
 L19,Chat avec l'expéditeur,L19.png (780x1604),,,,,,,A_FAIRE
-L20,Gains,L20.png (780x1604),,,,,,,A_FAIRE
-L21,Missions du jour,L21.png (780x1604),,,,,,,A_FAIRE
+L20,Gains,L20.png (780x1604),/livreur/gains,livreur,EarningsScreen,/api/v1/courier/earnings,,MarketplaceTest + E2E l-flow,FAIT
+L21,Missions du jour,L21.png (780x1604),/livreur/missions,livreur,MissionsScreen,/api/v1/courier/missions,,E2E l-flow,FAIT
 L22,Reversements hebdomadaires,L22.png (780x1604),,,,,,,A_FAIRE
 L23,Compte de reversement,L23.png (780x1604),,,,,,,A_FAIRE
-L24,Notes et qualité,L24.png (780x1604),,,,,,,A_FAIRE
-L25,Véhicule et documents,L25.png (780x1604),,,,,,,A_FAIRE
-L26,Notifications livreur,L26.png (780x1604),,,,,,,A_FAIRE
-L27,Profil livreur,L27.png (780x1604),,,,,,,A_FAIRE
-L28,Paramètres livreur,L28.png (780x1604),,,,,,,A_FAIRE
+L24,Notes et qualité,L24.png (780x1604),/livreur/compte,livreur,AccountScreen (note),/api/v1/courier/me,,—,PARTIEL : note affichée ; détail qualité A_FAIRE
+L25,Véhicule et documents,L25.png (780x1604),/livreur/dossier,livreur,DossierScreen,"/api/v1/courier/profile, documents",,E2E l-reg,FAIT
+L26,Notifications livreur,L26.png (780x1604),/livreur/notifications,livreur,NotificationsScreen,/api/v1/courier/notifications,,—,FAIT ; push BLOQUÉ
+L27,Profil livreur,L27.png (780x1604),/livreur/compte,livreur,AccountScreen,/api/v1/courier/me,,—,FAIT
+L28,Paramètres livreur,L28.png (780x1604),/livreur/dossier,livreur,DossierScreen (réservations),/api/v1/courier/profile,,E2E l-reg,PARTIEL : réservations ; autres réglages A_FAIRE
 L29,Aide et sécurité,L29.png (780x1604),,,,,,,A_FAIRE
-L30,Aucune mission proche,L30.png (780x1604),,,,,,,A_FAIRE
-L31,Hors ligne / indisponible,L31.png (780x1604),,,,,,,A_FAIRE
-L32,Mot de passe oublié,L32.png (780x1604),,,,,,,A_FAIRE
+L30,Aucune mission proche,L30.png (780x1604),/livreur/accueil,livreur,HomeScreen (vide),—,,E2E l-flow,FAIT
+L31,Hors ligne / indisponible,L31.png (780x1604),/livreur/accueil,livreur,HomeScreen (hors ligne),/api/v1/courier/availability,,E2E l-flow,FAIT
+L32,Mot de passe oublié,L32.png (780x1604),/livreur/connexion,public,LoginScreen (dialogue),/api/v1/courier/auth/forgot,,—,FAIT
 C01,Bienvenue,C01.png (780x1604),,,,,,,A_FAIRE
 C02,Connexion,C02.png (780x1604),,,,,,,A_FAIRE
 C03,Création de compte,C03.png (780x1696),,,,,,,A_FAIRE
@@ -165,7 +165,7 @@ B21,Paramétrer l’encaissement marchand,ABSENT (fiche textuelle seulement),/en
 B22,Suivi des encaissements,ABSENT (fiche textuelle seulement),/entreprise/encaissements,commerçant (merchant_owner / merchant_shipper / merchant_accountant),apps/merchant (Flutter) CodScreen,"/api/v1/merchant/cod, /api/v1/merchant/cod/{id}, /api/v1/merchant/cod/export",,MerchantGateTest + E2E Playwright (Flutter web),FAIT
 B23,Fonds et reversements commerçant,ABSENT (fiche textuelle seulement),/entreprise/reversements,commerçant (merchant_owner / merchant_shipper / merchant_accountant),apps/merchant (Flutter) PayoutsScreen,"/api/v1/merchant/payouts, /api/v1/merchant/payout-account/code, /api/v1/merchant/payout-account, /api/v1/merchant/payouts/{id}/receipt",,MerchantGateTest + E2E Playwright (Flutter web),FAIT ; virement automatique BLOQUÉ (confirmation transporteur)
 B24,Assistance professionnelle et conversation mission,ABSENT (fiche textuelle seulement),/entreprise/assistance,commerçant (merchant_owner / merchant_shipper / merchant_accountant),"apps/merchant (Flutter) SupportScreen, NewTicketScreen, TicketScreen","/api/v1/merchant/tickets, /api/v1/merchant/tickets/{id}, /api/v1/merchant/tickets/{id}/messages, /api/v1/merchant/tickets/{id}/close, /api/v1/merchant/tickets/{id}/attachments",,MerchantGateTest + E2E Playwright (Flutter web),FAIT
-L33,Encaisser à la remise,ABSENT (fiche textuelle seulement),,,,,,,A_FAIRE
+L33,Encaisser à la remise,ABSENT (fiche textuelle seulement),/livreur/missions/{id},livreur,MissionScreen (confirmation espèces),/api/v1/courier/missions/{id}/actions,,E2E l-flow,FAIT
 L34,Retour de colis à l’expéditeur,ABSENT (fiche textuelle seulement),,,,,,,A_FAIRE
 W01,Accueil public,ABSENT (fiche textuelle seulement),,,,,,,A_FAIRE
 W02,Services et estimation,ABSENT (fiche textuelle seulement),,,,,,,A_FAIRE
@@ -175,3 +175,8 @@ W05,Devenir entreprise de livraison partenaire,ABSENT (fiche textuelle seulement
 W06,Devenir livreur,ABSENT (fiche textuelle seulement),,,,,,,A_FAIRE
 W07,Télécharger les applications et accéder aux espaces,ABSENT (fiche textuelle seulement),,,,,,,A_FAIRE
 W08,"Aide, contact, CGU et confidentialité",ABSENT (fiche textuelle seulement),,,,,,,A_FAIRE
+M01,Accueil expéditeur (demandes ouvertes),ABSENT (vision place de marché),/entreprise/expedier,expéditeur (jeton sender),requests.dart SenderHomeScreen,"/api/v1/sender/config, requests",,E2E s-flow,FAIT
+M02,"Nouvelle demande (prix proposé, paiement, maintenant/programmée)",ABSENT,/entreprise/demandes/nouvelle,expéditeur,NewRequestScreen,/api/v1/sender/requests,position GPS appareil,MarketplaceTest + E2E s-flow,FAIT ; prépaiement BLOQUÉ
+M03,"Suivi de demande (contre-offres, livreur, code de collecte)",ABSENT,/entreprise/demandes/{id},expéditeur,RequestScreen,"/api/v1/sender/requests/{id}, raise, counters/{id}/accept, cancel",,MarketplaceTest + E2E s-flow,FAIT ; carte intégrée BLOQUÉ (lien Google Maps)
+M04,Place de marché (admin),ABSENT,/admin/place-de-marche,"plateforme (shipments.read, settings.update, partners.approve)",Marketplace.vue,"/api/v1/platform/marketplace, marketplace/network, settings/marketplace",,E2E m-adm,FAIT
+M05,Autorisation demandes ouvertes (fiche livreur D),ABSENT,/pro/livreurs/{id},entreprise (couriers.verify),CourierDetail.vue,/api/v1/tenant/couriers/{id}/marketplace,,MarketplaceTest + E2E l-flow,FAIT

@@ -35,6 +35,12 @@
 | D28 | Paiement choisi par l'expéditeur : espèces au livreur à la collecte ou à la livraison, ou paiement avant expédition (BLOQUÉ tant que l'agrégateur n'est pas actif) ; commission plateforme en % paramétrée dans /admin, enregistrée comme dû du livreur quand il encaisse en espèces | Demande propriétaire. |
 | D29 | Livraisons programmées : réservation par un livreur acceptant les réservations ; rappels in-app + e-mail avant l'heure ; notifications push BLOQUÉES (Firebase) | Push non configuré. |
 | D30 | Navigation : ouverture de l'itinéraire dans l'application de cartes du téléphone (lien coordonnées, sans clé) ; carte intégrée et recherche d'adresse BLOQUÉES jusqu'aux clés cartes | Aucune clé fournie. |
+| D31 | Code de collecte à 6 chiffres propre à chaque mission de place de marché, affiché à l'expéditeur seul (jamais au livreur) ; l'ancien contrôle par référence reste pour les missions B | Preuve de remise réelle au point de collecte. |
+| D32 | Limiteurs de débit anonymes séparés par route (préfixe) | Une connexion ne consomme plus le quota d'inscription d'un autre utilisateur derrière la même IP (NAT opérateur). |
+| D33 | Réseau plateforme : photo du visage exigée en plus des pièces du véhicule (modifiable dans ses paramètres) | Vérification d'identité des indépendants. |
+| D34 | Langue de l'application forcée en français (messages de validation, authentification, réinitialisation traduits) | Aucun message anglais affiché. |
+| D35 | Expéditeur : une seule app (`/entreprise`) ; inscription simple (prénom, nom, téléphone, e-mail, mot de passe) puis espace personnel d'envoi ; compte professionnel facultatif ; réseau plateforme exclu des transporteurs B2B | Demande propriétaire (« une seule app »). |
+| D36 | Application Livreur distincte (`/livreur`, Flutter, Android/iOS prêts : permissions GPS et appareil photo) ; position envoyée toutes les 20 s en ligne ou en mission ; navigation par lien Google Maps (sans clé) | Demande propriétaire ; cartographie intégrée BLOQUÉ. |
 
 ## Écarts maquettes / spécification (S)
 - Mise en page à barre latérale 240 px et cartes KPI conservées ; contenus des tableaux alignés sur les champs réels de l'API.

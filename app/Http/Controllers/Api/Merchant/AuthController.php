@@ -285,7 +285,7 @@ class AuthController extends Controller
     /** Transporteurs approuvés auprès desquels demander une relation commerciale. */
     public function carriers(Request $r)
     {
-        return response()->json(['data' => DeliveryCompany::where('status', 'approved')->orderBy('trade_name')->get(['public_id', 'trade_name', 'city', 'zones'])
+        return response()->json(['data' => DeliveryCompany::where('status', 'approved')->where('source', '!=', 'platform')->orderBy('trade_name')->get(['public_id', 'trade_name', 'city', 'zones'])
             ->map(fn ($c) => ['id' => $c->public_id, 'name' => $c->trade_name, 'city' => $c->city, 'zones' => $c->zones])]);
     }
 
@@ -304,7 +304,7 @@ class AuthController extends Controller
             throw DomainError::forbidden('email_unverified', 'Vérifiez d\'abord votre adresse e-mail.');
         }
         $d = $r->validate($this->orgRules(), ['contact_phone.regex' => 'Format attendu : +225 suivi de 10 chiffres.']);
-        $companies = DeliveryCompany::where('status', 'approved')->whereIn('public_id', $d['carriers'])->get();
+        $companies = DeliveryCompany::where('status', 'approved')->where('source', '!=', 'platform')->whereIn('public_id', $d['carriers'])->get();
         if ($companies->count() !== count(array_unique($d['carriers']))) {
             throw DomainError::rule('carrier_unavailable', 'Transporteur indisponible.');
         }
@@ -345,7 +345,9 @@ class AuthController extends Controller
         $org = $r->attributes->get('merchant');
         $u = $r->user();
         if (! $org) {
-            return response()->json(['step' => $u->email_verified_at ? 'organization' : 'verify', 'user' => ['name' => $u->name, 'email' => Platform::mask($u->email)]]);
+            // compte vérifié sans organisation : espace personnel d'expédition (D25), compte professionnel facultatif
+            return response()->json(['step' => $u->email_verified_at ? 'personal' : 'verify', 'user' => ['name' => $u->name, 'email' => Platform::mask($u->email)],
+                'me' => $u->email_verified_at ? $this->personal($u) : null]);
         }
         $docs = MerchantDocument::where('merchant_id', $org->id)->latest('id')->get()->map(fn ($x) => ['id' => $x->public_id, 'type' => $x->type, 'name' => $x->original_name, 'size' => $x->size, 'created_at' => $x->created_at]);
         $rels = self::relations($org);

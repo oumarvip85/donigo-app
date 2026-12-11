@@ -10,6 +10,7 @@ import 'screens/batch_flow.dart';
 import 'screens/dashboard.dart';
 import 'screens/finance.dart';
 import 'screens/money.dart';
+import 'screens/requests.dart';
 import 'screens/send.dart';
 import 'screens/shipment.dart';
 import 'screens/support.dart';
@@ -47,14 +48,21 @@ GoRouter buildRouter(Session s) => GoRouter(
         return loc == '/inscription' ? null : '/inscription';
       case Stage.select:
         return loc == '/choix' ? null : '/choix';
+      case Stage.personal:
+        // espace expéditeur particulier : demandes ouvertes + ouverture facultative d'un compte professionnel
+        if (loc == '/expedier' || loc.startsWith('/demandes') || loc == '/inscription') return null;
+        return '/expedier';
       case Stage.app:
         if (s.pending &&
             loc != '/inscription' &&
             loc != '/compte' &&
             !loc.startsWith('/assistance') &&
+            loc != '/expedier' &&
+            !loc.startsWith('/demandes') &&
             loc != '/profil')
           return '/inscription';
         if (_public.contains(loc) && !(loc == '/inscription' && s.pending) ||
+            (loc == '/expedier' || loc.startsWith('/demandes')) && !s.can('shipments.create') ||
             loc == '/choix' ||
             loc == '/chargement')
           return '/aujourdhui';
@@ -146,6 +154,9 @@ GoRouter buildRouter(Session s) => GoRouter(
       builder: (c, st) =>
           SendScreen(draft: st.uri.queryParameters['brouillon']),
     ),
+    GoRoute(path: '/expedier', builder: (c, st) => const SenderHomeScreen()),
+    GoRoute(path: '/demandes/nouvelle', builder: (c, st) => const NewRequestScreen()),
+    GoRoute(path: '/demandes/:id', builder: (c, st) => RequestScreen(id: st.pathParameters['id']!)),
     GoRoute(path: '/equipe', builder: (c, st) => const TeamScreen()),
     GoRoute(
       path: '/factures/:id',

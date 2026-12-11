@@ -33,7 +33,7 @@ class _DonigoProState extends State<DonigoPro> {
   Widget build(BuildContext context) => SessionScope(
     session: widget.session,
     child: MaterialApp.router(
-      title: 'Espace entreprises',
+      title: 'Espace expéditeurs',
       debugShowCheckedModeBanner: false,
       theme: buildTheme(),
       routerConfig: router,

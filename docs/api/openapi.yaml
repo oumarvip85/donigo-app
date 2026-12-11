@@ -1,8 +1,8 @@
 openapi: 3.0.3
 info:
   title: Donigo API
-  version: '1.2.0'
-  description: 'API plateforme (S), entreprise de livraison (D) et commerçant (B). Routes /api/v1/merchant/* : jeton porteur Sanctum (Authorization: Bearer), organisation issue du jeton. Session cookie + CSRF (XSRF-TOKEN), en-tête Idempotency-Key sur les écritures. Erreurs : {error: {code, message, fields?}}. Montants en F CFA entiers (XOF). Routes /api/v1/tenant/* : entreprise issue de la session (jamais du client), données hors entreprise → 404.'
+  version: '1.3.0'
+  description: 'API plateforme (S), entreprise de livraison (D) et commerçant (B), livreur (L) et expéditeur (place de marché). Routes /api/v1/courier/* : jeton porteur livreur (capacité courier). Routes /api/v1/sender/* : jeton porteur expéditeur (capacité sender, e-mail vérifié). Routes /api/v1/merchant/* : jeton porteur Sanctum (Authorization: Bearer), organisation issue du jeton. Session cookie + CSRF (XSRF-TOKEN), en-tête Idempotency-Key sur les écritures. Erreurs : {error: {code, message, fields?}}. Montants en F CFA entiers (XOF). Routes /api/v1/tenant/* : entreprise issue de la session (jamais du client), données hors entreprise → 404.'
 servers:
   - url: https://donigo.prix2gros.fr
 paths:
@@ -26,10 +26,20 @@ paths:
         '403': {description: forbidden}
         '409': {description: conflict (version, état, idempotence)}
         '422': {description: validation_failed}
+  /api/v1/auth/partner/register:
+    post:
+      summary: 'Api\Tenant\ApplicationController@register'
+      description: 'Session entreprise'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
   /api/v1/auth/password/forgot:
     post:
       summary: 'Api\AuthController@forgot'
-      description: 'Public (limité en débit)'
+      description: 'Session authentifiée'
       responses:
         '200': {description: OK}
         '401': {description: unauthenticated / session_revoked}
@@ -39,7 +49,7 @@ paths:
   /api/v1/auth/password/reset:
     post:
       summary: 'Api\AuthController@reset'
-      description: 'Public (limité en débit)'
+      description: 'Session authentifiée'
       responses:
         '200': {description: OK}
         '401': {description: unauthenticated / session_revoked}
@@ -49,7 +59,7 @@ paths:
   /api/v1/auth/platform/login:
     post:
       summary: 'Api\AuthController@login'
-      description: 'Public (limité en débit)'
+      description: 'Session authentifiée'
       responses:
         '200': {description: OK}
         '401': {description: unauthenticated / session_revoked}
@@ -59,7 +69,7 @@ paths:
   /api/v1/auth/platform/mfa:
     post:
       summary: 'Api\AuthController@verifyMfa'
-      description: 'Public (limité en débit)'
+      description: 'Session authentifiée'
       responses:
         '200': {description: OK}
         '401': {description: unauthenticated / session_revoked}
@@ -69,7 +79,7 @@ paths:
   /api/v1/auth/tenant/login:
     post:
       summary: 'Api\Tenant\AuthController@login'
-      description: 'Public (limité en débit)'
+      description: 'Session entreprise'
       responses:
         '200': {description: OK}
         '401': {description: unauthenticated / session_revoked}
@@ -79,7 +89,197 @@ paths:
   /api/v1/auth/tenant/select:
     post:
       summary: 'Api\Tenant\AuthController@select'
+      description: 'Session entreprise'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/courier/auth/forgot:
+    post:
+      summary: 'Api\AuthController@forgot'
+      description: 'Session authentifiée'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/courier/auth/login:
+    post:
+      summary: 'Api\Courier\CourierController@login'
+      description: 'Session authentifiée'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/courier/availability:
+    post:
+      summary: 'Api\Courier\CourierController@availability'
+      description: 'Jeton livreur (Bearer, capacité courier)'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/courier/documents:
+    post:
+      summary: 'Api\Courier\CourierController@uploadDocument'
+      description: 'Jeton livreur (Bearer, capacité courier)'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/courier/earnings:
+    get:
+      summary: 'Api\Courier\CourierController@earnings'
+      description: 'Jeton livreur (Bearer, capacité courier)'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/courier/logout:
+    post:
+      summary: 'Api\Courier\CourierController@logout'
+      description: 'Jeton livreur (Bearer, capacité courier)'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/courier/me:
+    get:
+      summary: 'Api\Courier\CourierController@show'
+      description: 'Jeton livreur (Bearer, capacité courier)'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/courier/missions:
+    get:
+      summary: 'Api\Courier\CourierController@missions'
+      description: 'Jeton livreur (Bearer, capacité courier)'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/courier/missions/{id}:
+    get:
+      summary: 'Api\Courier\CourierController@mission'
+      description: 'Jeton livreur (Bearer, capacité courier)'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/courier/missions/{id}/actions:
+    post:
+      summary: 'Api\Courier\CourierController@action'
+      description: 'Jeton livreur (Bearer, capacité courier)'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/courier/notifications:
+    get:
+      summary: 'Api\Courier\CourierController@notifications'
+      description: 'Jeton livreur (Bearer, capacité courier)'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/courier/notifications/read:
+    post:
+      summary: 'Api\Courier\CourierController@readNotifications'
+      description: 'Jeton livreur (Bearer, capacité courier)'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/courier/offers:
+    get:
+      summary: 'Api\Courier\CourierController@offers'
+      description: 'Jeton livreur (Bearer, capacité courier)'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/courier/offers/{id}:
+    post:
+      summary: 'Api\Courier\CourierController@respond'
+      description: 'Jeton livreur (Bearer, capacité courier)'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/courier/position:
+    post:
+      summary: 'Api\Courier\CourierController@position'
+      description: 'Jeton livreur (Bearer, capacité courier)'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/courier/profile:
+    put:
+      summary: 'Api\Courier\CourierController@updateProfile'
+      description: 'Jeton livreur (Bearer, capacité courier)'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/courier/register:
+    post:
+      summary: 'Api\Courier\CourierController@register'
       description: 'Public (limité en débit)'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/courier/resend:
+    post:
+      summary: 'Api\Courier\CourierController@resend'
+      description: 'Jeton livreur (Bearer, capacité courier)'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/courier/verify:
+    post:
+      summary: 'Api\Courier\CourierController@verify'
+      description: 'Jeton livreur (Bearer, capacité courier)'
       responses:
         '200': {description: OK}
         '401': {description: unauthenticated / session_revoked}
@@ -109,7 +309,7 @@ paths:
   /api/v1/merchant/auth/forgot:
     post:
       summary: 'Api\Merchant\AuthController@forgot'
-      description: 'Public (limité en débit)'
+      description: 'Jeton commerçant (Bearer)'
       responses:
         '200': {description: OK}
         '401': {description: unauthenticated / session_revoked}
@@ -119,7 +319,7 @@ paths:
   /api/v1/merchant/auth/login:
     post:
       summary: 'Api\Merchant\AuthController@login'
-      description: 'Public (limité en débit)'
+      description: 'Jeton commerçant (Bearer)'
       responses:
         '200': {description: OK}
         '401': {description: unauthenticated / session_revoked}
@@ -652,7 +852,7 @@ paths:
   /api/v1/merchant/register:
     post:
       summary: 'Api\Merchant\AuthController@register'
-      description: 'Public (limité en débit)'
+      description: 'Jeton commerçant (Bearer)'
       responses:
         '200': {description: OK}
         '401': {description: unauthenticated / session_revoked}
@@ -826,6 +1026,94 @@ paths:
         '403': {description: forbidden}
         '409': {description: conflict (version, état, idempotence)}
         '422': {description: validation_failed}
+  /api/v1/partner-application:
+    get:
+      summary: 'Api\Tenant\ApplicationController@show'
+      description: 'Session entreprise'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+    put:
+      summary: 'Api\Tenant\ApplicationController@update'
+      description: 'Session entreprise'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/partner-application/documents:
+    post:
+      summary: 'Api\Tenant\ApplicationController@uploadDocument'
+      description: 'Session entreprise'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/partner-application/documents/{document}:
+    get:
+      summary: 'Api\Tenant\ApplicationController@downloadDocument'
+      description: 'Session entreprise'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+    delete:
+      summary: 'Api\Tenant\ApplicationController@deleteDocument'
+      description: 'Session entreprise'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/partner-application/logout:
+    post:
+      summary: 'Api\Tenant\ApplicationController@logout'
+      description: 'Session entreprise'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/partner-application/resend:
+    post:
+      summary: 'Api\Tenant\ApplicationController@resend'
+      description: 'Session entreprise'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/partner-application/submit:
+    post:
+      summary: 'Api\Tenant\ApplicationController@submit'
+      description: 'Session entreprise'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/partner-application/verify:
+    post:
+      summary: 'Api\Tenant\ApplicationController@verify'
+      description: 'Session entreprise'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
   /api/v1/platform/audit:
     get:
       summary: 'Api\Platform\ConfigController@audit'
@@ -989,6 +1277,26 @@ paths:
     post:
       summary: 'Api\AuthController@logout'
       description: 'Public (limité en débit)'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/platform/marketplace:
+    get:
+      summary: 'Api\Platform\MarketplaceController@show'
+      description: 'Session plateforme + MFA ; permission shipments.read'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/platform/marketplace/network:
+    post:
+      summary: 'Api\Platform\MarketplaceController@createNetwork'
+      description: 'Session plateforme + MFA ; permission partners.approve'
       responses:
         '200': {description: OK}
         '401': {description: unauthenticated / session_revoked}
@@ -1586,6 +1894,75 @@ paths:
         '403': {description: forbidden}
         '409': {description: conflict (version, état, idempotence)}
         '422': {description: validation_failed}
+  /api/v1/sender/config:
+    get:
+      summary: 'Api\Courier\SenderController@config'
+      description: 'Jeton expéditeur (Bearer, capacité sender)'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/sender/requests:
+    get:
+      summary: 'Api\Courier\SenderController@index'
+      description: 'Jeton expéditeur (Bearer, capacité sender)'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+    post:
+      summary: 'Api\Courier\SenderController@store'
+      description: 'Jeton expéditeur (Bearer, capacité sender)'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/sender/requests/{id}:
+    get:
+      summary: 'Api\Courier\SenderController@show'
+      description: 'Jeton expéditeur (Bearer, capacité sender)'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/sender/requests/{id}/cancel:
+    post:
+      summary: 'Api\Courier\SenderController@cancel'
+      description: 'Jeton expéditeur (Bearer, capacité sender)'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/sender/requests/{id}/counters/{offer}/accept:
+    post:
+      summary: 'Api\Courier\SenderController@acceptCounter'
+      description: 'Jeton expéditeur (Bearer, capacité sender)'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/sender/requests/{id}/raise:
+    post:
+      summary: 'Api\Courier\SenderController@raise'
+      description: 'Jeton expéditeur (Bearer, capacité sender)'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
   /api/v1/setup/owner:
     post:
       summary: 'Api\AuthController@setupOwner'
@@ -1788,6 +2165,16 @@ paths:
   /api/v1/tenant/couriers/{id}/documents/{doc}/review:
     post:
       summary: 'Api\Tenant\FleetController@reviewDocument'
+      description: 'Session entreprise ; permission couriers.verify'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/tenant/couriers/{id}/marketplace:
+    post:
+      summary: 'Api\Tenant\FleetController@marketplace'
       description: 'Session entreprise ; permission couriers.verify'
       responses:
         '200': {description: OK}

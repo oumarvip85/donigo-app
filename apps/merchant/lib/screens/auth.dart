@@ -29,7 +29,7 @@ class Logo extends StatelessWidget {
       ),
       const SizedBox(height: 10),
       const Text(
-        'Espace entreprises',
+        'Espace expéditeurs',
         style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
       ),
     ],
@@ -139,7 +139,7 @@ class _LoginScreenState extends State<LoginScreen> {
             ),
           if (err != null) Alert(err!, tone: Tone.error),
           Field(
-            'E-mail professionnel',
+            'E-mail',
             controller: email,
             keyboard: TextInputType.emailAddress,
             error: fields['email'],
@@ -157,7 +157,7 @@ class _LoginScreenState extends State<LoginScreen> {
           Btn('Mot de passe oublié', kind: K.t, onPressed: forgot),
           const Divider(height: 32),
           Btn(
-            'Créer un compte professionnel',
+            'Créer un compte',
             kind: K.t,
             onPressed: () => context.go('/inscription'),
           ),
@@ -229,7 +229,8 @@ class RegisterScreen extends StatefulWidget {
 class _RegisterScreenState extends State<RegisterScreen> {
   final c = {
     for (final k in [
-      'name',
+      'first_name',
+      'last_name',
       'email',
       'phone',
       'password',
@@ -273,6 +274,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   String get step {
     final s = context.session;
     if (s.api.token == null) return 'account';
+    if (s.stage.name == 'personal') return 'organization';
     if (s.stage.name == 'onboarding')
       return s.onboardingStep == 'verify' ? 'verify' : 'organization';
     if (editOrg) return 'organization';
@@ -283,6 +285,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
     final s = context.session;
     if (s.api.token == null) return setState(() {});
     if (s.stage.name == 'onboarding' && s.onboardingStep == 'organization' ||
+        s.stage.name == 'personal' ||
         editOrg)
       await loadCarriers();
     if (s.stage.name == 'app') {
@@ -339,7 +342,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
   Future<void> register() => run(() async {
     final r = await context.session.api.post('/merchant/register', {
-      'name': c['name']!.text.trim(),
+      'first_name': c['first_name']!.text.trim(),
+      'last_name': c['last_name']!.text.trim(),
       'email': c['email']!.text.trim(),
       'phone': c['phone']!.text.trim(),
       'password': c['password']!.text,
@@ -357,6 +361,11 @@ class _RegisterScreenState extends State<RegisterScreen> {
       'code': c['code']!.text.trim(),
     }) as Map;
     if (!mounted) return;
+    if (r['step'] == 'personal') {
+      await context.session.apply(r);
+      if (mounted) context.go('/expedier');
+      return;
+    }
     context.session.onboardingStep = '${r['step']}';
     await loadCarriers();
   });
@@ -435,17 +444,29 @@ class _RegisterScreenState extends State<RegisterScreen> {
   Widget build(BuildContext context) {
     SessionScope.of(context);
     final st = step;
+    final personal = st == 'account' || st == 'verify';
     final idx = switch (st) {
       'account' => 1,
       'verify' => 2,
-      'organization' => 3,
+      'organization' => 1,
+      'documents' => 2,
+      'pending' || 'correction' => 3,
       _ => 4,
     };
+    final total = personal ? 2 : 4;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Compte professionnel'),
+        title: Text(personal ? 'Créer un compte' : 'Compte professionnel'),
+        leading: context.session.stage.name == 'personal'
+            ? IconButton(
+                tooltip: 'Retour',
+                icon: const Icon(Icons.arrow_back),
+                onPressed: () => context.go('/expedier'),
+              )
+            : null,
         actions: [
-          if (context.session.api.token != null)
+          if (context.session.api.token != null &&
+              context.session.stage.name != 'personal')
             TextButton(
               onPressed: () => context.session.logout(),
               child: const Text('Se déconnecter'),
@@ -454,9 +475,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
       ),
       body: centered([
         Semantics(
-          label: 'Étape $idx sur 4',
+          label: 'Étape $idx sur $total',
           child: LinearProgressIndicator(
-            value: idx / 4,
+            value: idx / total,
             color: C.primary,
             backgroundColor: C.primarySoft,
             minHeight: 6,
@@ -466,7 +487,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
         Padding(
           padding: const EdgeInsets.symmetric(vertical: 10),
           child: Text(
-            'Étape $idx sur 4',
+            'Étape $idx sur $total',
             style: const TextStyle(color: C.muted),
           ),
         ),
@@ -487,18 +508,31 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
   List<Widget> accountStep() => [
     const Text(
-      'Responsable du compte',
+      'Vos informations',
       style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+    ),
+    const SizedBox(height: 6),
+    const Text(
+      'Particulier ou commerçant : un compte suffit pour envoyer des colis avec un livreur proche. Le compte professionnel (factures, lots, transporteurs) est facultatif et s’ouvre ensuite.',
+      style: TextStyle(color: C.muted),
     ),
     const SizedBox(height: 12),
     Field(
-      'Nom complet',
-      controller: c['name'],
-      error: fields['name'],
+      'Prénom',
+      controller: c['first_name'],
+      error: fields['first_name'],
       required: true,
+      autofill: const [AutofillHints.givenName],
     ),
     Field(
-      'E-mail professionnel',
+      'Nom',
+      controller: c['last_name'],
+      error: fields['last_name'],
+      required: true,
+      autofill: const [AutofillHints.familyName],
+    ),
+    Field(
+      'E-mail',
       controller: c['email'],
       keyboard: TextInputType.emailAddress,
       error: fields['email'],
@@ -848,6 +882,12 @@ class _RegisterScreenState extends State<RegisterScreen> {
         await context.session.reload();
         await refresh();
       }),
+    ),
+    const SizedBox(height: 8),
+    Btn(
+      'En attendant : envoyer un colis avec un livreur proche',
+      kind: K.t,
+      onPressed: () => context.push('/expedier'),
     ),
   ];
 

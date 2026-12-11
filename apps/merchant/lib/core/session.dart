@@ -3,7 +3,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import 'api.dart';
 
-enum Stage { loading, out, onboarding, select, app }
+enum Stage { loading, out, onboarding, select, personal, app }
 
 /// État de session : jeton (mémoire ; stockage sécurisé du système sur mobile, jamais sur le web), profil et organisation.
 class Session extends ChangeNotifier {
@@ -61,7 +61,12 @@ class Session extends ChangeNotifier {
       if (e.code == 'onboarding_required') {
         final s = await api.get('/merchant/onboarding/status') as Map;
         onboardingStep = '${s['step']}';
-        stage = Stage.onboarding;
+        if (onboardingStep == 'personal') {
+          me = {'user': s['me']};
+          stage = Stage.personal;
+        } else {
+          stage = Stage.onboarding;
+        }
       } else if (e.status == 401 || e.status == 403) {
         _clear();
       } else {
@@ -79,6 +84,11 @@ class Session extends ChangeNotifier {
     if (step == 'ok' || step == 'pending') {
       me = Map<String, dynamic>.from(r['me'] as Map);
       stage = Stage.app;
+    } else if (step == 'personal') {
+      // compte vérifié sans organisation : espace d'expédition personnel (D25)
+      me = {'user': r['me']};
+      onboardingStep = step;
+      stage = Stage.personal;
     } else if (step == 'select') {
       organizations = (r['organizations'] as List?) ?? const [];
       stage = Stage.select;
