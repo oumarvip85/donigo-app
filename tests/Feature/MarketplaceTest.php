@@ -79,13 +79,15 @@ class MarketplaceTest extends TenantTestCase
         $tok = $r->json('token.value');
         $this->bt($tok)->post('/api/v1/courier/documents', ['type' => 'identity', 'file' => UploadedFile::fake()->create('id.pdf', 40, 'application/pdf')], ['Accept' => 'application/json'])->assertStatus(422)->assertJsonPath('error.code', 'email_unverified');
         $this->bt($tok)->postJson('/api/v1/courier/verify', ['code' => $this->code()])->assertOk()->assertJsonPath('me.email_verified', true);
-        $this->bt($tok)->putJson('/api/v1/courier/profile', ['vehicle' => 'bike', 'zone' => 'Cocody'])->assertOk()->assertJsonPath('me.missing_documents', ['identity']);
-        $this->bt($tok)->post('/api/v1/courier/documents', ['type' => 'identity', 'file' => UploadedFile::fake()->create('id.pdf', 40, 'application/pdf')], ['Accept' => 'application/json'])->assertCreated()->assertJsonPath('me.missing_documents', []);
+        $this->bt($tok)->putJson('/api/v1/courier/profile', ['vehicle' => 'bike', 'zone' => 'Cocody'])->assertOk()->assertJsonPath('me.missing_documents', ['identity', 'selfie']);
+        $this->bt($tok)->post('/api/v1/courier/documents', ['type' => 'identity', 'file' => UploadedFile::fake()->create('id.pdf', 40, 'application/pdf')], ['Accept' => 'application/json'])->assertCreated()->assertJsonPath('me.missing_documents', ['selfie']);
+        $this->bt($tok)->post('/api/v1/courier/documents', ['type' => 'selfie', 'file' => UploadedFile::fake()->image('visage.jpg', 200, 200)], ['Accept' => 'application/json'])->assertCreated()->assertJsonPath('me.missing_documents', []);
         // aucune disponibilité avant validation (D10)
         $this->bt($tok)->postJson('/api/v1/courier/availability', ['available' => true, 'lat' => $lat, 'lng' => $lng])->assertStatus(422)->assertJsonPath('error.code', 'not_approved');
         $cp = CourierProfile::whereHas('user', fn ($w) => $w->where('first_name', $first))->latest('id')->firstOrFail();
-        $doc = \App\Models\CourierDocument::where('courier_id', $cp->id)->firstOrFail();
-        $this->asTenant($this->owner, $this->net)->postJson("/api/v1/tenant/couriers/{$cp->public_id}/documents/{$doc->public_id}/review", ['decision' => 'approved'])->assertOk();
+        foreach (\App\Models\CourierDocument::where('courier_id', $cp->id)->get() as $doc) {
+            $this->asTenant($this->owner, $this->net)->postJson("/api/v1/tenant/couriers/{$cp->public_id}/documents/{$doc->public_id}/review", ['decision' => 'approved'])->assertOk();
+        }
         $this->asTenant($this->owner, $this->net)->postJson("/api/v1/tenant/couriers/{$cp->public_id}/decision", ['decision' => 'approve'])->assertOk()->assertJsonPath('data.marketplace', true);
         $this->bt($tok)->postJson('/api/v1/courier/availability', ['available' => true])->assertStatus(422);
         $this->bt($tok)->postJson('/api/v1/courier/availability', ['available' => true, 'lat' => $lat, 'lng' => $lng, 'accuracy_m' => 12])->assertOk()->assertJsonPath('me.available', true);

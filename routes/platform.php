@@ -11,13 +11,13 @@ use Illuminate\Support\Facades\Route;
 // Préfixe /api/v1, middleware web (session, CSRF) + idempotence.
 
 Route::get('auth/csrf', [AuthController::class, 'csrf']);
-Route::post('auth/platform/login', [AuthController::class, 'login'])->middleware('throttle:30,1');
-Route::post('auth/platform/mfa', [AuthController::class, 'verifyMfa'])->middleware('throttle:30,1');
-Route::post('auth/password/forgot', [AuthController::class, 'forgot'])->middleware('throttle:10,1');
-Route::post('auth/password/reset', [AuthController::class, 'reset'])->middleware('throttle:10,1');
-Route::get('invitations/{token}', [AuthController::class, 'invitation'])->middleware('throttle:30,1');
-Route::post('invitations/{token}/accept', [AuthController::class, 'acceptInvitation'])->middleware('throttle:10,1');
-Route::post('setup/owner', [AuthController::class, 'setupOwner'])->middleware('throttle:5,1')->withoutMiddleware(\Illuminate\Foundation\Http\Middleware\VerifyCsrfToken::class);
+Route::post('auth/platform/login', [AuthController::class, 'login'])->middleware('throttle:30,1,platform:auth-platform-login');
+Route::post('auth/platform/mfa', [AuthController::class, 'verifyMfa'])->middleware('throttle:30,1,platform:auth-platform-mfa');
+Route::post('auth/password/forgot', [AuthController::class, 'forgot'])->middleware('throttle:10,1,platform:auth-password-forgot');
+Route::post('auth/password/reset', [AuthController::class, 'reset'])->middleware('throttle:10,1,platform:auth-password-reset');
+Route::get('invitations/{token}', [AuthController::class, 'invitation'])->middleware('throttle:30,1,platform:invitations-token');
+Route::post('invitations/{token}/accept', [AuthController::class, 'acceptInvitation'])->middleware('throttle:10,1,platform:invitations-token-accept');
+Route::post('setup/owner', [AuthController::class, 'setupOwner'])->middleware('throttle:5,1,platform:setup-owner')->withoutMiddleware(\Illuminate\Foundation\Http\Middleware\VerifyCsrfToken::class);
 
 Route::middleware('platform')->prefix('platform')->group(function () {
     Route::get('me', [AuthController::class, 'show']);
@@ -96,7 +96,7 @@ Route::middleware('platform')->prefix('platform')->group(function () {
     Route::put('team/roles/{role}', [Cfg::class, 'saveRole'])->middleware('perm:team.manage');
     Route::get('audit', [Cfg::class, 'audit'])->middleware('perm:audit.read');
     Route::get('system', [Cfg::class, 'system'])->middleware('perm:system.read');
-    Route::post('system/run', [Cfg::class, 'runHealth'])->middleware(['perm:system.run', 'throttle:6,1']);
+    Route::post('system/run', [Cfg::class, 'runHealth'])->middleware(['perm:system.run', 'throttle:6,1,platform:system-run']);
     Route::get('settings', [Cfg::class, 'settings'])->middleware('perm:settings.read');
     Route::get('marketplace', [\App\Http\Controllers\Api\Platform\MarketplaceController::class, 'show'])->middleware('perm:shipments.read');
     Route::post('marketplace/network', [\App\Http\Controllers\Api\Platform\MarketplaceController::class, 'createNetwork'])->middleware('perm:partners.approve');

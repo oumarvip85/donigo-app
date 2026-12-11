@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\Platform;
 
 use App\Domain\Marketplace;
 use App\Http\Controllers\Controller;
+use App\Models\CompanySetting;
 use App\Models\CourierProfile;
 use App\Models\DeliveryCompany;
 use App\Models\DeliveryRequest;
@@ -13,6 +14,7 @@ use App\Support\DomainError;
 use App\Support\Platform;
 use App\Support\Rbac;
 use App\Support\Settings;
+use App\Support\Tenant;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -52,6 +54,9 @@ class MarketplaceController extends Controller
             $c = DeliveryCompany::create($d + ['contact_name' => $r->user()->name, 'zones' => [$d['city']], 'status' => 'approved', 'approved_at' => now(), 'source' => 'platform',
                 'billing_mode' => 'commission', 'created_by' => $r->user()->id]);
             Rbac::syncTenant($c->id);
+            // indépendants : photo du visage exigée en plus des pièces du véhicule (modifiable ensuite dans les paramètres du réseau)
+            $req = array_map(fn ($l) => array_values(array_unique([...$l, 'selfie'])), Tenant::DEFAULTS['courier_requirements']);
+            CompanySetting::create(['company_id' => $c->id, 'value' => ['courier_requirements' => $req], 'version' => 1]);
             $role = Role::where(['scope' => 'tenant', 'scope_id' => $c->id, 'key' => 'tenant_admin'])->firstOrFail();
             Membership::create(['user_id' => $r->user()->id, 'scope' => 'tenant', 'scope_id' => $c->id, 'role_id' => $role->id, 'status' => 'active', 'granted_by' => $r->user()->id]);
             $c->decisions()->create(['decision' => 'approved', 'reason' => 'Réseau plateforme (livreurs indépendants)', 'actor_id' => $r->user()->id]);

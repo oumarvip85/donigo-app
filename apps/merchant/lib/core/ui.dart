@@ -11,7 +11,7 @@ class Fmt {
     final s = (v ?? 0).round().abs().toString();
     final b = StringBuffer();
     for (var i = 0; i < s.length; i++) {
-      if (i > 0 && (s.length - i) % 3 == 0) b.write(' ');
+      if (i > 0 && (s.length - i) % 3 == 0) b.write('\u00A0');
       b.write(s[i]);
     }
     return (v ?? 0) < 0 ? '-$b' : '$b';
