@@ -23,37 +23,37 @@ S21,Détail lot de reversements,S21.png (1896x1184),/admin/reversements/:id,plat
 S22,Gabarits de colis,S22.png (1896x880),/admin/gabarits,plateforme (RBAC par permission),Templates.vue,/api/v1/platform/templates,,PlatformGateTest + E2E Playwright,FAIT
 S23,Promotions globales,S23.png (1896x880),/admin/promotions,plateforme (RBAC par permission),Promotions.vue,"/api/v1/platform/promotions, toggle",,PlatformGateTest + E2E Playwright,FAIT
 S24,Suspendre un partenaire,S24.png (1896x930),/admin/partenaires/:id/suspension,plateforme (RBAC par permission),PartnerSuspend.vue,/api/v1/partners/{id}/suspend,,PlatformGateTest + E2E Playwright,FAIT
-D01,Connexion administration,D01.png (1896x1264),,,,,,,A_FAIRE
-D02,Vue d'ensemble,D02.png (1896x1264),,,,,,,A_FAIRE
-D03,Carte en direct,D03.png (1896x1264),,,,,,,A_FAIRE
-D04,Missions / commandes,D04.png (1896x1248),,,,,,,A_FAIRE
-D05,Détail d'une mission,D05.png (1896x1264),,,,,,,A_FAIRE
-D06,Attribution d'un livreur,D06.png (1896x1264),,,,,,,A_FAIRE
-D07,Incidents et exceptions,D07.png (1896x1264),,,,,,,A_FAIRE
-D08,Livreurs,D08.png (1896x1264),,,,,,,A_FAIRE
-D09,Fiche livreur,D09.png (1896x1264),,,,,,,A_FAIRE
-D10,Vérification livreur,D10.png (1896x1264),,,,,,,A_FAIRE
-D11,Zones et tarification,D11.png (1896x1264),,,,,,,A_FAIRE
-D12,Modifier les prix,D12.png (1896x1264),,,,,,,A_FAIRE
-D13,Niveaux de service,D13.png (1896x1264),,,,,,,A_FAIRE
-D14,Réclamations,D14.png (1896x1248),,,,,,,A_FAIRE
-D15,Détail réclamation,D15.png (1896x1264),,,,,,,A_FAIRE
-D16,Remboursements,D16.png (1896x1264),,,,,,,A_FAIRE
-D17,Détail / création remboursement,D17.png (1896x1368),,,,,,,A_FAIRE
-D18,Comptes professionnels,D18.png (1896x1264),,,,,,,A_FAIRE
-D19,Détail entreprise,D19.png (1896x1264),,,,,,,A_FAIRE
-D20,Expéditeurs particuliers,D20.png (1896x1248),,,,,,,A_FAIRE
-D21,Reversements livreurs,D21.png (1896x1368),,,,,,,A_FAIRE
-D22,Promotions,D22.png (1896x1264),,,,,,,A_FAIRE
-D23,Rapports,D23.png (1896x1264),,,,,,,A_FAIRE
-D24,Assistance,D24.png (1896x1264),,,,,,,A_FAIRE
-D25,Modèles de messages,D25.png (1896x1264),,,,,,,A_FAIRE
-D26,Équipe et rôles,D26.png (1896x1264),,,,,,,A_FAIRE
-D27,Journal d'activité,D27.png (1896x1248),,,,,,,A_FAIRE
-D28,Paramètres logistiques,D28.png (1896x1264),,,,,,,A_FAIRE
-D29,Retours à l'expéditeur,D29.png (1896x1264),,,,,,,A_FAIRE
-D30,Tournées,D30.png (1896x1264),,,,,,,A_FAIRE
-D31,Notes et avis,D31.png (1896x1248),,,,,,,A_FAIRE
+D01,Connexion administration,D01.png (1896x1264),/pro/connexion,entreprise (RBAC tperm par permission),Login.vue,"/api/v1/auth/tenant/login, auth/tenant/select, auth/password/forgot",,TenantGateTest + E2E Playwright,FAIT
+D02,Vue d'ensemble,D02.png (1896x1264),/pro/vue-ensemble,entreprise (RBAC tperm par permission),Dashboard.vue,/api/v1/tenant/dashboard,,TenantGateTest + E2E Playwright,FAIT
+D03,Carte en direct,D03.png (1896x1264),/pro/carte,entreprise (RBAC tperm par permission),LiveMap.vue,/api/v1/tenant/map,,TenantGateTest + E2E Playwright,FAIT
+D04,Missions / commandes,D04.png (1896x1248),/pro/missions,entreprise (RBAC tperm par permission),Missions.vue,/api/v1/tenant/missions,,TenantGateTest + E2E Playwright,FAIT
+D05,Détail d'une mission,D05.png (1896x1264),/pro/missions/:id,entreprise (RBAC tperm par permission),MissionDetail.vue,"/api/v1/tenant/missions/{id}, missions/{id}/actions",,TenantGateTest + E2E Playwright,FAIT
+D06,Attribution d'un livreur,D06.png (1896x1264),/pro/missions/:id/attribution,entreprise (RBAC tperm par permission),Assign.vue,"/api/v1/tenant/missions/{id}/candidates, missions/{id}/assign",,TenantGateTest + E2E Playwright,FAIT
+D07,Incidents et exceptions,D07.png (1896x1264),/pro/incidents,entreprise (RBAC tperm par permission),Incidents.vue,"/api/v1/tenant/incidents, incidents/{id}",,TenantGateTest + E2E Playwright,FAIT
+D08,Livreurs,D08.png (1896x1264),/pro/livreurs,entreprise (RBAC tperm par permission),Couriers.vue,"/api/v1/tenant/couriers, couriers/invitations",,TenantGateTest + E2E Playwright,FAIT
+D09,Fiche livreur,D09.png (1896x1264),/pro/livreurs/:id,entreprise (RBAC tperm par permission),CourierDetail.vue,/api/v1/tenant/couriers/{id},,TenantGateTest + E2E Playwright,FAIT
+D10,Vérification livreur,D10.png (1896x1264),/pro/livreurs/:id/verification,entreprise (RBAC tperm par permission),CourierVerify.vue,"/api/v1/tenant/couriers/{id}/documents, documents/{doc}/review, couriers/{id}/decision",,TenantGateTest + E2E Playwright,FAIT
+D11,Zones et tarification,D11.png (1896x1264),/pro/zones,entreprise (RBAC tperm par permission),Zones.vue,/api/v1/tenant/areas,,TenantGateTest + E2E Playwright,FAIT
+D12,Modifier les prix,D12.png (1896x1264),/pro/zones/tarifs,entreprise (RBAC tperm par permission),Tariff.vue,"/api/v1/tenant/tariffs, tariffs/simulate",,TenantGateTest + E2E Playwright,FAIT
+D13,Niveaux de service,D13.png (1896x1264),/pro/services,entreprise (RBAC tperm par permission),Services.vue,/api/v1/tenant/services,,TenantGateTest + E2E Playwright,FAIT
+D14,Réclamations,D14.png (1896x1248),/pro/reclamations,entreprise (RBAC tperm par permission),Claims.vue,/api/v1/tenant/claims,,TenantGateTest + E2E Playwright,FAIT
+D15,Détail réclamation,D15.png (1896x1264),/pro/reclamations/:id,entreprise (RBAC tperm par permission),ClaimDetail.vue,/api/v1/tenant/claims/{id},,TenantGateTest + E2E Playwright,FAIT
+D16,Remboursements,D16.png (1896x1264),/pro/remboursements,entreprise (RBAC tperm par permission),Refunds.vue,/api/v1/tenant/refunds,,TenantGateTest + E2E Playwright,FAIT
+D17,Détail / création remboursement,D17.png (1896x1368),"/pro/remboursements/nouveau, /pro/remboursements/:id",entreprise (RBAC tperm par permission),"RefundNew.vue, RefundDetail.vue","/api/v1/tenant/refunds, refunds/context, refunds/{id}/actions",,TenantGateTest + E2E Playwright,FAIT
+D18,Comptes professionnels,D18.png (1896x1264),/pro/commercants,entreprise (RBAC tperm par permission),Merchants.vue,/api/v1/tenant/merchants,,TenantGateTest + E2E Playwright,FAIT
+D19,Détail entreprise,D19.png (1896x1264),/pro/commercants/:id,entreprise (RBAC tperm par permission),MerchantDetail.vue,/api/v1/tenant/merchants/{id},,TenantGateTest + E2E Playwright,FAIT
+D20,Expéditeurs particuliers,D20.png (1896x1248),/pro/expediteurs,entreprise (RBAC tperm par permission),Shippers.vue,/api/v1/tenant/shippers,,TenantGateTest + E2E Playwright,FAIT
+D21,Reversements livreurs,D21.png (1896x1368),/pro/reversements-livreurs,entreprise (RBAC tperm par permission),"CourierPayouts.vue, PayoutDrawer.vue","/api/v1/tenant/payouts/couriers, payouts/{id}/actions",,TenantGateTest + E2E Playwright,FAIT
+D22,Promotions,D22.png (1896x1264),/pro/promotions,entreprise (RBAC tperm par permission),Promotions.vue,/api/v1/tenant/promotions,,TenantGateTest + E2E Playwright,FAIT
+D23,Rapports,D23.png (1896x1264),/pro/rapports,entreprise (RBAC tperm par permission),Reports.vue,"/api/v1/tenant/reports (?format=csv|pdf)",,TenantGateTest + E2E Playwright,FAIT
+D24,Assistance,D24.png (1896x1264),/pro/assistance,entreprise (RBAC tperm par permission),Support.vue,/api/v1/tenant/tickets,,TenantGateTest + E2E Playwright,FAIT
+D25,Modèles de messages,D25.png (1896x1264),/pro/modeles,entreprise (RBAC tperm par permission),Templates.vue,/api/v1/tenant/templates,,TenantGateTest + E2E Playwright,FAIT
+D26,Équipe et rôles,D26.png (1896x1264),/pro/equipe,entreprise (RBAC tperm par permission),Team.vue,"/api/v1/tenant/team, team/invitations, team/roles",,TenantGateTest + E2E Playwright,FAIT
+D27,Journal d'activité,D27.png (1896x1248),/pro/journal,entreprise (RBAC tperm par permission),Audit.vue,/api/v1/tenant/audit,,TenantGateTest + E2E Playwright,FAIT
+D28,Paramètres logistiques,D28.png (1896x1264),/pro/parametres,entreprise (RBAC tperm par permission),Settings.vue,/api/v1/tenant/settings,,TenantGateTest + E2E Playwright,FAIT
+D29,Retours à l'expéditeur,D29.png (1896x1264),/pro/retours,entreprise (RBAC tperm par permission),Returns.vue,/api/v1/tenant/returns,,TenantGateTest + E2E Playwright,FAIT
+D30,Tournées,D30.png (1896x1264),/pro/tournees,entreprise (RBAC tperm par permission),Tours.vue,/api/v1/tenant/tours,,TenantGateTest + E2E Playwright,FAIT
+D31,Notes et avis,D31.png (1896x1248),/pro/avis,entreprise (RBAC tperm par permission),Reviews.vue,/api/v1/tenant/reviews,,TenantGateTest + E2E Playwright,FAIT
 B01,Connexion professionnelle,B01.png (780x1604),,,,,,,A_FAIRE
 B02,Tableau de bord du jour,B02.png (780x1604),,,,,,,A_FAIRE
 B03,Nouveau lot,B03.png (780x1604),,,,,,,A_FAIRE
@@ -156,9 +156,9 @@ C49,Adresse non desservie,C49.png (780x1604),,,,,,,A_FAIRE
 C50,Hors connexion,C50.png (780x1604),,,,,,,A_FAIRE
 S25,"Facturation, commissions et rapprochement global",ABSENT (fiche textuelle seulement),/admin/rapprochement,plateforme (RBAC par permission),Reconciliation.vue,"/api/v1/platform/reconciliation, reconcile, flag",,PlatformGateTest + E2E Playwright,FAIT
 S26,Dossier et invitation d’une entreprise de livraison,ABSENT (fiche textuelle seulement),"/admin/partenaires/nouveau, /admin/partenaires/:id/dossier",plateforme (RBAC par permission),PartnerForm.vue,"/api/v1/partners (POST/PUT), documents, submit",,PlatformGateTest + E2E Playwright,FAIT
-D32,Encaissements à la livraison (COD),ABSENT (fiche textuelle seulement),,,,,,,A_FAIRE
-D33,Reversements aux commerçants,ABSENT (fiche textuelle seulement),,,,,,,A_FAIRE
-D34,Dossier d’un commerçant et conditions commerciales,ABSENT (fiche textuelle seulement),,,,,,,A_FAIRE
+D32,Encaissements à la livraison (COD),ABSENT (fiche textuelle seulement),/pro/cod,entreprise (RBAC tperm par permission),Cod.vue,/api/v1/tenant/cod,,TenantGateTest + E2E Playwright,FAIT
+D33,Reversements aux commerçants,ABSENT (fiche textuelle seulement),/pro/reversements-commercants,entreprise (RBAC tperm par permission),"MerchantPayouts.vue, PayoutDrawer.vue","/api/v1/tenant/payouts/merchants, payouts/{id}/actions",,TenantGateTest + E2E Playwright,FAIT
+D34,Dossier d’un commerçant et conditions commerciales,ABSENT (fiche textuelle seulement),"/pro/commercants/nouveau, /pro/commercants/:id/conditions",entreprise (RBAC tperm par permission),MerchantForm.vue,"/api/v1/tenant/merchants, merchants/{id}/contract, merchants/{id}/submit",,TenantGateTest + E2E Playwright,FAIT
 B19,"Inscription, organisation et validation professionnelle",ABSENT (fiche textuelle seulement),,,,,,,A_FAIRE
 B20,Envoyer un colis unitaire (tunnel professionnel),ABSENT (fiche textuelle seulement),,,,,,,A_FAIRE
 B21,Paramétrer l’encaissement marchand,ABSENT (fiche textuelle seulement),,,,,,,A_FAIRE

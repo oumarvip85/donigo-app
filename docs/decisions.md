@@ -14,6 +14,13 @@
 | D10 | Valeurs véhicule normalisées : moto, velo, voiture, tricycle, pied | Base commune pour les phases D et L. |
 | D11 | Nom de marque par défaut « Livraison », modifiable en S13 | Pas de nom/logo DropRobin. |
 | D12 | Création du propriétaire par la page `/installation` protégée par un jeton serveur, utilisable une seule fois | Aucun mot de passe transmis par le chat. |
+| D13 | Console entreprise séparée `/pro` (SPA Vue, même bundle partagé `admin/ui.js`) ; entreprise issue de la session (`tenant_id`), jamais d'un paramètre client ; toute ressource d'une autre entreprise → 404 | Isolation tenant. |
+| D14 | Distance routière BLOQUÉE (fournisseur cartographique absent) : tarif = tarif fixe + suppléments poids/urgence ; simulation D12 avec distance saisie, signalée « ENTRÉE DE TEST » | Aucun tarif ni distance inventés. |
+| D15 | Tarif choisi d'après la zone de collecte (commune d'origine), versionné, prix figé sur la mission | Traçabilité des prix. |
+| D16 | Rémunération livreur configurable par l'entreprise (fixe ou pourcentage, D28) ; pas de valeur imposée | Aucune règle commerciale inventée. |
+| D17 | Code de remise (OTP) généré et stocké haché ; envoi au destinataire par SMS BLOQUÉ | Pas de fournisseur SMS. |
+| D18 | Attribution atomique (verrou ligne + version), 409 en cas de concurrence ; remboursements et reversements : préparateur ≠ validateur | Missions concurrentes, quatre yeux. |
+| D19 | Graphiques SVG maison ; palette catégorielle #D10AA4, #B86E00, #2458A6 (+ « Autre » #8A8F9C) validée (bande de clarté, séparation daltonisme, contraste) ; tableau équivalent pour chaque graphique | Accessibilité. |
 
 ## Écarts maquettes / spécification (S)
 - Mise en page à barre latérale 240 px et cartes KPI conservées ; contenus des tableaux alignés sur les champs réels de l'API.
@@ -27,4 +34,4 @@
 | Paiements (Orange Money, MTN MoMo, Moov, Wave, carte) | BLOQUÉ, non configurés | Aucun encaissement ni versement automatique ; reversements confirmés manuellement avec preuve. |
 | SMS, push | BLOQUÉ | Diffusion limitée au canal in-app. |
 | Cartographie | BLOQUÉ | Pas de géocodage ni de suivi carte. |
-| Dépôt Git distant | BLOQUÉ | Code versionné localement dans la session ; à pousser sur un dépôt fourni par le propriétaire. |
+| Dépôt Git distant | CONFIGURÉ : github.com/oumtra47-ui/donigo (privé), branche main, push après chaque étape validée | Sauvegarde distante sans secrets (.env exclu). |

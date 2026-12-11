@@ -1,4 +1,4 @@
-# Rapport de tests — Phase S (super administration)
+# Rapport de tests — Phases S et D
 
 Date : 11/12/2026.
 
@@ -21,3 +21,19 @@ Page `/installation` : création du propriétaire testée.
 ## Non testable à ce stade
 - Flux de reversement de bout en bout en production : aucun solde réel (aucun paiement encaissé). Couvert par PHPUnit.
 - Envoi d'e-mails, SMS, push, paiements : BLOQUÉ (voir decisions.md).
+
+# Phase D (entreprises de livraison) — 11/12/2026
+
+## PHPUnit
+`php artisan test` : 36 tests, 807 assertions, tous réussis (PlatformGateTest + TenantGateTest).
+TenantGateTest : connexion tenant + choix d'entreprise, isolation deux entreprises (404), permissions par rôle, suspension (mode continuité), zones/services/tarifs versionnés + simulation, livreurs (invitation, pièces, décision), cycle mission complet, attribution concurrente (409), incidents, tournées, retours, réclamations, remboursements quatre yeux, COD, reversements livreurs/commerçants, promotions, modèles, équipe/rôles, paramètres, rapports CSV/PDF, journal.
+
+## Playwright (serveur local, données de test locales uniquement)
+- Visite des 31 écrans `/pro` (+ page inexistante) : aucune erreur JS ; seule erreur HTTP : 401 attendu de `/tenant/me` avant connexion.
+- Actions : attribution d'un livreur, annulation avec motif, signalement + prise en charge + résolution d'incident, création de zone, simulation tarifaire (8 km, 6 kg → 2 200 F CFA, conforme au calcul serveur), invitation livreur, invitation membre d'équipe, enregistrement des paramètres, export CSV et PDF, recherche globale, déconnexion.
+- Rôle répartiteur sur mobile (Pixel 7) : menu limité aux permissions, pages Équipe / Paramètres / Reversements → « Accès refusé », listes en cartes.
+- Défaut corrigé pendant les tests : statut de paiement affiché brut (« paid ») → libellé français.
+
+## Non testable à ce stade
+- Encaissements réels, SMS (OTP destinataire), push, carte routière : BLOQUÉ.
+- Missions réelles créées par expéditeurs (B/C) et livreurs (L) : simulées en test par les services de domaine que ces API exposeront.

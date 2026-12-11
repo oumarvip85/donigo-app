@@ -1,8 +1,8 @@
 openapi: 3.0.3
 info:
-  title: Donigo API plateforme
-  version: '1.0.0'
-  description: 'API de la console super administration. Session cookie + CSRF (XSRF-TOKEN), en-tête Idempotency-Key sur les écritures. Erreurs : {error: {code, message, fields?}}. Montants en F CFA entiers (XOF).'
+  title: Donigo API
+  version: '1.1.0'
+  description: 'API plateforme (S) et entreprise de livraison (D). Session cookie + CSRF (XSRF-TOKEN), en-tête Idempotency-Key sur les écritures. Erreurs : {error: {code, message, fields?}}. Montants en F CFA entiers (XOF). Routes /api/v1/tenant/* : entreprise issue de la session (jamais du client), données hors entreprise → 404.'
 servers:
   - url: https://donigo.prix2gros.fr
 paths:
@@ -18,7 +18,7 @@ paths:
         '422': {description: validation_failed}
   /api/v1/auth/csrf:
     get:
-      summary: 'AuthController@csrf'
+      summary: 'Api\AuthController@csrf'
       description: 'Public (limité en débit)'
       responses:
         '200': {description: OK}
@@ -28,7 +28,7 @@ paths:
         '422': {description: validation_failed}
   /api/v1/auth/password/forgot:
     post:
-      summary: 'AuthController@forgot'
+      summary: 'Api\AuthController@forgot'
       description: 'Public (limité en débit)'
       responses:
         '200': {description: OK}
@@ -38,7 +38,7 @@ paths:
         '422': {description: validation_failed}
   /api/v1/auth/password/reset:
     post:
-      summary: 'AuthController@reset'
+      summary: 'Api\AuthController@reset'
       description: 'Public (limité en débit)'
       responses:
         '200': {description: OK}
@@ -48,7 +48,7 @@ paths:
         '422': {description: validation_failed}
   /api/v1/auth/platform/login:
     post:
-      summary: 'AuthController@login'
+      summary: 'Api\AuthController@login'
       description: 'Public (limité en débit)'
       responses:
         '200': {description: OK}
@@ -58,7 +58,27 @@ paths:
         '422': {description: validation_failed}
   /api/v1/auth/platform/mfa:
     post:
-      summary: 'AuthController@verifyMfa'
+      summary: 'Api\AuthController@verifyMfa'
+      description: 'Public (limité en débit)'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/auth/tenant/login:
+    post:
+      summary: 'Api\Tenant\AuthController@login'
+      description: 'Public (limité en débit)'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/auth/tenant/select:
+    post:
+      summary: 'Api\Tenant\AuthController@select'
       description: 'Public (limité en débit)'
       responses:
         '200': {description: OK}
@@ -68,10 +88,8 @@ paths:
         '422': {description: validation_failed}
   /api/v1/invitations/{token}:
     get:
-      summary: 'AuthController@invitation'
+      summary: 'Api\AuthController@invitation'
       description: 'Public (limité en débit)'
-      parameters:
-        - {name: token, in: path, required: true, schema: {type: string}}
       responses:
         '200': {description: OK}
         '401': {description: unauthenticated / session_revoked}
@@ -80,10 +98,8 @@ paths:
         '422': {description: validation_failed}
   /api/v1/invitations/{token}/accept:
     post:
-      summary: 'AuthController@acceptInvitation'
+      summary: 'Api\AuthController@acceptInvitation'
       description: 'Public (limité en débit)'
-      parameters:
-        - {name: token, in: path, required: true, schema: {type: string}}
       responses:
         '200': {description: OK}
         '401': {description: unauthenticated / session_revoked}
@@ -92,8 +108,8 @@ paths:
         '422': {description: validation_failed}
   /api/v1/platform/audit:
     get:
-      summary: 'ConfigController@audit'
-      description: 'Session plateforme + MFA requise'
+      summary: 'Api\Platform\ConfigController@audit'
+      description: 'Session plateforme + MFA ; permission audit.read'
       responses:
         '200': {description: OK}
         '401': {description: unauthenticated / session_revoked}
@@ -102,8 +118,8 @@ paths:
         '422': {description: validation_failed}
   /api/v1/platform/broadcasts:
     get:
-      summary: 'SupportController@broadcasts'
-      description: 'Session plateforme + MFA requise'
+      summary: 'Api\Platform\SupportController@broadcasts'
+      description: 'Session plateforme + MFA ; permission broadcasts.read'
       responses:
         '200': {description: OK}
         '401': {description: unauthenticated / session_revoked}
@@ -111,8 +127,8 @@ paths:
         '409': {description: conflict (version, état, idempotence)}
         '422': {description: validation_failed}
     post:
-      summary: 'SupportController@saveBroadcast'
-      description: 'Session plateforme + MFA requise'
+      summary: 'Api\Platform\SupportController@saveBroadcast'
+      description: 'Session plateforme + MFA ; permission broadcasts.send'
       responses:
         '200': {description: OK}
         '401': {description: unauthenticated / session_revoked}
@@ -121,8 +137,8 @@ paths:
         '422': {description: validation_failed}
   /api/v1/platform/broadcasts/estimate:
     post:
-      summary: 'SupportController@estimate'
-      description: 'Session plateforme + MFA requise'
+      summary: 'Api\Platform\SupportController@estimate'
+      description: 'Session plateforme + MFA ; permission broadcasts.read'
       responses:
         '200': {description: OK}
         '401': {description: unauthenticated / session_revoked}
@@ -131,10 +147,8 @@ paths:
         '422': {description: validation_failed}
   /api/v1/platform/broadcasts/{broadcast}:
     put:
-      summary: 'SupportController@saveBroadcast'
-      description: 'Session plateforme + MFA requise'
-      parameters:
-        - {name: broadcast, in: path, required: true, schema: {type: string}}
+      summary: 'Api\Platform\SupportController@saveBroadcast'
+      description: 'Session plateforme + MFA ; permission broadcasts.send'
       responses:
         '200': {description: OK}
         '401': {description: unauthenticated / session_revoked}
@@ -143,10 +157,8 @@ paths:
         '422': {description: validation_failed}
   /api/v1/platform/broadcasts/{broadcast}/cancel:
     post:
-      summary: 'SupportController@cancelBroadcast'
-      description: 'Session plateforme + MFA requise'
-      parameters:
-        - {name: broadcast, in: path, required: true, schema: {type: string}}
+      summary: 'Api\Platform\SupportController@cancelBroadcast'
+      description: 'Session plateforme + MFA ; permission broadcasts.send'
       responses:
         '200': {description: OK}
         '401': {description: unauthenticated / session_revoked}
@@ -155,10 +167,8 @@ paths:
         '422': {description: validation_failed}
   /api/v1/platform/broadcasts/{broadcast}/send:
     post:
-      summary: 'SupportController@sendBroadcast'
-      description: 'Session plateforme + MFA requise'
-      parameters:
-        - {name: broadcast, in: path, required: true, schema: {type: string}}
+      summary: 'Api\Platform\SupportController@sendBroadcast'
+      description: 'Session plateforme + MFA ; permission broadcasts.send'
       responses:
         '200': {description: OK}
         '401': {description: unauthenticated / session_revoked}
@@ -167,8 +177,8 @@ paths:
         '422': {description: validation_failed}
   /api/v1/platform/couriers:
     get:
-      summary: 'NetworkController@couriers'
-      description: 'Session plateforme + MFA requise'
+      summary: 'Api\Platform\NetworkController@couriers'
+      description: 'Session plateforme + MFA ; permission couriers.read'
       responses:
         '200': {description: OK}
         '401': {description: unauthenticated / session_revoked}
@@ -177,10 +187,8 @@ paths:
         '422': {description: validation_failed}
   /api/v1/platform/couriers/{courier}/restriction:
     post:
-      summary: 'NetworkController@restrictCourier'
-      description: 'Session plateforme + MFA requise'
-      parameters:
-        - {name: courier, in: path, required: true, schema: {type: string}}
+      summary: 'Api\Platform\NetworkController@restrictCourier'
+      description: 'Session plateforme + MFA ; permission couriers.restrict'
       responses:
         '200': {description: OK}
         '401': {description: unauthenticated / session_revoked}
@@ -189,8 +197,8 @@ paths:
         '422': {description: validation_failed}
   /api/v1/platform/dashboard:
     get:
-      summary: 'NetworkController@dashboard'
-      description: 'Session plateforme + MFA requise'
+      summary: 'Api\Platform\NetworkController@dashboard'
+      description: 'Session plateforme + MFA ; permission dashboard.read'
       responses:
         '200': {description: OK}
         '401': {description: unauthenticated / session_revoked}
@@ -199,8 +207,8 @@ paths:
         '422': {description: validation_failed}
   /api/v1/platform/dashboard/export:
     get:
-      summary: 'NetworkController@dashboardCsv'
-      description: 'Session plateforme + MFA requise'
+      summary: 'Api\Platform\NetworkController@dashboardCsv'
+      description: 'Session plateforme + MFA ; permission dashboard.read'
       responses:
         '200': {description: OK}
         '401': {description: unauthenticated / session_revoked}
@@ -209,8 +217,8 @@ paths:
         '422': {description: validation_failed}
   /api/v1/platform/disputes:
     get:
-      summary: 'SupportController@disputes'
-      description: 'Session plateforme + MFA requise'
+      summary: 'Api\Platform\SupportController@disputes'
+      description: 'Session plateforme + MFA ; permission disputes.read'
       responses:
         '200': {description: OK}
         '401': {description: unauthenticated / session_revoked}
@@ -219,10 +227,8 @@ paths:
         '422': {description: validation_failed}
   /api/v1/platform/disputes/{dispute}:
     get:
-      summary: 'SupportController@showDispute'
-      description: 'Session plateforme + MFA requise'
-      parameters:
-        - {name: dispute, in: path, required: true, schema: {type: string}}
+      summary: 'Api\Platform\SupportController@showDispute'
+      description: 'Session plateforme + MFA ; permission disputes.read'
       responses:
         '200': {description: OK}
         '401': {description: unauthenticated / session_revoked}
@@ -231,10 +237,8 @@ paths:
         '422': {description: validation_failed}
   /api/v1/platform/disputes/{dispute}/actions:
     post:
-      summary: 'SupportController@disputeAction'
-      description: 'Session plateforme + MFA requise'
-      parameters:
-        - {name: dispute, in: path, required: true, schema: {type: string}}
+      summary: 'Api\Platform\SupportController@disputeAction'
+      description: 'Session plateforme + MFA ; permission disputes.read'
       responses:
         '200': {description: OK}
         '401': {description: unauthenticated / session_revoked}
@@ -243,10 +247,8 @@ paths:
         '422': {description: validation_failed}
   /api/v1/platform/integrations/{key}:
     post:
-      summary: 'ConfigController@updateIntegration'
-      description: 'Session plateforme + MFA requise'
-      parameters:
-        - {name: key, in: path, required: true, schema: {type: string}}
+      summary: 'Api\Platform\ConfigController@updateIntegration'
+      description: 'Session plateforme + MFA ; permission settings.update'
       responses:
         '200': {description: OK}
         '401': {description: unauthenticated / session_revoked}
@@ -255,8 +257,8 @@ paths:
         '422': {description: validation_failed}
   /api/v1/platform/invoices:
     get:
-      summary: 'FinanceController@invoices'
-      description: 'Session plateforme + MFA requise'
+      summary: 'Api\Platform\FinanceController@invoices'
+      description: 'Session plateforme + MFA ; permission invoices.read'
       responses:
         '200': {description: OK}
         '401': {description: unauthenticated / session_revoked}
@@ -265,8 +267,8 @@ paths:
         '422': {description: validation_failed}
   /api/v1/platform/logout:
     post:
-      summary: 'AuthController@logout'
-      description: 'Session plateforme + MFA requise'
+      summary: 'Api\AuthController@logout'
+      description: 'Public (limité en débit)'
       responses:
         '200': {description: OK}
         '401': {description: unauthenticated / session_revoked}
@@ -275,8 +277,8 @@ paths:
         '422': {description: validation_failed}
   /api/v1/platform/me:
     get:
-      summary: 'AuthController@show'
-      description: 'Session plateforme + MFA requise'
+      summary: 'Api\AuthController@show'
+      description: 'Public (limité en débit)'
       responses:
         '200': {description: OK}
         '401': {description: unauthenticated / session_revoked}
@@ -285,8 +287,8 @@ paths:
         '422': {description: validation_failed}
   /api/v1/platform/notifications:
     get:
-      summary: 'NetworkController@notifications'
-      description: 'Session plateforme + MFA requise'
+      summary: 'Api\Platform\NetworkController@notifications'
+      description: 'Public (limité en débit)'
       responses:
         '200': {description: OK}
         '401': {description: unauthenticated / session_revoked}
@@ -295,8 +297,8 @@ paths:
         '422': {description: validation_failed}
   /api/v1/platform/notifications/read:
     post:
-      summary: 'NetworkController@readNotifications'
-      description: 'Session plateforme + MFA requise'
+      summary: 'Api\Platform\NetworkController@readNotifications'
+      description: 'Public (limité en débit)'
       responses:
         '200': {description: OK}
         '401': {description: unauthenticated / session_revoked}
@@ -305,8 +307,8 @@ paths:
         '422': {description: validation_failed}
   /api/v1/platform/partners:
     get:
-      summary: 'PartnerController@index'
-      description: 'Session plateforme + MFA requise'
+      summary: 'Api\Platform\PartnerController@index'
+      description: 'Session plateforme + MFA ; permission partners.read'
       responses:
         '200': {description: OK}
         '401': {description: unauthenticated / session_revoked}
@@ -314,8 +316,8 @@ paths:
         '409': {description: conflict (version, état, idempotence)}
         '422': {description: validation_failed}
     post:
-      summary: 'PartnerController@store'
-      description: 'Session plateforme + MFA requise'
+      summary: 'Api\Platform\PartnerController@store'
+      description: 'Session plateforme + MFA ; permission partners.create'
       responses:
         '200': {description: OK}
         '401': {description: unauthenticated / session_revoked}
@@ -324,10 +326,8 @@ paths:
         '422': {description: validation_failed}
   /api/v1/platform/partners/{company}:
     get:
-      summary: 'PartnerController@show'
-      description: 'Session plateforme + MFA requise'
-      parameters:
-        - {name: company, in: path, required: true, schema: {type: string}}
+      summary: 'Api\Platform\PartnerController@show'
+      description: 'Session plateforme + MFA ; permission partners.read'
       responses:
         '200': {description: OK}
         '401': {description: unauthenticated / session_revoked}
@@ -335,10 +335,8 @@ paths:
         '409': {description: conflict (version, état, idempotence)}
         '422': {description: validation_failed}
     put:
-      summary: 'PartnerController@update'
-      description: 'Session plateforme + MFA requise'
-      parameters:
-        - {name: company, in: path, required: true, schema: {type: string}}
+      summary: 'Api\Platform\PartnerController@update'
+      description: 'Session plateforme + MFA ; permission partners.create'
       responses:
         '200': {description: OK}
         '401': {description: unauthenticated / session_revoked}
@@ -347,10 +345,8 @@ paths:
         '422': {description: validation_failed}
   /api/v1/platform/partners/{company}/decision:
     post:
-      summary: 'PartnerController@decide'
-      description: 'Session plateforme + MFA requise'
-      parameters:
-        - {name: company, in: path, required: true, schema: {type: string}}
+      summary: 'Api\Platform\PartnerController@decide'
+      description: 'Session plateforme + MFA ; permission partners.approve'
       responses:
         '200': {description: OK}
         '401': {description: unauthenticated / session_revoked}
@@ -359,10 +355,8 @@ paths:
         '422': {description: validation_failed}
   /api/v1/platform/partners/{company}/documents:
     post:
-      summary: 'PartnerController@uploadDocument'
-      description: 'Session plateforme + MFA requise'
-      parameters:
-        - {name: company, in: path, required: true, schema: {type: string}}
+      summary: 'Api\Platform\PartnerController@uploadDocument'
+      description: 'Session plateforme + MFA ; permission partners.create'
       responses:
         '200': {description: OK}
         '401': {description: unauthenticated / session_revoked}
@@ -371,11 +365,8 @@ paths:
         '422': {description: validation_failed}
   /api/v1/platform/partners/{company}/documents/{document}:
     delete:
-      summary: 'PartnerController@deleteDocument'
-      description: 'Session plateforme + MFA requise'
-      parameters:
-        - {name: company, in: path, required: true, schema: {type: string}}
-        - {name: document, in: path, required: true, schema: {type: string}}
+      summary: 'Api\Platform\PartnerController@deleteDocument'
+      description: 'Session plateforme + MFA ; permission partners.create'
       responses:
         '200': {description: OK}
         '401': {description: unauthenticated / session_revoked}
@@ -383,11 +374,8 @@ paths:
         '409': {description: conflict (version, état, idempotence)}
         '422': {description: validation_failed}
     get:
-      summary: 'PartnerController@downloadDocument'
-      description: 'Session plateforme + MFA requise'
-      parameters:
-        - {name: company, in: path, required: true, schema: {type: string}}
-        - {name: document, in: path, required: true, schema: {type: string}}
+      summary: 'Api\Platform\PartnerController@downloadDocument'
+      description: 'Session plateforme + MFA ; permission partners.documents'
       responses:
         '200': {description: OK}
         '401': {description: unauthenticated / session_revoked}
@@ -396,10 +384,8 @@ paths:
         '422': {description: validation_failed}
   /api/v1/platform/partners/{company}/invite:
     post:
-      summary: 'PartnerController@invite'
-      description: 'Session plateforme + MFA requise'
-      parameters:
-        - {name: company, in: path, required: true, schema: {type: string}}
+      summary: 'Api\Platform\PartnerController@invite'
+      description: 'Session plateforme + MFA ; permission partners.invite'
       responses:
         '200': {description: OK}
         '401': {description: unauthenticated / session_revoked}
@@ -408,10 +394,8 @@ paths:
         '422': {description: validation_failed}
   /api/v1/platform/partners/{company}/reactivate:
     post:
-      summary: 'PartnerController@reactivate'
-      description: 'Session plateforme + MFA requise'
-      parameters:
-        - {name: company, in: path, required: true, schema: {type: string}}
+      summary: 'Api\Platform\PartnerController@reactivate'
+      description: 'Session plateforme + MFA ; permission partners.suspend'
       responses:
         '200': {description: OK}
         '401': {description: unauthenticated / session_revoked}
@@ -420,10 +404,8 @@ paths:
         '422': {description: validation_failed}
   /api/v1/platform/partners/{company}/submit:
     post:
-      summary: 'PartnerController@submit'
-      description: 'Session plateforme + MFA requise'
-      parameters:
-        - {name: company, in: path, required: true, schema: {type: string}}
+      summary: 'Api\Platform\PartnerController@submit'
+      description: 'Session plateforme + MFA ; permission partners.create'
       responses:
         '200': {description: OK}
         '401': {description: unauthenticated / session_revoked}
@@ -432,10 +414,8 @@ paths:
         '422': {description: validation_failed}
   /api/v1/platform/partners/{company}/suspend:
     post:
-      summary: 'PartnerController@suspend'
-      description: 'Session plateforme + MFA requise'
-      parameters:
-        - {name: company, in: path, required: true, schema: {type: string}}
+      summary: 'Api\Platform\PartnerController@suspend'
+      description: 'Session plateforme + MFA ; permission partners.suspend'
       responses:
         '200': {description: OK}
         '401': {description: unauthenticated / session_revoked}
@@ -444,8 +424,8 @@ paths:
         '422': {description: validation_failed}
   /api/v1/platform/payouts:
     get:
-      summary: 'FinanceController@payouts'
-      description: 'Session plateforme + MFA requise'
+      summary: 'Api\Platform\FinanceController@payouts'
+      description: 'Session plateforme + MFA ; permission payouts.read'
       responses:
         '200': {description: OK}
         '401': {description: unauthenticated / session_revoked}
@@ -453,8 +433,8 @@ paths:
         '409': {description: conflict (version, état, idempotence)}
         '422': {description: validation_failed}
     post:
-      summary: 'FinanceController@preparePayout'
-      description: 'Session plateforme + MFA requise'
+      summary: 'Api\Platform\FinanceController@preparePayout'
+      description: 'Session plateforme + MFA ; permission payouts.prepare'
       responses:
         '200': {description: OK}
         '401': {description: unauthenticated / session_revoked}
@@ -463,10 +443,8 @@ paths:
         '422': {description: validation_failed}
   /api/v1/platform/payouts/{batch}:
     get:
-      summary: 'FinanceController@showPayout'
-      description: 'Session plateforme + MFA requise'
-      parameters:
-        - {name: batch, in: path, required: true, schema: {type: string}}
+      summary: 'Api\Platform\FinanceController@showPayout'
+      description: 'Session plateforme + MFA ; permission payouts.read'
       responses:
         '200': {description: OK}
         '401': {description: unauthenticated / session_revoked}
@@ -475,10 +453,8 @@ paths:
         '422': {description: validation_failed}
   /api/v1/platform/payouts/{batch}/approve:
     post:
-      summary: 'FinanceController@approvePayout'
-      description: 'Session plateforme + MFA requise'
-      parameters:
-        - {name: batch, in: path, required: true, schema: {type: string}}
+      summary: 'Api\Platform\FinanceController@approvePayout'
+      description: 'Session plateforme + MFA ; permission payouts.approve'
       responses:
         '200': {description: OK}
         '401': {description: unauthenticated / session_revoked}
@@ -487,10 +463,8 @@ paths:
         '422': {description: validation_failed}
   /api/v1/platform/payouts/{batch}/cancel:
     post:
-      summary: 'FinanceController@cancelPayout'
-      description: 'Session plateforme + MFA requise'
-      parameters:
-        - {name: batch, in: path, required: true, schema: {type: string}}
+      summary: 'Api\Platform\FinanceController@cancelPayout'
+      description: 'Session plateforme + MFA ; permission payouts.approve'
       responses:
         '200': {description: OK}
         '401': {description: unauthenticated / session_revoked}
@@ -499,10 +473,8 @@ paths:
         '422': {description: validation_failed}
   /api/v1/platform/payouts/{batch}/confirm:
     post:
-      summary: 'FinanceController@confirmPayout'
-      description: 'Session plateforme + MFA requise'
-      parameters:
-        - {name: batch, in: path, required: true, schema: {type: string}}
+      summary: 'Api\Platform\FinanceController@confirmPayout'
+      description: 'Session plateforme + MFA ; permission payouts.confirm'
       responses:
         '200': {description: OK}
         '401': {description: unauthenticated / session_revoked}
@@ -511,10 +483,8 @@ paths:
         '422': {description: validation_failed}
   /api/v1/platform/payouts/{batch}/export:
     get:
-      summary: 'FinanceController@payoutCsv'
-      description: 'Session plateforme + MFA requise'
-      parameters:
-        - {name: batch, in: path, required: true, schema: {type: string}}
+      summary: 'Api\Platform\FinanceController@payoutCsv'
+      description: 'Session plateforme + MFA ; permission payouts.read'
       responses:
         '200': {description: OK}
         '401': {description: unauthenticated / session_revoked}
@@ -523,8 +493,8 @@ paths:
         '422': {description: validation_failed}
   /api/v1/platform/plans:
     get:
-      summary: 'FinanceController@plans'
-      description: 'Session plateforme + MFA requise'
+      summary: 'Api\Platform\FinanceController@plans'
+      description: 'Session plateforme + MFA ; permission plans.read'
       responses:
         '200': {description: OK}
         '401': {description: unauthenticated / session_revoked}
@@ -532,8 +502,8 @@ paths:
         '409': {description: conflict (version, état, idempotence)}
         '422': {description: validation_failed}
     post:
-      summary: 'FinanceController@savePlan'
-      description: 'Session plateforme + MFA requise'
+      summary: 'Api\Platform\FinanceController@savePlan'
+      description: 'Session plateforme + MFA ; permission plans.update'
       responses:
         '200': {description: OK}
         '401': {description: unauthenticated / session_revoked}
@@ -542,10 +512,8 @@ paths:
         '422': {description: validation_failed}
   /api/v1/platform/plans/{plan}:
     get:
-      summary: 'FinanceController@showPlan'
-      description: 'Session plateforme + MFA requise'
-      parameters:
-        - {name: plan, in: path, required: true, schema: {type: string}}
+      summary: 'Api\Platform\FinanceController@showPlan'
+      description: 'Session plateforme + MFA ; permission plans.read'
       responses:
         '200': {description: OK}
         '401': {description: unauthenticated / session_revoked}
@@ -553,10 +521,8 @@ paths:
         '409': {description: conflict (version, état, idempotence)}
         '422': {description: validation_failed}
     put:
-      summary: 'FinanceController@savePlan'
-      description: 'Session plateforme + MFA requise'
-      parameters:
-        - {name: plan, in: path, required: true, schema: {type: string}}
+      summary: 'Api\Platform\FinanceController@savePlan'
+      description: 'Session plateforme + MFA ; permission plans.update'
       responses:
         '200': {description: OK}
         '401': {description: unauthenticated / session_revoked}
@@ -565,10 +531,8 @@ paths:
         '422': {description: validation_failed}
   /api/v1/platform/plans/{plan}/archive:
     post:
-      summary: 'FinanceController@archivePlan'
-      description: 'Session plateforme + MFA requise'
-      parameters:
-        - {name: plan, in: path, required: true, schema: {type: string}}
+      summary: 'Api\Platform\FinanceController@archivePlan'
+      description: 'Session plateforme + MFA ; permission plans.update'
       responses:
         '200': {description: OK}
         '401': {description: unauthenticated / session_revoked}
@@ -577,8 +541,8 @@ paths:
         '422': {description: validation_failed}
   /api/v1/platform/promotions:
     get:
-      summary: 'ConfigController@promotions'
-      description: 'Session plateforme + MFA requise'
+      summary: 'Api\Platform\ConfigController@promotions'
+      description: 'Session plateforme + MFA ; permission promotions.read'
       responses:
         '200': {description: OK}
         '401': {description: unauthenticated / session_revoked}
@@ -586,8 +550,8 @@ paths:
         '409': {description: conflict (version, état, idempotence)}
         '422': {description: validation_failed}
     post:
-      summary: 'ConfigController@savePromotion'
-      description: 'Session plateforme + MFA requise'
+      summary: 'Api\Platform\ConfigController@savePromotion'
+      description: 'Session plateforme + MFA ; permission promotions.update'
       responses:
         '200': {description: OK}
         '401': {description: unauthenticated / session_revoked}
@@ -596,10 +560,8 @@ paths:
         '422': {description: validation_failed}
   /api/v1/platform/promotions/{promotion}:
     put:
-      summary: 'ConfigController@savePromotion'
-      description: 'Session plateforme + MFA requise'
-      parameters:
-        - {name: promotion, in: path, required: true, schema: {type: string}}
+      summary: 'Api\Platform\ConfigController@savePromotion'
+      description: 'Session plateforme + MFA ; permission promotions.update'
       responses:
         '200': {description: OK}
         '401': {description: unauthenticated / session_revoked}
@@ -608,10 +570,8 @@ paths:
         '422': {description: validation_failed}
   /api/v1/platform/promotions/{promotion}/toggle:
     post:
-      summary: 'ConfigController@togglePromotion'
-      description: 'Session plateforme + MFA requise'
-      parameters:
-        - {name: promotion, in: path, required: true, schema: {type: string}}
+      summary: 'Api\Platform\ConfigController@togglePromotion'
+      description: 'Session plateforme + MFA ; permission promotions.update'
       responses:
         '200': {description: OK}
         '401': {description: unauthenticated / session_revoked}
@@ -620,8 +580,8 @@ paths:
         '422': {description: validation_failed}
   /api/v1/platform/reconciliation:
     get:
-      summary: 'FinanceController@reconciliation'
-      description: 'Session plateforme + MFA requise'
+      summary: 'Api\Platform\FinanceController@reconciliation'
+      description: 'Session plateforme + MFA ; permission reconciliation.read'
       responses:
         '200': {description: OK}
         '401': {description: unauthenticated / session_revoked}
@@ -630,10 +590,8 @@ paths:
         '422': {description: validation_failed}
   /api/v1/platform/reconciliation/{record}:
     get:
-      summary: 'FinanceController@showReconciliation'
-      description: 'Session plateforme + MFA requise'
-      parameters:
-        - {name: record, in: path, required: true, schema: {type: string}}
+      summary: 'Api\Platform\FinanceController@showReconciliation'
+      description: 'Session plateforme + MFA ; permission reconciliation.read'
       responses:
         '200': {description: OK}
         '401': {description: unauthenticated / session_revoked}
@@ -642,10 +600,8 @@ paths:
         '422': {description: validation_failed}
   /api/v1/platform/reconciliation/{record}/flag:
     post:
-      summary: 'FinanceController@flag'
-      description: 'Session plateforme + MFA requise'
-      parameters:
-        - {name: record, in: path, required: true, schema: {type: string}}
+      summary: 'Api\Platform\FinanceController@flag'
+      description: 'Session plateforme + MFA ; permission reconciliation.reconcile'
       responses:
         '200': {description: OK}
         '401': {description: unauthenticated / session_revoked}
@@ -654,10 +610,8 @@ paths:
         '422': {description: validation_failed}
   /api/v1/platform/reconciliation/{record}/reconcile:
     post:
-      summary: 'FinanceController@reconcile'
-      description: 'Session plateforme + MFA requise'
-      parameters:
-        - {name: record, in: path, required: true, schema: {type: string}}
+      summary: 'Api\Platform\FinanceController@reconcile'
+      description: 'Session plateforme + MFA ; permission reconciliation.reconcile'
       responses:
         '200': {description: OK}
         '401': {description: unauthenticated / session_revoked}
@@ -666,8 +620,8 @@ paths:
         '422': {description: validation_failed}
   /api/v1/platform/search:
     get:
-      summary: 'NetworkController@search'
-      description: 'Session plateforme + MFA requise'
+      summary: 'Api\Platform\NetworkController@search'
+      description: 'Public (limité en débit)'
       responses:
         '200': {description: OK}
         '401': {description: unauthenticated / session_revoked}
@@ -676,8 +630,8 @@ paths:
         '422': {description: validation_failed}
   /api/v1/platform/settings:
     get:
-      summary: 'ConfigController@settings'
-      description: 'Session plateforme + MFA requise'
+      summary: 'Api\Platform\ConfigController@settings'
+      description: 'Session plateforme + MFA ; permission settings.read'
       responses:
         '200': {description: OK}
         '401': {description: unauthenticated / session_revoked}
@@ -686,8 +640,8 @@ paths:
         '422': {description: validation_failed}
   /api/v1/platform/settings/logo:
     post:
-      summary: 'ConfigController@uploadLogo'
-      description: 'Session plateforme + MFA requise'
+      summary: 'Api\Platform\ConfigController@uploadLogo'
+      description: 'Session plateforme + MFA ; permission settings.update'
       responses:
         '200': {description: OK}
         '401': {description: unauthenticated / session_revoked}
@@ -696,10 +650,8 @@ paths:
         '422': {description: validation_failed}
   /api/v1/platform/settings/{section}:
     put:
-      summary: 'ConfigController@updateSettings'
-      description: 'Session plateforme + MFA requise'
-      parameters:
-        - {name: section, in: path, required: true, schema: {type: string}}
+      summary: 'Api\Platform\ConfigController@updateSettings'
+      description: 'Session plateforme + MFA ; permission settings.update'
       responses:
         '200': {description: OK}
         '401': {description: unauthenticated / session_revoked}
@@ -708,8 +660,8 @@ paths:
         '422': {description: validation_failed}
   /api/v1/platform/shipments:
     get:
-      summary: 'NetworkController@shipments'
-      description: 'Session plateforme + MFA requise'
+      summary: 'Api\Platform\NetworkController@shipments'
+      description: 'Session plateforme + MFA ; permission shipments.read'
       responses:
         '200': {description: OK}
         '401': {description: unauthenticated / session_revoked}
@@ -718,10 +670,8 @@ paths:
         '422': {description: validation_failed}
   /api/v1/platform/shipments/{shipment}:
     get:
-      summary: 'NetworkController@showShipment'
-      description: 'Session plateforme + MFA requise'
-      parameters:
-        - {name: shipment, in: path, required: true, schema: {type: string}}
+      summary: 'Api\Platform\NetworkController@showShipment'
+      description: 'Session plateforme + MFA ; permission shipments.read'
       responses:
         '200': {description: OK}
         '401': {description: unauthenticated / session_revoked}
@@ -730,8 +680,8 @@ paths:
         '422': {description: validation_failed}
   /api/v1/platform/shippers:
     get:
-      summary: 'NetworkController@shippers'
-      description: 'Session plateforme + MFA requise'
+      summary: 'Api\Platform\NetworkController@shippers'
+      description: 'Session plateforme + MFA ; permission shippers.read'
       responses:
         '200': {description: OK}
         '401': {description: unauthenticated / session_revoked}
@@ -740,11 +690,8 @@ paths:
         '422': {description: validation_failed}
   /api/v1/platform/shippers/{type}/{id}/suspension:
     post:
-      summary: 'NetworkController@suspendShipper'
-      description: 'Session plateforme + MFA requise'
-      parameters:
-        - {name: type, in: path, required: true, schema: {type: string}}
-        - {name: id, in: path, required: true, schema: {type: string}}
+      summary: 'Api\Platform\NetworkController@suspendShipper'
+      description: 'Session plateforme + MFA ; permission shippers.suspend'
       responses:
         '200': {description: OK}
         '401': {description: unauthenticated / session_revoked}
@@ -753,8 +700,8 @@ paths:
         '422': {description: validation_failed}
   /api/v1/platform/system:
     get:
-      summary: 'ConfigController@system'
-      description: 'Session plateforme + MFA requise'
+      summary: 'Api\Platform\ConfigController@system'
+      description: 'Session plateforme + MFA ; permission system.read'
       responses:
         '200': {description: OK}
         '401': {description: unauthenticated / session_revoked}
@@ -763,8 +710,8 @@ paths:
         '422': {description: validation_failed}
   /api/v1/platform/system/run:
     post:
-      summary: 'ConfigController@runHealth'
-      description: 'Session plateforme + MFA requise'
+      summary: 'Api\Platform\ConfigController@runHealth'
+      description: 'Session plateforme + MFA ; permission system.run'
       responses:
         '200': {description: OK}
         '401': {description: unauthenticated / session_revoked}
@@ -773,8 +720,8 @@ paths:
         '422': {description: validation_failed}
   /api/v1/platform/team:
     get:
-      summary: 'ConfigController@team'
-      description: 'Session plateforme + MFA requise'
+      summary: 'Api\Platform\ConfigController@team'
+      description: 'Session plateforme + MFA ; permission team.read'
       responses:
         '200': {description: OK}
         '401': {description: unauthenticated / session_revoked}
@@ -783,8 +730,8 @@ paths:
         '422': {description: validation_failed}
   /api/v1/platform/team/invitations:
     post:
-      summary: 'ConfigController@invite'
-      description: 'Session plateforme + MFA requise'
+      summary: 'Api\Platform\ConfigController@invite'
+      description: 'Session plateforme + MFA ; permission team.manage'
       responses:
         '200': {description: OK}
         '401': {description: unauthenticated / session_revoked}
@@ -793,10 +740,8 @@ paths:
         '422': {description: validation_failed}
   /api/v1/platform/team/invitations/{invitation}:
     delete:
-      summary: 'ConfigController@revokeInvitation'
-      description: 'Session plateforme + MFA requise'
-      parameters:
-        - {name: invitation, in: path, required: true, schema: {type: string}}
+      summary: 'Api\Platform\ConfigController@revokeInvitation'
+      description: 'Session plateforme + MFA ; permission team.manage'
       responses:
         '200': {description: OK}
         '401': {description: unauthenticated / session_revoked}
@@ -805,10 +750,8 @@ paths:
         '422': {description: validation_failed}
   /api/v1/platform/team/members/{membership}:
     put:
-      summary: 'ConfigController@updateMember'
-      description: 'Session plateforme + MFA requise'
-      parameters:
-        - {name: membership, in: path, required: true, schema: {type: string}}
+      summary: 'Api\Platform\ConfigController@updateMember'
+      description: 'Session plateforme + MFA ; permission team.manage'
       responses:
         '200': {description: OK}
         '401': {description: unauthenticated / session_revoked}
@@ -817,8 +760,8 @@ paths:
         '422': {description: validation_failed}
   /api/v1/platform/team/roles:
     post:
-      summary: 'ConfigController@saveRole'
-      description: 'Session plateforme + MFA requise'
+      summary: 'Api\Platform\ConfigController@saveRole'
+      description: 'Session plateforme + MFA ; permission team.manage'
       responses:
         '200': {description: OK}
         '401': {description: unauthenticated / session_revoked}
@@ -827,10 +770,8 @@ paths:
         '422': {description: validation_failed}
   /api/v1/platform/team/roles/{role}:
     put:
-      summary: 'ConfigController@saveRole'
-      description: 'Session plateforme + MFA requise'
-      parameters:
-        - {name: role, in: path, required: true, schema: {type: string}}
+      summary: 'Api\Platform\ConfigController@saveRole'
+      description: 'Session plateforme + MFA ; permission team.manage'
       responses:
         '200': {description: OK}
         '401': {description: unauthenticated / session_revoked}
@@ -839,8 +780,8 @@ paths:
         '422': {description: validation_failed}
   /api/v1/platform/templates:
     get:
-      summary: 'ConfigController@templates'
-      description: 'Session plateforme + MFA requise'
+      summary: 'Api\Platform\ConfigController@templates'
+      description: 'Session plateforme + MFA ; permission templates.read'
       responses:
         '200': {description: OK}
         '401': {description: unauthenticated / session_revoked}
@@ -848,8 +789,8 @@ paths:
         '409': {description: conflict (version, état, idempotence)}
         '422': {description: validation_failed}
     post:
-      summary: 'ConfigController@saveTemplate'
-      description: 'Session plateforme + MFA requise'
+      summary: 'Api\Platform\ConfigController@saveTemplate'
+      description: 'Session plateforme + MFA ; permission templates.update'
       responses:
         '200': {description: OK}
         '401': {description: unauthenticated / session_revoked}
@@ -858,10 +799,8 @@ paths:
         '422': {description: validation_failed}
   /api/v1/platform/templates/{template}:
     put:
-      summary: 'ConfigController@saveTemplate'
-      description: 'Session plateforme + MFA requise'
-      parameters:
-        - {name: template, in: path, required: true, schema: {type: string}}
+      summary: 'Api\Platform\ConfigController@saveTemplate'
+      description: 'Session plateforme + MFA ; permission templates.update'
       responses:
         '200': {description: OK}
         '401': {description: unauthenticated / session_revoked}
@@ -870,8 +809,8 @@ paths:
         '422': {description: validation_failed}
   /api/v1/platform/tickets:
     get:
-      summary: 'SupportController@tickets'
-      description: 'Session plateforme + MFA requise'
+      summary: 'Api\Platform\SupportController@tickets'
+      description: 'Session plateforme + MFA ; permission tickets.read'
       responses:
         '200': {description: OK}
         '401': {description: unauthenticated / session_revoked}
@@ -879,8 +818,8 @@ paths:
         '409': {description: conflict (version, état, idempotence)}
         '422': {description: validation_failed}
     post:
-      summary: 'SupportController@createTicket'
-      description: 'Session plateforme + MFA requise'
+      summary: 'Api\Platform\SupportController@createTicket'
+      description: 'Session plateforme + MFA ; permission tickets.reply'
       responses:
         '200': {description: OK}
         '401': {description: unauthenticated / session_revoked}
@@ -889,10 +828,8 @@ paths:
         '422': {description: validation_failed}
   /api/v1/platform/tickets/{ticket}:
     get:
-      summary: 'SupportController@showTicket'
-      description: 'Session plateforme + MFA requise'
-      parameters:
-        - {name: ticket, in: path, required: true, schema: {type: string}}
+      summary: 'Api\Platform\SupportController@showTicket'
+      description: 'Session plateforme + MFA ; permission tickets.read'
       responses:
         '200': {description: OK}
         '401': {description: unauthenticated / session_revoked}
@@ -901,10 +838,8 @@ paths:
         '422': {description: validation_failed}
   /api/v1/platform/tickets/{ticket}/actions:
     post:
-      summary: 'SupportController@ticketAction'
-      description: 'Session plateforme + MFA requise'
-      parameters:
-        - {name: ticket, in: path, required: true, schema: {type: string}}
+      summary: 'Api\Platform\SupportController@ticketAction'
+      description: 'Session plateforme + MFA ; permission tickets.read'
       responses:
         '200': {description: OK}
         '401': {description: unauthenticated / session_revoked}
@@ -913,10 +848,8 @@ paths:
         '422': {description: validation_failed}
   /api/v1/platform/tickets/{ticket}/messages:
     post:
-      summary: 'SupportController@ticketMessage'
-      description: 'Session plateforme + MFA requise'
-      parameters:
-        - {name: ticket, in: path, required: true, schema: {type: string}}
+      summary: 'Api\Platform\SupportController@ticketMessage'
+      description: 'Session plateforme + MFA ; permission tickets.reply'
       responses:
         '200': {description: OK}
         '401': {description: unauthenticated / session_revoked}
@@ -925,12 +858,8 @@ paths:
         '422': {description: validation_failed}
   /api/v1/platform/tickets/{ticket}/messages/{message}/attachments/{index}:
     get:
-      summary: 'SupportController@ticketAttachment'
-      description: 'Session plateforme + MFA requise'
-      parameters:
-        - {name: ticket, in: path, required: true, schema: {type: string}}
-        - {name: message, in: path, required: true, schema: {type: string}}
-        - {name: index, in: path, required: true, schema: {type: string}}
+      summary: 'Api\Platform\SupportController@ticketAttachment'
+      description: 'Session plateforme + MFA ; permission tickets.read'
       responses:
         '200': {description: OK}
         '401': {description: unauthenticated / session_revoked}
@@ -939,8 +868,997 @@ paths:
         '422': {description: validation_failed}
   /api/v1/setup/owner:
     post:
-      summary: 'AuthController@setupOwner'
+      summary: 'Api\AuthController@setupOwner'
       description: 'Public (limité en débit)'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/tenant/areas:
+    get:
+      summary: 'Api\Tenant\FleetController@areas'
+      description: 'Session entreprise ; permission pricing.read'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+    post:
+      summary: 'Api\Tenant\FleetController@saveArea'
+      description: 'Session entreprise ; permission pricing.update'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/tenant/areas/{id}:
+    put:
+      summary: 'Api\Tenant\FleetController@saveArea'
+      description: 'Session entreprise ; permission pricing.update'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/tenant/areas/{id}/coverage:
+    post:
+      summary: 'Api\Tenant\FleetController@toggleArea'
+      description: 'Session entreprise ; permission pricing.update'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/tenant/audit:
+    get:
+      summary: 'Api\Tenant\TeamController@audit'
+      description: 'Session entreprise ; permission audit.read'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/tenant/claims:
+    get:
+      summary: 'Api\Tenant\ClientController@claims'
+      description: 'Session entreprise ; permission claims.read'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/tenant/claims/{id}:
+    get:
+      summary: 'Api\Tenant\ClientController@claim'
+      description: 'Session entreprise ; permission claims.read'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/tenant/claims/{id}/actions:
+    post:
+      summary: 'Api\Tenant\ClientController@claimAction'
+      description: 'Session entreprise ; permission claims.decide'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/tenant/claims/{id}/attachments/{index}:
+    get:
+      summary: 'Api\Tenant\ClientController@claimAttachment'
+      description: 'Session entreprise ; permission claims.read'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/tenant/cod:
+    get:
+      summary: 'Api\Tenant\FinanceController@cod'
+      description: 'Session entreprise ; permission cod.read'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/tenant/cod/{id}:
+    get:
+      summary: 'Api\Tenant\FinanceController@codShow'
+      description: 'Session entreprise ; permission cod.read'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/tenant/cod/{id}/actions:
+    post:
+      summary: 'Api\Tenant\FinanceController@codAction'
+      description: 'Session entreprise ; permission cod.read'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/tenant/cod/{id}/receipt:
+    get:
+      summary: 'Api\Tenant\FinanceController@codReceipt'
+      description: 'Session entreprise ; permission cod.read'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/tenant/couriers:
+    get:
+      summary: 'Api\Tenant\FleetController@couriers'
+      description: 'Session entreprise ; permission couriers.read'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/tenant/couriers/invitations:
+    post:
+      summary: 'Api\Tenant\FleetController@inviteCourier'
+      description: 'Session entreprise ; permission couriers.invite'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/tenant/couriers/{id}:
+    get:
+      summary: 'Api\Tenant\FleetController@courierShow'
+      description: 'Session entreprise ; permission couriers.read'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/tenant/couriers/{id}/decision:
+    post:
+      summary: 'Api\Tenant\FleetController@decideCourier'
+      description: 'Session entreprise ; permission couriers.verify'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/tenant/couriers/{id}/documents:
+    post:
+      summary: 'Api\Tenant\FleetController@uploadDocument'
+      description: 'Session entreprise ; permission couriers.verify'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/tenant/couriers/{id}/documents/{doc}:
+    get:
+      summary: 'Api\Tenant\FleetController@downloadDocument'
+      description: 'Session entreprise ; permission couriers.verify'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/tenant/couriers/{id}/documents/{doc}/review:
+    post:
+      summary: 'Api\Tenant\FleetController@reviewDocument'
+      description: 'Session entreprise ; permission couriers.verify'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/tenant/couriers/{id}/suspension:
+    post:
+      summary: 'Api\Tenant\FleetController@suspendCourier'
+      description: 'Session entreprise ; permission couriers.suspend'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/tenant/dashboard:
+    get:
+      summary: 'Api\Tenant\OpsController@dashboard'
+      description: 'Session entreprise ; permission dashboard.read'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/tenant/incidents:
+    get:
+      summary: 'Api\Tenant\OpsController@incidents'
+      description: 'Session entreprise ; permission incidents.read'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/tenant/incidents/{id}:
+    get:
+      summary: 'Api\Tenant\OpsController@incident'
+      description: 'Session entreprise ; permission incidents.read'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/tenant/incidents/{id}/actions:
+    post:
+      summary: 'Api\Tenant\OpsController@incidentAction'
+      description: 'Session entreprise ; permission incidents.read'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/tenant/logout:
+    post:
+      summary: 'Api\Tenant\AuthController@logout'
+      description: 'Session entreprise'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/tenant/map:
+    get:
+      summary: 'Api\Tenant\OpsController@map'
+      description: 'Session entreprise ; permission dashboard.read'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/tenant/me:
+    get:
+      summary: 'Api\Tenant\AuthController@show'
+      description: 'Session entreprise'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/tenant/merchants:
+    get:
+      summary: 'Api\Tenant\ClientController@merchants'
+      description: 'Session entreprise ; permission merchants.read'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+    post:
+      summary: 'Api\Tenant\ClientController@saveMerchant'
+      description: 'Session entreprise ; permission merchants.manage'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/tenant/merchants/{id}:
+    get:
+      summary: 'Api\Tenant\ClientController@merchant'
+      description: 'Session entreprise ; permission merchants.read'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+    put:
+      summary: 'Api\Tenant\ClientController@saveMerchant'
+      description: 'Session entreprise ; permission merchants.manage'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/tenant/merchants/{id}/contract:
+    post:
+      summary: 'Api\Tenant\ClientController@uploadContract'
+      description: 'Session entreprise ; permission merchants.manage'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/tenant/merchants/{id}/contract/{version}:
+    get:
+      summary: 'Api\Tenant\ClientController@contract'
+      description: 'Session entreprise ; permission merchants.read'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/tenant/merchants/{id}/decision:
+    post:
+      summary: 'Api\Tenant\ClientController@decideMerchant'
+      description: 'Session entreprise ; permission merchants.approve'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/tenant/merchants/{id}/invite:
+    post:
+      summary: 'Api\Tenant\ClientController@inviteMerchant'
+      description: 'Session entreprise ; permission merchants.manage'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/tenant/merchants/{id}/payout-account/verify:
+    post:
+      summary: 'Api\Tenant\ClientController@verifyPayoutAccount'
+      description: 'Session entreprise ; permission merchants.approve'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/tenant/merchants/{id}/submit:
+    post:
+      summary: 'Api\Tenant\ClientController@submitMerchant'
+      description: 'Session entreprise ; permission merchants.manage'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/tenant/missions:
+    get:
+      summary: 'Api\Tenant\OpsController@missions'
+      description: 'Session entreprise ; permission missions.read'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/tenant/missions/{id}:
+    get:
+      summary: 'Api\Tenant\OpsController@show'
+      description: 'Session entreprise ; permission missions.read'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/tenant/missions/{id}/actions:
+    post:
+      summary: 'Api\Tenant\OpsController@action'
+      description: 'Session entreprise ; permission missions.read'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/tenant/missions/{id}/assign:
+    post:
+      summary: 'Api\Tenant\OpsController@assign'
+      description: 'Session entreprise ; permission missions.assign'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/tenant/missions/{id}/candidates:
+    get:
+      summary: 'Api\Tenant\OpsController@candidates'
+      description: 'Session entreprise ; permission missions.assign'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/tenant/missions/{id}/proofs/{proof}:
+    get:
+      summary: 'Api\Tenant\OpsController@proof'
+      description: 'Session entreprise ; permission missions.read'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/tenant/notifications:
+    get:
+      summary: 'Api\Tenant\AuthController@notifications'
+      description: 'Session entreprise'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/tenant/notifications/read:
+    post:
+      summary: 'Api\Tenant\AuthController@readNotifications'
+      description: 'Session entreprise'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/tenant/payouts/couriers:
+    get:
+      summary: 'Api\Tenant\FinanceController@courierPayouts'
+      description: 'Session entreprise ; permission payouts.read'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+    post:
+      summary: 'Api\Tenant\FinanceController@prepareCourierPayout'
+      description: 'Session entreprise ; permission payouts.prepare'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/tenant/payouts/merchants:
+    get:
+      summary: 'Api\Tenant\FinanceController@merchantPayouts'
+      description: 'Session entreprise ; permission payouts.read'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+    post:
+      summary: 'Api\Tenant\FinanceController@prepareMerchantPayout'
+      description: 'Session entreprise ; permission payouts.prepare'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/tenant/payouts/{id}:
+    get:
+      summary: 'Api\Tenant\FinanceController@payout'
+      description: 'Session entreprise ; permission payouts.read'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/tenant/payouts/{id}/actions:
+    post:
+      summary: 'Api\Tenant\FinanceController@payoutAction'
+      description: 'Session entreprise ; permission payouts.read'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/tenant/promotions:
+    get:
+      summary: 'Api\Tenant\FinanceController@promotions'
+      description: 'Session entreprise ; permission promotions.read'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+    post:
+      summary: 'Api\Tenant\FinanceController@savePromotion'
+      description: 'Session entreprise ; permission promotions.update'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/tenant/promotions/{id}:
+    put:
+      summary: 'Api\Tenant\FinanceController@savePromotion'
+      description: 'Session entreprise ; permission promotions.update'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/tenant/promotions/{id}/toggle:
+    post:
+      summary: 'Api\Tenant\FinanceController@togglePromotion'
+      description: 'Session entreprise ; permission promotions.update'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/tenant/refunds:
+    get:
+      summary: 'Api\Tenant\FinanceController@refunds'
+      description: 'Session entreprise ; permission refunds.read'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+    post:
+      summary: 'Api\Tenant\FinanceController@createRefund'
+      description: 'Session entreprise ; permission refunds.prepare'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/tenant/refunds/context:
+    get:
+      summary: 'Api\Tenant\FinanceController@refundContext'
+      description: 'Session entreprise ; permission refunds.prepare'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/tenant/refunds/{id}:
+    get:
+      summary: 'Api\Tenant\FinanceController@refund'
+      description: 'Session entreprise ; permission refunds.read'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/tenant/refunds/{id}/actions:
+    post:
+      summary: 'Api\Tenant\FinanceController@refundAction'
+      description: 'Session entreprise ; permission refunds.read'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/tenant/refunds/{id}/proof:
+    get:
+      summary: 'Api\Tenant\FinanceController@refundProof'
+      description: 'Session entreprise ; permission refunds.read'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/tenant/reports:
+    get:
+      summary: 'Api\Tenant\FinanceController@reports'
+      description: 'Session entreprise ; permission reports.read'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/tenant/returns:
+    get:
+      summary: 'Api\Tenant\OpsController@returns'
+      description: 'Session entreprise ; permission missions.read'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/tenant/reviews:
+    get:
+      summary: 'Api\Tenant\ClientController@reviews'
+      description: 'Session entreprise ; permission reviews.read'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/tenant/reviews/{id}/moderation:
+    post:
+      summary: 'Api\Tenant\ClientController@moderateReview'
+      description: 'Session entreprise ; permission reviews.moderate'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/tenant/search:
+    get:
+      summary: 'Api\Tenant\OpsController@search'
+      description: 'Session entreprise'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/tenant/services:
+    get:
+      summary: 'Api\Tenant\FleetController@services'
+      description: 'Session entreprise ; permission pricing.read'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+    post:
+      summary: 'Api\Tenant\FleetController@saveService'
+      description: 'Session entreprise ; permission pricing.update'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/tenant/services/{id}:
+    put:
+      summary: 'Api\Tenant\FleetController@saveService'
+      description: 'Session entreprise ; permission pricing.update'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/tenant/services/{id}/toggle:
+    post:
+      summary: 'Api\Tenant\FleetController@toggleService'
+      description: 'Session entreprise ; permission pricing.update'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/tenant/settings:
+    get:
+      summary: 'Api\Tenant\TeamController@settings'
+      description: 'Session entreprise ; permission settings.read'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/tenant/settings/{section}:
+    put:
+      summary: 'Api\Tenant\TeamController@updateSettings'
+      description: 'Session entreprise ; permission settings.update'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/tenant/shippers:
+    get:
+      summary: 'Api\Tenant\ClientController@shippers'
+      description: 'Session entreprise ; permission shippers.read'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/tenant/shippers/{id}:
+    get:
+      summary: 'Api\Tenant\ClientController@shipper'
+      description: 'Session entreprise ; permission shippers.read'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/tenant/shippers/{id}/restriction:
+    post:
+      summary: 'Api\Tenant\ClientController@restrictShipper'
+      description: 'Session entreprise ; permission shippers.restrict'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/tenant/tariffs:
+    get:
+      summary: 'Api\Tenant\FleetController@tariff'
+      description: 'Session entreprise ; permission pricing.read'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+    post:
+      summary: 'Api\Tenant\FleetController@publishTariff'
+      description: 'Session entreprise ; permission pricing.update'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/tenant/tariffs/simulate:
+    post:
+      summary: 'Api\Tenant\FleetController@simulate'
+      description: 'Session entreprise ; permission pricing.read'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/tenant/team:
+    get:
+      summary: 'Api\Tenant\TeamController@team'
+      description: 'Session entreprise ; permission team.read'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/tenant/team/invitations:
+    post:
+      summary: 'Api\Tenant\TeamController@invite'
+      description: 'Session entreprise ; permission team.manage'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/tenant/team/invitations/{id}:
+    delete:
+      summary: 'Api\Tenant\TeamController@revokeInvitation'
+      description: 'Session entreprise ; permission team.manage'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/tenant/team/members/{id}:
+    put:
+      summary: 'Api\Tenant\TeamController@updateMember'
+      description: 'Session entreprise ; permission team.manage'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/tenant/team/roles:
+    post:
+      summary: 'Api\Tenant\TeamController@saveRole'
+      description: 'Session entreprise ; permission team.manage'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/tenant/team/roles/{id}:
+    put:
+      summary: 'Api\Tenant\TeamController@saveRole'
+      description: 'Session entreprise ; permission team.manage'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/tenant/templates:
+    get:
+      summary: 'Api\Tenant\TeamController@templates'
+      description: 'Session entreprise ; permission templates.read'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+    post:
+      summary: 'Api\Tenant\TeamController@saveTemplate'
+      description: 'Session entreprise ; permission templates.update'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/tenant/templates/preview:
+    post:
+      summary: 'Api\Tenant\TeamController@previewTemplate'
+      description: 'Session entreprise ; permission templates.read'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/tenant/templates/{id}:
+    put:
+      summary: 'Api\Tenant\TeamController@saveTemplate'
+      description: 'Session entreprise ; permission templates.update'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/tenant/templates/{id}/test:
+    post:
+      summary: 'Api\Tenant\TeamController@testTemplate'
+      description: 'Session entreprise ; permission templates.update'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/tenant/templates/{id}/toggle:
+    post:
+      summary: 'Api\Tenant\TeamController@toggleTemplate'
+      description: 'Session entreprise ; permission templates.update'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/tenant/tickets:
+    get:
+      summary: 'Api\Tenant\ClientController@tickets'
+      description: 'Session entreprise ; permission tickets.read'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/tenant/tickets/{id}:
+    get:
+      summary: 'Api\Tenant\ClientController@ticketShow'
+      description: 'Session entreprise ; permission tickets.read'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/tenant/tickets/{id}/actions:
+    post:
+      summary: 'Api\Tenant\ClientController@ticketAction'
+      description: 'Session entreprise ; permission tickets.reply'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/tenant/tickets/{id}/messages:
+    post:
+      summary: 'Api\Tenant\ClientController@ticketReply'
+      description: 'Session entreprise ; permission tickets.reply'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/tenant/tickets/{id}/messages/{message}/attachments/{index}:
+    get:
+      summary: 'Api\Tenant\ClientController@ticketAttachment'
+      description: 'Session entreprise ; permission tickets.read'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/tenant/tours:
+    get:
+      summary: 'Api\Tenant\OpsController@tours'
+      description: 'Session entreprise ; permission tours.read'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+    post:
+      summary: 'Api\Tenant\OpsController@saveTour'
+      description: 'Session entreprise ; permission tours.manage'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/tenant/tours/{id}:
+    put:
+      summary: 'Api\Tenant\OpsController@saveTour'
+      description: 'Session entreprise ; permission tours.manage'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/tenant/tours/{id}/assign:
+    post:
+      summary: 'Api\Tenant\OpsController@assignTour'
+      description: 'Session entreprise ; permission tours.manage, missions.assign'
       responses:
         '200': {description: OK}
         '401': {description: unauthenticated / session_revoked}
