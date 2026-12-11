@@ -58,7 +58,7 @@
       <DataTable :cols="[{ key: 'label', label: 'Service' }, { key: 'provider', label: 'Fournisseur' }, { key: 'secret_hint', label: 'Secret' }, { key: 'status', label: 'État' }, { key: 'last', label: 'Dernier test' }, { key: 'actions', label: '' }]" :rows="ints" row-key="key">
         <template #c-status="{ row }"><Badge :s="row.status" /></template>
         <template #c-last="{ row }">{{ row.last_test_at ? fmt.dt(row.last_test_at) : '—' }}<div class="small muted">{{ row.last_test_result }}</div></template>
-        <template #c-actions="{ row }"><template v-if="can('settings.update')"><Btn kind="t" sm @click="int = { key: row.key, label: row.label, provider: row.provider || '', secret: '' }">Configurer</Btn><Btn v-if="row.status !== 'not_configured'" kind="o" sm :loading="busy" @click="integration(row.key, 'test')">Tester</Btn><Btn v-if="row.status === 'active'" kind="r" sm @click="integration(row.key, 'disable')">Désactiver</Btn></template></template>
+        <template #c-actions="{ row }"><template v-if="can('settings.update')"><Btn kind="t" sm @click="int = { key: row.key, label: row.label, provider: row.provider || '', secret: '' }">Configurer</Btn><Btn v-if="row.status !== 'not_configured' || row.key === 'mail'" kind="o" sm :loading="busy" @click="integration(row.key, 'test')">Tester</Btn><Btn v-if="row.status === 'active'" kind="r" sm @click="integration(row.key, 'disable')">Désactiver</Btn></template></template>
       </DataTable>
     </section>
     <Confirm v-if="sensitive" title="Changement sensible" :danger="false" confirm-label="Confirmer et enregistrer" :busy="busy" @close="sensitive = ''" @confirm="save(sensitive, true)">

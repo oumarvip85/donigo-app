@@ -40,8 +40,22 @@ if ($step === 'check') {
 } elseif ($step === 'log') {
   $fs = glob($app.'/storage/logs/*.log'); rsort($fs);
   $out += ['files' => $fs, 'errors' => $fs ? array_slice(array_map(fn($l) => mb_substr($l, 0, 700), preg_grep('/\.(ERROR|CRITICAL|ALERT|EMERGENCY):/', file($fs[0]))), -6) : null, 'perms' => substr(sprintf('%o', fileperms($app.'/storage')), -4)];
+} elseif ($step === 'env') {
+  // remplace le .env de la version en place (secrets serveur), puis reconstruit le cache de configuration
+  if (!file_exists($stage.'/env.prod')) { http_response_code(409); echo json_encode(['error' => 'no_env']); exit; }
+  copy($app.'/.env', $app.'/.env.bak'); @chmod($app.'/.env.bak', 0600);
+  copy($stage.'/env.prod', $app.'/.env'); @chmod($app.'/.env', 0600);
+  @unlink($stage.'/env.prod');
+  $out += ['ok' => true];
+} elseif ($step === 'smtp') {
+  // vérifie connexion + authentification SMTP sans envoyer de message
+  require $app.'/vendor/autoload.php';
+  $a = require $app.'/bootstrap/app.php';
+  $a->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+  try { $t = Illuminate\Support\Facades\Mail::mailer()->getSymfonyTransport(); $t->start(); $t->stop(); $out += ['ok' => true, 'mailer' => config('mail.default')]; }
+  catch (Throwable $e) { $out += ['ok' => false, 'error' => mb_substr(preg_replace('/\S+@\S+/', '***', $e->getMessage()), 0, 300)]; }
 } elseif ($step === 'artisan') {
-  $cmd = ['migrate' => ['migrate', ['--force' => true]], 'seed' => ['db:seed', ['--force' => true]], 'optimize' => ['optimize', []], 'status' => ['migrate:status', []]][$_GET['cmd'] ?? ''] ?? null;
+  $cmd = ['migrate' => ['migrate', ['--force' => true]], 'seed' => ['db:seed', ['--force' => true]], 'optimize' => ['optimize', []], 'clear' => ['optimize:clear', []], 'status' => ['migrate:status', []]][$_GET['cmd'] ?? ''] ?? null;
   if (!$cmd) { http_response_code(400); exit; }
   require $app.'/vendor/autoload.php';
   $a = require $app.'/bootstrap/app.php';

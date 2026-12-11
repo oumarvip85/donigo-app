@@ -280,7 +280,7 @@ class ConfigController extends Controller
                 $int->secret = $d['secret'];
                 $int->secret_hint = '••••'.mb_substr($d['secret'], -4);
             }
-            $int->status = $int->secret ? 'configured' : 'not_configured';
+            $int->status = ($int->secret || ($key === 'mail' && ! in_array(config('mail.default'), ['log', 'array'], true))) ? 'configured' : 'not_configured';
         } elseif ($d['action'] === 'disable') {
             $int->status = $int->secret ? 'configured' : 'not_configured';
         } else {

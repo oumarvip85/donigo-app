@@ -5,7 +5,7 @@
 #   STAGE        : nom du dossier de transit (_stage_<aléatoire>)
 #   INSTALL_TOKEN: jeton de l'installateur
 #   ENV_FILE     : (facultatif) .env de production à installer ; sinon le .env en place est conservé
-# Usage : deploy.sh build | upload | install | rollback | finish
+# Usage : deploy.sh build | upload | install | env | rollback | finish
 set -euo pipefail
 : "${SECRETS:?}"; . "$SECRETS"
 ROOT=$(cd "$(dirname "$0")/.." && pwd); WORK=${WORK:-$(mktemp -d)}; SITE=https://donigo.prix2gros.fr
@@ -31,7 +31,12 @@ case "${1:-}" in
     curl -sf -m 600 -H "X-Install-Token: $INSTALL_TOKEN" "$SITE/install-$STAGE.php?step=artisan&cmd=seed"; echo
     curl -sf -m 600 -H "X-Install-Token: $INSTALL_TOKEN" "$SITE/install-$STAGE.php?step=artisan&cmd=optimize"; echo
     for p in / /admin/connexion /api/v1/auth/csrf; do printf '%s %s\n' "$(curl -s -o /dev/null -w '%{http_code}' "$SITE$p")" "$p"; done ;;
+  env) # ENV_FILE requis : remplace le .env serveur puis reconstruit le cache
+    up "$ENV_FILE" "$STAGE/env.prod"; inst env
+    curl -sf -m 600 -H "X-Install-Token: $INSTALL_TOKEN" "$SITE/install-$STAGE.php?step=artisan&cmd=clear"; echo
+    curl -sf -m 600 -H "X-Install-Token: $INSTALL_TOKEN" "$SITE/install-$STAGE.php?step=artisan&cmd=optimize"; echo
+    inst smtp ;;
   rollback) inst rollback ;;
   finish) inst finish ;;
-  *) echo "usage: $0 build|upload|install|rollback|finish"; exit 1 ;;
+  *) echo "usage: $0 build|upload|install|env|rollback|finish"; exit 1 ;;
 esac
