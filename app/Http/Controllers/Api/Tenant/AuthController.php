@@ -10,8 +10,10 @@ use App\Models\User;
 use App\Support\Platform;
 use App\Support\Rbac;
 use App\Support\Tenant;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
 
@@ -108,6 +110,105 @@ class AuthController extends Controller
         return response()->json(['user' => $this->me($user, $c)]);
     }
 
+    // ---------- Application mobile Entreprise : jetons porteurs ----------
+
+    private const TOKEN_HOURS = 72;
+
+    /** Vérifie e-mail + mot de passe avec la même politique de verrouillage que la console ; null si refusé. */
+    private function checkCredentials(Request $r, array $d): User|JsonResponse
+    {
+        $key = 'tlogin:'.$r->ip();
+        if (RateLimiter::tooManyAttempts($key, 20)) {
+            return Platform::error('rate_limited', 'Trop de tentatives, réessayez dans quelques minutes.', 429);
+        }
+        RateLimiter::hit($key, 600);
+        $user = User::where('email', mb_strtolower($d['email']))->first();
+        if ($user && $user->locked_until && $user->locked_until->isFuture()) {
+            return Platform::error('account_locked', 'Compte temporairement verrouillé après plusieurs échecs. Réessayez plus tard.', 423);
+        }
+        if (! $user || ! Hash::check($d['password'], $user->password)) {
+            if ($user) {
+                $user->failed_logins++;
+                if ($user->failed_logins >= 5) {
+                    $user->locked_until = now()->addMinutes(15);
+                    $user->failed_logins = 0;
+                }
+                $user->save();
+                Platform::audit($user, 'tenant.login_failed', 'user', $user->public_id, outcome: 'failure', role: '—');
+            }
+
+            return Platform::error('invalid_credentials', 'Identifiants incorrects ou compte non autorisé.', 422);
+        }
+
+        return $user;
+    }
+
+    private function issue(Request $r, User $user, DeliveryCompany $c, string $device)
+    {
+        $user->failed_logins = 0;
+        $user->last_login_at = now();
+        $user->save();
+        $t = $user->createToken('d:'.mb_substr($device, 0, 60), ['tenant:'.$c->id, 'sv:'.$user->session_version], now()->addHours(self::TOKEN_HOURS));
+        Platform::audit($user, 'tenant.login', 'user', $user->public_id, companyId: $c->id, role: Membership::where(['user_id' => $user->id, 'scope' => 'tenant', 'scope_id' => $c->id])->first()?->role?->name);
+
+        return response()->json(['token' => ['value' => $t->plainTextToken, 'expires_at' => $t->accessToken->expires_at], 'user' => $this->me($user, $c)]);
+    }
+
+    public function tokenLogin(Request $r)
+    {
+        $d = $r->validate(['email' => 'required|email|max:190', 'password' => 'required|string|max:200', 'device' => 'nullable|string|max:80']);
+        $user = $this->checkCredentials($r, $d);
+        if (! $user instanceof User) {
+            return $user;
+        }
+        $list = $user->status === 'active' ? $this->memberships($user) : collect();
+        if ($list->isEmpty() && $user->status === 'active' && ApplicationController::pendingFor($user)) {
+            return Platform::error('application_pending', 'Votre candidature est en cours d\'examen : suivez-la depuis l\'espace web des entreprises.', 403);
+        }
+        if ($list->isEmpty()) {
+            Platform::audit($user, 'tenant.login_refused_scope', 'user', $user->public_id, outcome: 'failure', role: '—');
+
+            return Platform::error('invalid_credentials', 'Identifiants incorrects ou compte non autorisé.', 422);
+        }
+        if ($list->count() === 1) {
+            return $this->issue($r, $user, $list[0][1], (string) ($d['device'] ?? 'mobile'));
+        }
+        $ticket = Crypt::encryptString(json_encode(['uid' => $user->id, 'at' => now()->timestamp, 'device' => (string) ($d['device'] ?? 'mobile')]));
+
+        return response()->json(['step' => 'select', 'ticket' => $ticket, 'companies' => $list->map(fn ($x) => ['id' => $x[1]->public_id, 'name' => $x[1]->trade_name, 'role' => $x[0]->role->name, 'status' => $x[1]->status])]);
+    }
+
+    public function tokenSelect(Request $r)
+    {
+        $d = $r->validate(['ticket' => 'required|string|max:2000', 'company' => 'required|string|max:64']);
+        try {
+            $t = json_decode(Crypt::decryptString($d['ticket']), true);
+        } catch (\Throwable) {
+            $t = null;
+        }
+        $user = is_array($t) && now()->timestamp - (int) $t['at'] < 300 ? User::find($t['uid']) : null;
+        if (! $user || $user->status !== 'active') {
+            return Platform::error('selection_expired', 'Étape expirée. Reconnectez-vous.', 422);
+        }
+        $x = $this->memberships($user)->first(fn ($x) => $x[1]->public_id === $d['company']);
+        if (! $x) {
+            return Platform::error('forbidden', 'Entreprise non autorisée pour ce compte.', 403);
+        }
+
+        return $this->issue($r, $user, $x[1], (string) $t['device']);
+    }
+
+    /** Rotation : nouveau jeton pour la même entreprise, l'ancien est révoqué. */
+    public function tokenRefresh(Request $r)
+    {
+        $old = $r->user()->currentAccessToken();
+        $c = Tenant::company($r);
+        $t = $r->user()->createToken($old->name, ['tenant:'.$c->id, 'sv:'.$r->user()->session_version], now()->addHours(self::TOKEN_HOURS));
+        $old->delete();
+
+        return response()->json(['token' => ['value' => $t->plainTextToken, 'expires_at' => $t->accessToken->expires_at]]);
+    }
+
     public function show(Request $r)
     {
         return response()->json(['user' => $this->me($r->user(), Tenant::company($r))]);
@@ -116,6 +217,11 @@ class AuthController extends Controller
     public function logout(Request $r)
     {
         Tenant::audit($r, 'tenant.logout', 'user', $r->user()->public_id);
+        if (! $r->hasSession()) {
+            $r->user()->currentAccessToken()->delete();
+
+            return response()->json(['ok' => true]);
+        }
         Auth::guard('web')->logout();
         $r->session()->invalidate();
         $r->session()->regenerateToken();

@@ -24,6 +24,7 @@ return Application::configure(basePath: dirname(__DIR__))
             Route::middleware(['web', 'idempotency'])->prefix('api/v1')->group(base_path('routes/tenant.php'));
             Route::middleware(['api', 'idempotency'])->prefix('api/v1')->group(base_path('routes/merchant.php'));
             Route::middleware(['api', 'idempotency'])->prefix('api/v1')->group(base_path('routes/marketplace.php'));
+            Route::middleware(['api', 'idempotency'])->prefix('api/v1/mobile')->group(base_path('routes/tenant-mobile.php'));
         },
     )
     ->withMiddleware(function (Middleware $middleware): void {
