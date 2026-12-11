@@ -273,33 +273,37 @@ class ConfigController extends Controller
     public function updateIntegration(Request $r, string $key)
     {
         $int = IntegrationConfig::where('key', $key)->firstOrFail();
-        $d = $r->validate(['provider' => 'nullable|string|max:80', 'secret' => 'nullable|string|max:4000', 'action' => 'required|in:save,test,disable']);
+        abort_unless(isset(\App\Support\Integrations::CATALOG[$key]), 404);
+        $d = $r->validate(['action' => 'required|in:save,test,disable', 'password' => 'required_if:action,save|nullable|string|max:200', 'provider' => 'nullable|string|max:40', 'mode' => 'nullable|in:test,live',
+            'public' => 'nullable|array', 'public.*' => 'nullable|string|max:200', 'secret' => 'nullable|array', 'secret.*' => 'nullable|string|max:8000', 'clear' => 'nullable|array', 'clear.*' => 'string|max:40']);
+        $before = ['provider' => $int->provider, 'mode' => $int->mode, 'status' => $int->status];
         if ($d['action'] === 'save') {
-            $int->provider = $d['provider'] ?? $int->provider;
-            if (! empty($d['secret'])) {
-                $int->secret = $d['secret'];
-                $int->secret_hint = '••••'.mb_substr($d['secret'], -4);
+            // ré-authentification : la saisie de secrets exige le mot de passe du compte
+            if (! \Illuminate\Support\Facades\Hash::check((string) $d['password'], (string) $r->user()->password)) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['password' => 'Mot de passe incorrect.']);
             }
-            $int->status = ($int->secret || ($key === 'mail' && ! in_array(config('mail.default'), ['log', 'array'], true))) ? 'configured' : 'not_configured';
+            \App\Support\Integrations::apply($int, $d, $r->user()->id);
         } elseif ($d['action'] === 'disable') {
-            $int->status = $int->secret ? 'configured' : 'not_configured';
+            $int->status = $int->secret || $key === 'mail' ? 'configured' : 'not_configured';
         } else {
-            [$ok, $msg] = Health::testIntegration($int);
+            [$ok, $msg] = \App\Support\Integrations::test($int);
             $int->last_test_at = now();
-            $int->last_test_result = $msg;
-            if ($ok) {
-                $int->status = 'active';
-            }
+            $int->last_test_result = mb_substr($msg, 0, 250);
+            $int->status = $ok ? 'active' : ($int->status === 'active' ? 'configured' : $int->status);
         }
         $int->save();
-        Platform::audit($r->user(), 'integration.'.$d['action'], 'integration', $key, after: ['provider' => $int->provider, 'status' => $int->status]);
+        // jamais de valeur secrète dans le journal : uniquement les noms de champs modifiés
+        Platform::audit($r->user(), 'integration.'.$d['action'], 'integration', $key, $before, ['provider' => $int->provider, 'mode' => $int->mode, 'status' => $int->status,
+            'secret_fields' => array_keys(array_filter($d['secret'] ?? [], fn ($v) => trim((string) $v) !== '')), 'cleared' => $d['clear'] ?? []]);
 
         return response()->json(['integrations' => $this->integrations()]);
     }
 
     private function integrations(): array
     {
-        return IntegrationConfig::orderBy('id')->get()->map(fn ($i) => ['key' => $i->key, 'label' => $i->label, 'provider' => $i->provider, 'secret_hint' => $i->secret_hint, 'status' => $i->status, 'last_test_at' => $i->last_test_at, 'last_test_result' => $i->last_test_result])->all();
+        $order = array_keys(\App\Support\Integrations::CATALOG);
+
+        return IntegrationConfig::whereIn('key', $order)->get()->sortBy(fn ($i) => array_search($i->key, $order, true))->map(fn ($i) => \App\Support\Integrations::row($i))->values()->all();
     }
 
     // ---------------- S22 ----------------

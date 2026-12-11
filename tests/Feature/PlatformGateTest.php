@@ -255,9 +255,10 @@ class PlatformGateTest extends PlatformTestCase
         $this->as($owner)->putJson('/api/v1/platform/settings/identity', ['brand_name' => 'Donigo', 'version' => 0])->assertOk();
         $this->as($owner)->putJson('/api/v1/platform/settings/identity', ['brand_name' => 'Autre', 'version' => 0])->assertStatus(409);
         $this->as($owner)->putJson('/api/v1/platform/settings/finance', ['payout_min_xof' => 0, 'payout_requires_two_people' => true, 'invoice_due_days' => 15, 'version' => 0])->assertStatus(422);
-        $res = $this->as($owner)->postJson('/api/v1/platform/integrations/sms', ['action' => 'save', 'provider' => 'Test', 'secret' => 'super-secret-key-9876'])->assertOk();
+        $res = $this->as($owner)->postJson('/api/v1/platform/integrations/sms', ['action' => 'save', 'provider' => 'orange', 'public' => ['sender' => 'DONIGO'], 'secret' => ['api_key' => 'super-secret-key-9876'], 'password' => 'Secret-Passw0rd!'])->assertOk();
         $this->assertStringNotContainsString('super-secret', $res->getContent());
-        $this->as($owner)->postJson('/api/v1/platform/integrations/sms', ['action' => 'test'])->assertOk()->assertJsonPath('integrations.6.status', 'configured');
+        $this->as($owner)->postJson('/api/v1/platform/integrations/sms', ['action' => 'test'])->assertOk();
+        $this->assertSame('configured', collect($this->as($owner)->getJson('/api/v1/platform/settings')->json('integrations'))->firstWhere('key', 'sms')['status']);
     }
 
     // ---------- S22 / S23 ----------

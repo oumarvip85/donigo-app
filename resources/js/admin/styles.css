@@ -205,3 +205,8 @@ table.t { width: 100%; border-collapse: collapse; font-size: 13.5px; }
 .hbar .track { background: var(--bg); border-radius: 4px; height: 10px; } .hbar .fill { background: var(--primary); height: 10px; border-radius: 4px; }
 pre.json { background: var(--bg); padding: 10px; border-radius: 8px; font-size: 12px; overflow: auto; max-height: 240px; white-space: pre-wrap; word-break: break-word; }
 @media (max-width: 1024px) { .split { grid-template-columns: 1fr; } }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 16px; }
+@media (max-width: 520px) { .grid2 { grid-template-columns: 1fr; } }
+.kv { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 0; }
+.kv dt { color: var(--muted, #626777); }
+.kv dd { margin: 0; overflow-wrap: anywhere; }

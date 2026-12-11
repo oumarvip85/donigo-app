@@ -52,23 +52,9 @@
         <div><Btn kind="p" :loading="busy" @click="save('partners')">Enregistrer</Btn></div>
       </section>
     </fieldset>
-    <section v-if="tab === 'integrations'" class="card stack">
-      <h2>Intégrations</h2>
-      <p class="muted small" style="margin:0">Les secrets sont chiffrés et ne sont jamais réaffichés. Un test réussi est nécessaire pour activer un service. Sans connecteur fournisseur implémenté, le test reste en échec : la fonction est signalée BLOQUÉE.</p>
-      <DataTable :cols="[{ key: 'label', label: 'Service' }, { key: 'provider', label: 'Fournisseur' }, { key: 'secret_hint', label: 'Secret' }, { key: 'status', label: 'État' }, { key: 'last', label: 'Dernier test' }, { key: 'actions', label: '' }]" :rows="ints" row-key="key">
-        <template #c-status="{ row }"><Badge :s="row.status" /></template>
-        <template #c-last="{ row }">{{ row.last_test_at ? fmt.dt(row.last_test_at) : '—' }}<div class="small muted">{{ row.last_test_result }}</div></template>
-        <template #c-actions="{ row }"><template v-if="can('settings.update')"><Btn kind="t" sm @click="int = { key: row.key, label: row.label, provider: row.provider || '', secret: '' }">Configurer</Btn><Btn v-if="row.status !== 'not_configured' || row.key === 'mail'" kind="o" sm :loading="busy" @click="integration(row.key, 'test')">Tester</Btn><Btn v-if="row.status === 'active'" kind="r" sm @click="integration(row.key, 'disable')">Désactiver</Btn></template></template>
-      </DataTable>
-    </section>
     <Confirm v-if="sensitive" title="Changement sensible" :danger="false" confirm-label="Confirmer et enregistrer" :busy="busy" @close="sensitive = ''" @confirm="save(sensitive, true)">
       <p>Ce réglage affecte {{ sensitive === 'finance' ? 'les montants et reversements' : 'la sécurité des accès' }} de toute la plateforme. Le changement est journalisé.</p>
     </Confirm>
-    <Modal v-if="int" :title="'Configurer — ' + int.label" @close="int = null">
-      <Field v-model="int.provider" label="Fournisseur" />
-      <Field v-model="int.secret" label="Clé / secret" type="password" autocomplete="off" help="Laisser vide pour conserver le secret actuel." />
-      <template #foot><Btn kind="o" @click="int = null">Annuler</Btn><Btn kind="p" :loading="busy" @click="integration(int.key, 'save', int)">Enregistrer</Btn></template>
-    </Modal>
   </template>
 </template>
 
@@ -77,12 +63,12 @@ import { ref, reactive, onMounted } from 'vue';
 import { get, post, put, fmt } from '../api.js';
 import { can, notify, Btn, Badge, Field, Tabs, Modal, Confirm, DataTable, useAction } from '../ui.js';
 
-const TABS = [{ value: 'identity', label: 'Identité' }, { value: 'localization', label: 'Localisation' }, { value: 'finance', label: 'Finance' }, { value: 'security', label: 'Sécurité' }, { value: 'partners', label: 'Dossiers partenaires' }, { value: 'integrations', label: 'Intégrations' }];
-const tab = ref('identity'), s = ref(null), ints = ref([]), error = ref('');
-const v = reactive({}), citiesText = ref(''), commissionPct = ref(null), newCheck = ref(''), newDoc = ref(''), sensitive = ref(''), int = ref(null);
+const TABS = [{ value: 'identity', label: 'Identité' }, { value: 'localization', label: 'Localisation' }, { value: 'finance', label: 'Finance' }, { value: 'security', label: 'Sécurité' }, { value: 'partners', label: 'Dossiers partenaires' }];
+const tab = ref('identity'), s = ref(null), error = ref('');
+const v = reactive({}), citiesText = ref(''), commissionPct = ref(null), newCheck = ref(''), newDoc = ref(''), sensitive = ref('');
 const { busy, errors, run } = useAction();
 function apply(r) {
-  s.value = r.sections; ints.value = r.integrations;
+  s.value = r.sections;
   Object.keys(r.sections).forEach((k) => (v[k] = JSON.parse(JSON.stringify(r.sections[k].value))));
   citiesText.value = (v.localization.cities || []).join('\n');
   commissionPct.value = v.finance.default_commission_bps === null ? null : v.finance.default_commission_bps / 100;
@@ -99,12 +85,6 @@ async function logo(e) {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
   const fd = new FormData(); fd.append('file', f);
   try { apply(await run(() => post('/platform/settings/logo', fd), { success: 'Logo mis à jour.' })); } catch {}
-}
-async function integration(key, action, x) {
-  try { const r = await run(() => post('/platform/integrations/' + key, { action, provider: x?.provider || null, secret: x?.secret || null })); ints.value = r.integrations; int.value = null;
-    const row = r.integrations.find((i) => i.key === key);
-    if (action === 'test') notify(row.status === 'active' ? 'Test réussi : service actif.' : 'Test en échec : ' + (row.last_test_result || ''), row.status !== 'active'); else notify('Intégration mise à jour.');
-  } catch {}
 }
 onMounted(load);
 </script>

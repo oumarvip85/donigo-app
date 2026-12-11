@@ -84,7 +84,7 @@ const nav = [
   { label: 'Assistance', items: [{ label: 'Litiges', to: '/admin/litiges', perm: 'disputes.read', count: 'disputes' }, { label: 'Tickets', to: '/admin/tickets', perm: 'tickets.read', count: 'tickets' }, { label: 'Diffusion', to: '/admin/diffusion', perm: 'broadcasts.read' }] },
   { label: 'Configuration', items: [
     { label: 'Tailles', to: '/admin/gabarits', perm: 'templates.read' }, { label: 'Promotions', to: '/admin/promotions', perm: 'promotions.read' }, { label: 'Équipe', to: '/admin/equipe', perm: 'team.read' },
-    { label: 'Journal', to: '/admin/journal', perm: 'audit.read' }, { label: 'Système', to: '/admin/systeme', perm: 'system.read' }, { label: 'Paramètres', to: '/admin/parametres', perm: 'settings.read' }] },
+    { label: 'Journal', to: '/admin/journal', perm: 'audit.read' }, { label: 'Système', to: '/admin/systeme', perm: 'system.read' }, { label: 'Paramètres', to: '/admin/parametres', perm: 'settings.read' }, { label: 'Intégrations', to: '/admin/integrations', perm: 'settings.read' }] },
 ];
 
 let st;
