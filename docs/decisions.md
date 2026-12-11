@@ -21,6 +21,13 @@
 | D17 | Code de remise (OTP) généré et stocké haché ; envoi au destinataire par SMS BLOQUÉ | Pas de fournisseur SMS. |
 | D18 | Attribution atomique (verrou ligne + version), 409 en cas de concurrence ; remboursements et reversements : préparateur ≠ validateur | Missions concurrentes, quatre yeux. |
 | D19 | Graphiques SVG maison ; palette catégorielle #D10AA4, #B86E00, #2458A6 (+ « Autre » #8A8F9C) validée (bande de clarté, séparation daltonisme, contraste) ; tableau équivalent pour chaque graphique | Accessibilité. |
+| D17 | Application commerçant en Flutter (apps/merchant), publiée en web sous `/entreprise` (route Laravel + `.htaccess` CSP `script-src 'self' 'wasm-unsafe-eval'`) ; ressources Flutter embarquées (`--no-web-resources-cdn`) | Un seul code pour web, Android, iOS ; aucune ressource tierce chargée. |
+| D18 | Jeton porteur Sanctum par organisation (`merchant:<org>`, 12 h, rotation au rafraîchissement) ; sur le web le jeton reste en mémoire (rechargement de page = reconnexion) ; sur mobile, stockage sécurisé du système | Pas de jeton dans localStorage (XSS). |
+| D19 | Relation commerçant ↔ transporteur demandée par le commerçant (B19), conditions fixées puis approuvées par le transporteur (D) ; facturation mensuelle par cron `merchants:invoice` (1er du mois 02:13) ; règlement enregistré par le transporteur avec preuve | Paiement en ligne BLOQUÉ. |
+| D20 | Demande de reversement COD par le commerçant → lot préparé côté transporteur, validé par une autre personne (quatre yeux) ; changement de compte bénéficiaire par code e-mail + vérification transporteur | Sécurité des fonds. |
+| D21 | Arbre d'accessibilité Flutter toujours actif sur le web ; chaque champ porte son libellé | Lecteurs d'écran, tests E2E. |
+| D22 | Clés des services externes saisies uniquement dans `/admin/integrations` (chiffrées, masquées, mot de passe exigé, jamais journalisées) ; activation seulement après test réel ; fournisseur sans connecteur : « Configuré », fonction BLOQUÉE | Aucun secret dans le chat ni le dépôt. |
+| D23 | Builds Android/iOS non produits ici : dl.google.com bloqué par le réseau de la session, iOS exige macOS + compte Apple. Procédure : `cd apps/merchant && flutter build apk --release --dart-define=API_BASE=https://donigo.prix2gros.fr` / `flutter build ipa` | Dépendances hors environnement. |
 
 ## Écarts maquettes / spécification (S)
 - Mise en page à barre latérale 240 px et cartes KPI conservées ; contenus des tableaux alignés sur les champs réels de l'API.

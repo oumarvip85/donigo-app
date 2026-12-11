@@ -2,7 +2,7 @@ id,titre,reference,route,role,composants,api,actions,tests,etat
 S01,Connexion super administrateur,S01.png (1896x1038),/admin/connexion,plateforme (RBAC par permission),Login.vue,"/api/v1/auth/platform/login, auth/platform/mfa, auth/password/*",,PlatformGateTest + E2E Playwright,FAIT
 S02,Vue générale plateforme,S02.png (1896x1080),/admin/vue-ensemble,plateforme (RBAC par permission),Dashboard.vue,"/api/v1/platform/dashboard, dashboard/export",,PlatformGateTest + E2E Playwright,FAIT
 S03,Partenaires logistiques / flottes,S03.png (1896x1184),/admin/partenaires,plateforme (RBAC par permission),Partners.vue,/api/v1/platform/partners,,PlatformGateTest + E2E Playwright,FAIT
-S04,Approbation partenaire,S04.png (1896x1038),/admin/partenaires/:id/approbation,plateforme (RBAC par permission),PartnerReview.vue,/api/v1/partners/{id}/decision,,PlatformGateTest + E2E Playwright,FAIT
+S04,Approbation partenaire,S04.png (1896x1038),/admin/partenaires/:id/approbation,plateforme (RBAC par permission),PartnerReview.vue,/api/v1/merchant/partners/{id}/decision,,PlatformGateTest + E2E Playwright,FAIT
 S05,Offres et facturation,S05.png (1896x900),/admin/offres,plateforme (RBAC par permission),Plans.vue,"/api/v1/platform/plans, invoices",,PlatformGateTest + E2E Playwright,FAIT
 S06,Reversements plateforme,S06.png (1896x1100),/admin/reversements,plateforme (RBAC par permission),Payouts.vue,/api/v1/platform/payouts,,PlatformGateTest + E2E Playwright,FAIT
 S07,Litiges,S07.png (1896x1084),/admin/litiges,plateforme (RBAC par permission),Disputes.vue,/api/v1/platform/disputes,,PlatformGateTest + E2E Playwright,FAIT
@@ -12,17 +12,17 @@ S10,Équipe et autorisations globales,S10.png (1896x900),/admin/equipe,plateform
 S11,Journal global,S11.png (1896x884),/admin/journal,plateforme (RBAC par permission),Audit.vue,/api/v1/platform/audit,,PlatformGateTest + E2E Playwright,FAIT
 S12,État du système,S12.png (1896x1022),/admin/systeme,plateforme (RBAC par permission),System.vue,"/api/v1/platform/system, system/run",,PlatformGateTest + E2E Playwright,FAIT
 S13,Paramètres plateforme,S13.png (1896x1038),/admin/parametres,plateforme (RBAC par permission),Settings.vue,"/api/v1/platform/settings, settings/*, integrations/*",,PlatformGateTest + E2E Playwright,FAIT
-S14,Détail partenaire,S14.png (1896x1240),/admin/partenaires/:id,plateforme (RBAC par permission),PartnerDetail.vue,"/api/v1/partners/{id}, invite, reactivate",,PlatformGateTest + E2E Playwright,FAIT
+S14,Détail partenaire,S14.png (1896x1240),/admin/partenaires/:id,plateforme (RBAC par permission),PartnerDetail.vue,"/api/v1/merchant/partners/{id}, invite, reactivate",,PlatformGateTest + E2E Playwright,FAIT
 S15,Livreurs tous partenaires,S15.png (1896x1084),/admin/livreurs,plateforme (RBAC par permission),Couriers.vue,"/api/v1/platform/couriers, couriers/{id}/restriction",,PlatformGateTest + E2E Playwright,FAIT
 S16,Expéditeurs tous partenaires,S16.png (1896x884),/admin/expediteurs,plateforme (RBAC par permission),Shippers.vue,"/api/v1/platform/shippers, shippers/{type}/{id}/suspension",,PlatformGateTest + E2E Playwright,FAIT
 S17,Livraisons globales,S17.png (1896x1084),/admin/livraisons,plateforme (RBAC par permission),Shipments.vue,"/api/v1/platform/shipments, shipments/{id}",,PlatformGateTest + E2E Playwright,FAIT
-S18,Détail litige,S18.png (1896x1038),/admin/litiges/:id,plateforme (RBAC par permission),DisputeDetail.vue,"/api/v1/disputes/{id}, disputes/{id}/actions",,PlatformGateTest + E2E Playwright,FAIT
-S19,Détail ticket,S19.png (1896x1038),/admin/tickets/:id,plateforme (RBAC par permission),TicketDetail.vue,"/api/v1/tickets/{id}, messages, actions",,PlatformGateTest + E2E Playwright,FAIT
-S20,Éditeur d'offre,S20.png (1896x1038),"/admin/offres/nouvelle, /admin/offres/:id",plateforme (RBAC par permission),PlanEditor.vue,"/api/v1/plans (POST/PUT), plans/{id}",,PlatformGateTest + E2E Playwright,FAIT
-S21,Détail lot de reversements,S21.png (1896x1184),/admin/reversements/:id,plateforme (RBAC par permission),PayoutDetail.vue,"/api/v1/payouts/{id}, approve, confirm, cancel, export",,PlatformGateTest + E2E Playwright,FAIT
+S18,Détail litige,S18.png (1896x1038),/admin/litiges/:id,plateforme (RBAC par permission),DisputeDetail.vue,"/api/v1/merchant/disputes/{id}, disputes/{id}/actions",,PlatformGateTest + E2E Playwright,FAIT
+S19,Détail ticket,S19.png (1896x1038),/admin/tickets/:id,plateforme (RBAC par permission),TicketDetail.vue,"/api/v1/merchant/tickets/{id}, messages, actions",,PlatformGateTest + E2E Playwright,FAIT
+S20,Éditeur d'offre,S20.png (1896x1038),"/admin/offres/nouvelle, /admin/offres/:id",plateforme (RBAC par permission),PlanEditor.vue,"/api/v1/merchant/plans (POST/PUT), plans/{id}",,PlatformGateTest + E2E Playwright,FAIT
+S21,Détail lot de reversements,S21.png (1896x1184),/admin/reversements/:id,plateforme (RBAC par permission),PayoutDetail.vue,"/api/v1/merchant/payouts/{id}, approve, confirm, cancel, export",,PlatformGateTest + E2E Playwright,FAIT
 S22,Gabarits de colis,S22.png (1896x880),/admin/gabarits,plateforme (RBAC par permission),Templates.vue,/api/v1/platform/templates,,PlatformGateTest + E2E Playwright,FAIT
 S23,Promotions globales,S23.png (1896x880),/admin/promotions,plateforme (RBAC par permission),Promotions.vue,"/api/v1/platform/promotions, toggle",,PlatformGateTest + E2E Playwright,FAIT
-S24,Suspendre un partenaire,S24.png (1896x930),/admin/partenaires/:id/suspension,plateforme (RBAC par permission),PartnerSuspend.vue,/api/v1/partners/{id}/suspend,,PlatformGateTest + E2E Playwright,FAIT
+S24,Suspendre un partenaire,S24.png (1896x930),/admin/partenaires/:id/suspension,plateforme (RBAC par permission),PartnerSuspend.vue,/api/v1/merchant/partners/{id}/suspend,,PlatformGateTest + E2E Playwright,FAIT
 D01,Connexion administration,D01.png (1896x1264),/pro/connexion,entreprise (RBAC tperm par permission),Login.vue,"/api/v1/auth/tenant/login, auth/tenant/select, auth/password/forgot",,TenantGateTest + E2E Playwright,FAIT
 D02,Vue d'ensemble,D02.png (1896x1264),/pro/vue-ensemble,entreprise (RBAC tperm par permission),Dashboard.vue,/api/v1/tenant/dashboard,,TenantGateTest + E2E Playwright,FAIT
 D03,Carte en direct,D03.png (1896x1264),/pro/carte,entreprise (RBAC tperm par permission),LiveMap.vue,/api/v1/tenant/map,,TenantGateTest + E2E Playwright,FAIT
@@ -45,7 +45,7 @@ D19,Détail entreprise,D19.png (1896x1264),/pro/commercants/:id,entreprise (RBAC
 D20,Expéditeurs particuliers,D20.png (1896x1248),/pro/expediteurs,entreprise (RBAC tperm par permission),Shippers.vue,/api/v1/tenant/shippers,,TenantGateTest + E2E Playwright,FAIT
 D21,Reversements livreurs,D21.png (1896x1368),/pro/reversements-livreurs,entreprise (RBAC tperm par permission),"CourierPayouts.vue, PayoutDrawer.vue","/api/v1/tenant/payouts/couriers, payouts/{id}/actions",,TenantGateTest + E2E Playwright,FAIT
 D22,Promotions,D22.png (1896x1264),/pro/promotions,entreprise (RBAC tperm par permission),Promotions.vue,/api/v1/tenant/promotions,,TenantGateTest + E2E Playwright,FAIT
-D23,Rapports,D23.png (1896x1264),/pro/rapports,entreprise (RBAC tperm par permission),Reports.vue,"/api/v1/tenant/reports (?format=csv|pdf)",,TenantGateTest + E2E Playwright,FAIT
+D23,Rapports,D23.png (1896x1264),/pro/rapports,entreprise (RBAC tperm par permission),Reports.vue,/api/v1/tenant/reports (?format=csv|pdf),,TenantGateTest + E2E Playwright,FAIT
 D24,Assistance,D24.png (1896x1264),/pro/assistance,entreprise (RBAC tperm par permission),Support.vue,/api/v1/tenant/tickets,,TenantGateTest + E2E Playwright,FAIT
 D25,Modèles de messages,D25.png (1896x1264),/pro/modeles,entreprise (RBAC tperm par permission),Templates.vue,/api/v1/tenant/templates,,TenantGateTest + E2E Playwright,FAIT
 D26,Équipe et rôles,D26.png (1896x1264),/pro/equipe,entreprise (RBAC tperm par permission),Team.vue,"/api/v1/tenant/team, team/invitations, team/roles",,TenantGateTest + E2E Playwright,FAIT
@@ -54,24 +54,24 @@ D28,Paramètres logistiques,D28.png (1896x1264),/pro/parametres,entreprise (RBAC
 D29,Retours à l'expéditeur,D29.png (1896x1264),/pro/retours,entreprise (RBAC tperm par permission),Returns.vue,/api/v1/tenant/returns,,TenantGateTest + E2E Playwright,FAIT
 D30,Tournées,D30.png (1896x1264),/pro/tournees,entreprise (RBAC tperm par permission),Tours.vue,/api/v1/tenant/tours,,TenantGateTest + E2E Playwright,FAIT
 D31,Notes et avis,D31.png (1896x1248),/pro/avis,entreprise (RBAC tperm par permission),Reviews.vue,/api/v1/tenant/reviews,,TenantGateTest + E2E Playwright,FAIT
-B01,Connexion professionnelle,B01.png (780x1604),,,,,,,A_FAIRE
-B02,Tableau de bord du jour,B02.png (780x1604),,,,,,,A_FAIRE
-B03,Nouveau lot,B03.png (780x1604),,,,,,,A_FAIRE
-B04,Vérification du lot,B04.png (780x1604),,,,,,,A_FAIRE
-B05,Corriger une ligne,B05.png (780x1870),,,,,,,A_FAIRE
-B06,Devis du lot,B06.png (780x1604),,,,,,,A_FAIRE
-B07,Lot réservé,B07.png (780x1604),,,,,,,A_FAIRE
-B08,Créneau de collecte,B08.png (780x1604),,,,,,,A_FAIRE
-B09,Suivi des lots,B09.png (780x1738),,,,,,,A_FAIRE
-B10,Détail colis du lot,B10.png (780x1604),,,,,,,A_FAIRE
-B11,Étiquettes d'expédition,B11.png (780x1604),,,,,,,A_FAIRE
-B12,Équipe de l'entreprise,B12.png (780x1604),,,,,,,A_FAIRE
-B13,Factures entreprise,B13.png (780x1604),,,,,,,A_FAIRE
-B14,Détail facture,B14.png (780x1604),,,,,,,A_FAIRE
-B15,Dépenses,B15.png (780x1604),,,,,,,A_FAIRE
-B16,Informations de facturation,B16.png (780x1736),,,,,,,A_FAIRE
-B17,Notifications pro,B17.png (780x1604),,,,,,,A_FAIRE
-B18,Paramètres et compte pro,B18.png (780x1604),,,,,,,A_FAIRE
+B01,Connexion professionnelle,B01.png (780x1604),/entreprise/connexion,commerçant (merchant_owner / merchant_shipper / merchant_accountant),apps/merchant (Flutter) LoginScreen (auth.dart),"/api/v1/merchant/auth/login, /api/v1/merchant/auth/forgot, /api/v1/merchant/auth/select",,MerchantGateTest + E2E Playwright (Flutter web),FAIT
+B02,Tableau de bord du jour,B02.png (780x1604),/entreprise/aujourdhui,commerçant (merchant_owner / merchant_shipper / merchant_accountant),apps/merchant (Flutter) DashboardScreen,/api/v1/merchant/dashboard,,MerchantGateTest + E2E Playwright (Flutter web),FAIT
+B03,Nouveau lot,B03.png (780x1604),/entreprise/lots/nouveau,commerçant (merchant_owner / merchant_shipper / merchant_accountant),apps/merchant (Flutter) NewBatchScreen,"/api/v1/merchant/batches, /api/v1/merchant/batches/template, /api/v1/merchant/batches/{id}/import",,MerchantGateTest + E2E Playwright (Flutter web),FAIT
+B04,Vérification du lot,B04.png (780x1604),/entreprise/lots/:id/verification,commerçant (merchant_owner / merchant_shipper / merchant_accountant),apps/merchant (Flutter) BatchReviewScreen,"/api/v1/merchant/batches/{id}, /api/v1/merchant/batches/{id}/cancel",,MerchantGateTest + E2E Playwright (Flutter web),FAIT
+B05,Corriger une ligne,B05.png (780x1870),/entreprise/lots/:id/ligne/:no,commerçant (merchant_owner / merchant_shipper / merchant_accountant),apps/merchant (Flutter) LineEditScreen,/api/v1/merchant/batches/{id}/lines,,MerchantGateTest + E2E Playwright (Flutter web),FAIT
+B06,Devis du lot,B06.png (780x1604),/entreprise/lots/:id/devis,commerçant (merchant_owner / merchant_shipper / merchant_accountant),apps/merchant (Flutter) QuoteScreen,/api/v1/merchant/batches/{id}/quote,,MerchantGateTest + E2E Playwright (Flutter web),FAIT
+B07,Lot réservé,B07.png (780x1604),/entreprise/lots/:id/reserve,commerçant (merchant_owner / merchant_shipper / merchant_accountant),apps/merchant (Flutter) BookedScreen,/api/v1/merchant/batches/{id},,MerchantGateTest + E2E Playwright (Flutter web),FAIT
+B08,Créneau de collecte,B08.png (780x1604),/entreprise/lots/:id/creneau,commerçant (merchant_owner / merchant_shipper / merchant_accountant),apps/merchant (Flutter) SlotScreen,"/api/v1/merchant/slots, /api/v1/merchant/batches/{id}/confirm",,MerchantGateTest + E2E Playwright (Flutter web),FAIT
+B09,Suivi des lots,B09.png (780x1738),/entreprise/lots,commerçant (merchant_owner / merchant_shipper / merchant_accountant),"apps/merchant (Flutter) BatchesScreen, BatchScreen","/api/v1/merchant/batches, /api/v1/merchant/shipments",,MerchantGateTest + E2E Playwright (Flutter web),FAIT
+B10,Détail colis du lot,B10.png (780x1604),/entreprise/colis/:id,commerçant (merchant_owner / merchant_shipper / merchant_accountant),apps/merchant (Flutter) ShipmentScreen,"/api/v1/merchant/shipments/{id}, /api/v1/merchant/shipments/{id}/proofs",,MerchantGateTest + E2E Playwright (Flutter web),FAIT ; carte BLOQUÉ (cartographie)
+B11,Étiquettes d'expédition,B11.png (780x1604),/entreprise/etiquettes,commerçant (merchant_owner / merchant_shipper / merchant_accountant),apps/merchant (Flutter) LabelsScreen,/api/v1/merchant/labels (PDF),,MerchantGateTest + E2E Playwright (Flutter web),FAIT
+B12,Équipe de l'entreprise,B12.png (780x1604),/entreprise/equipe,commerçant (merchant_owner / merchant_shipper / merchant_accountant),apps/merchant (Flutter) TeamScreen,"/api/v1/merchant/team, /api/v1/merchant/team/invitations, /api/v1/merchant/team/members/{id}",,MerchantGateTest + E2E Playwright (Flutter web),FAIT
+B13,Factures entreprise,B13.png (780x1604),/entreprise/factures,commerçant (merchant_owner / merchant_shipper / merchant_accountant),apps/merchant (Flutter) InvoicesScreen,"/api/v1/merchant/invoices, /api/v1/merchant/invoices/export",,MerchantGateTest + E2E Playwright (Flutter web),FAIT
+B14,Détail facture,B14.png (780x1604),/entreprise/factures/:id,commerçant (merchant_owner / merchant_shipper / merchant_accountant),apps/merchant (Flutter) InvoiceScreen,"/api/v1/merchant/invoices/{id}, /pdf, /receipt, /pay",,MerchantGateTest + E2E Playwright (Flutter web),FAIT ; paiement en ligne BLOQUÉ
+B15,Dépenses,B15.png (780x1604),/entreprise/depenses,commerçant (merchant_owner / merchant_shipper / merchant_accountant),apps/merchant (Flutter) ExpensesScreen,"/api/v1/merchant/expenses, /api/v1/merchant/expenses/export",,MerchantGateTest + E2E Playwright (Flutter web),FAIT
+B16,Informations de facturation,B16.png (780x1736),/entreprise/facturation,commerçant (merchant_owner / merchant_shipper / merchant_accountant),apps/merchant (Flutter) BillingScreen,/api/v1/merchant/billing,,MerchantGateTest + E2E Playwright (Flutter web),FAIT
+B17,Notifications pro,B17.png (780x1604),/entreprise/notifications,commerçant (merchant_owner / merchant_shipper / merchant_accountant),apps/merchant (Flutter) NotificationsScreen,"/api/v1/merchant/notifications, /api/v1/merchant/notifications/read",,MerchantGateTest + E2E Playwright (Flutter web),FAIT
+B18,Paramètres et compte pro,B18.png (780x1604),/entreprise/compte,commerçant (merchant_owner / merchant_shipper / merchant_accountant),"apps/merchant (Flutter) AccountScreen, ProfileScreen","/api/v1/merchant/me, /api/v1/merchant/preferences, /api/v1/merchant/profile, /api/v1/merchant/logout",,MerchantGateTest + E2E Playwright (Flutter web),FAIT
 L01,Connexion livreur,L01.png (780x1604),,,,,,,A_FAIRE
 L02,Devenir livreur,L02.png (780x1696),,,,,,,A_FAIRE
 L03,Vérifier le téléphone,L03.png (780x1604),,,,,,,A_FAIRE
@@ -155,16 +155,16 @@ C48,Aucune livraison,C48.png (780x1604),,,,,,,A_FAIRE
 C49,Adresse non desservie,C49.png (780x1604),,,,,,,A_FAIRE
 C50,Hors connexion,C50.png (780x1604),,,,,,,A_FAIRE
 S25,"Facturation, commissions et rapprochement global",ABSENT (fiche textuelle seulement),/admin/rapprochement,plateforme (RBAC par permission),Reconciliation.vue,"/api/v1/platform/reconciliation, reconcile, flag",,PlatformGateTest + E2E Playwright,FAIT
-S26,Dossier et invitation d’une entreprise de livraison,ABSENT (fiche textuelle seulement),"/admin/partenaires/nouveau, /admin/partenaires/:id/dossier",plateforme (RBAC par permission),PartnerForm.vue,"/api/v1/partners (POST/PUT), documents, submit",,PlatformGateTest + E2E Playwright,FAIT
+S26,Dossier et invitation d’une entreprise de livraison,ABSENT (fiche textuelle seulement),"/admin/partenaires/nouveau, /admin/partenaires/:id/dossier",plateforme (RBAC par permission),PartnerForm.vue,"/api/v1/merchant/partners (POST/PUT), documents, submit",,PlatformGateTest + E2E Playwright,FAIT
 D32,Encaissements à la livraison (COD),ABSENT (fiche textuelle seulement),/pro/cod,entreprise (RBAC tperm par permission),Cod.vue,/api/v1/tenant/cod,,TenantGateTest + E2E Playwright,FAIT
 D33,Reversements aux commerçants,ABSENT (fiche textuelle seulement),/pro/reversements-commercants,entreprise (RBAC tperm par permission),"MerchantPayouts.vue, PayoutDrawer.vue","/api/v1/tenant/payouts/merchants, payouts/{id}/actions",,TenantGateTest + E2E Playwright,FAIT
 D34,Dossier d’un commerçant et conditions commerciales,ABSENT (fiche textuelle seulement),"/pro/commercants/nouveau, /pro/commercants/:id/conditions",entreprise (RBAC tperm par permission),MerchantForm.vue,"/api/v1/tenant/merchants, merchants/{id}/contract, merchants/{id}/submit",,TenantGateTest + E2E Playwright,FAIT
-B19,"Inscription, organisation et validation professionnelle",ABSENT (fiche textuelle seulement),,,,,,,A_FAIRE
-B20,Envoyer un colis unitaire (tunnel professionnel),ABSENT (fiche textuelle seulement),,,,,,,A_FAIRE
-B21,Paramétrer l’encaissement marchand,ABSENT (fiche textuelle seulement),,,,,,,A_FAIRE
-B22,Suivi des encaissements,ABSENT (fiche textuelle seulement),,,,,,,A_FAIRE
-B23,Fonds et reversements commerçant,ABSENT (fiche textuelle seulement),,,,,,,A_FAIRE
-B24,Assistance professionnelle et conversation mission,ABSENT (fiche textuelle seulement),,,,,,,A_FAIRE
+B19,"Inscription, organisation et validation professionnelle",ABSENT (fiche textuelle seulement),/entreprise/inscription,commerçant (merchant_owner / merchant_shipper / merchant_accountant),apps/merchant (Flutter) RegisterScreen,"/api/v1/merchant/register, /api/v1/merchant/onboarding/*",,MerchantGateTest + E2E Playwright (Flutter web),FAIT
+B20,Envoyer un colis unitaire (tunnel professionnel),ABSENT (fiche textuelle seulement),/entreprise/envoyer,commerçant (merchant_owner / merchant_shipper / merchant_accountant),apps/merchant (Flutter) SendScreen,"/api/v1/merchant/shipments/quote, /api/v1/merchant/shipments, /api/v1/merchant/drafts",,MerchantGateTest + E2E Playwright (Flutter web),FAIT ; paiement prépayé BLOQUÉ
+B21,Paramétrer l’encaissement marchand,ABSENT (fiche textuelle seulement),/entreprise/envoyer (plein écran),commerçant (merchant_owner / merchant_shipper / merchant_accountant),apps/merchant (Flutter) CodSetupScreen,/api/v1/merchant/shipments/quote (cod_xof),,MerchantGateTest + E2E Playwright (Flutter web),FAIT ; mobile money BLOQUÉ
+B22,Suivi des encaissements,ABSENT (fiche textuelle seulement),/entreprise/encaissements,commerçant (merchant_owner / merchant_shipper / merchant_accountant),apps/merchant (Flutter) CodScreen,"/api/v1/merchant/cod, /api/v1/merchant/cod/{id}, /api/v1/merchant/cod/export",,MerchantGateTest + E2E Playwright (Flutter web),FAIT
+B23,Fonds et reversements commerçant,ABSENT (fiche textuelle seulement),/entreprise/reversements,commerçant (merchant_owner / merchant_shipper / merchant_accountant),apps/merchant (Flutter) PayoutsScreen,"/api/v1/merchant/payouts, /api/v1/merchant/payout-account/code, /api/v1/merchant/payout-account, /api/v1/merchant/payouts/{id}/receipt",,MerchantGateTest + E2E Playwright (Flutter web),FAIT ; virement automatique BLOQUÉ (confirmation transporteur)
+B24,Assistance professionnelle et conversation mission,ABSENT (fiche textuelle seulement),/entreprise/assistance,commerçant (merchant_owner / merchant_shipper / merchant_accountant),"apps/merchant (Flutter) SupportScreen, NewTicketScreen, TicketScreen","/api/v1/merchant/tickets, /api/v1/merchant/tickets/{id}, /api/v1/merchant/tickets/{id}/messages, /api/v1/merchant/tickets/{id}/close, /api/v1/merchant/tickets/{id}/attachments",,MerchantGateTest + E2E Playwright (Flutter web),FAIT
 L33,Encaisser à la remise,ABSENT (fiche textuelle seulement),,,,,,,A_FAIRE
 L34,Retour de colis à l’expéditeur,ABSENT (fiche textuelle seulement),,,,,,,A_FAIRE
 W01,Accueil public,ABSENT (fiche textuelle seulement),,,,,,,A_FAIRE

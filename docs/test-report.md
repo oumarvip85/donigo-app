@@ -43,3 +43,32 @@ TenantGateTest : connexion tenant + choix d'entreprise, isolation deux entrepris
 - `/`, `/admin/connexion`, `/pro/connexion`, `/pro/missions` : 200 ; `/api/v1/tenant/me` sans session : 401.
 - Connexion `/pro` avec identifiants inconnus : refus générique affiché, aucune erreur JS.
 - `.env` : 403 ; installateur et archive : 404 après clôture.
+
+# Phase B (expéditeurs professionnels) + Intégrations — 11/12/2026
+
+## PHPUnit
+`php artisan test` : 50 tests, 1 457 assertions, tous réussis.
+- MerchantGateTest (11) : connexion/OTP/étapes d'inscription, jetons révoqués/expirés, import CSV + validation + devis + créneau complet + devis changé/expiré + confirmation idempotente + étiquettes PDF, prépayé `payment_unavailable` et plafond de crédit, envoi unitaire (devis, rejeu, écart de devis, brouillons), isolation entre organisations, équipe (rôles, invitations, dernier propriétaire), compte bénéficiaire par code, factures (instantané, règlement transporteur, reçu), COD + demande de reversement, assistance sans notes internes (non-lu, notification), organisation suspendue en lecture seule.
+- IntegrationsTest (3) : secrets chiffrés en base, masqués, absents des réponses et du journal ; mot de passe exigé ; champs obligatoires et formats (JSON Firebase, expéditeur SMS) ; test Google simulé (refus puis succès → actif), désactivation ; paiement : clés stockées mais jamais activé (BLOQUÉ) ; rôle sans `settings.update` → 403.
+
+## Flutter
+`flutter analyze` : aucun problème. `flutter test` : 3 tests (formats, erreurs API, composants).
+
+## Playwright sur l'application web Flutter (`/entreprise`, serveur local, CSP de production appliquée)
+Parcours complet, 27 étapes, aucune erreur JavaScript ni HTTP 5xx :
+inscription B19 (compte → code e-mail → organisation → pièce PDF → soumission) → approbation par le transporteur (API D) → tableau de bord → envoi unitaire B20 avec COD B21 (plafond contrôlé, devis recalculé) → confirmation sur facture → suivi B10 + étiquette PDF → lot CSV B03 (3 lignes dont 1 invalide) → correction B05 → devis B06 → créneau B08 → lot réservé B07 → étiquettes du lot B11 (PDF) → liste B09 → rafraîchissement du tableau de bord → équipe B12 (invitation comptable, annulation) → préférences B18 → ticket B24 avec pièce jointe → réponse transporteur + note interne (non affichée) → réponse et fermeture → notifications B17 (tout marquer lu) → facture mensuelle (commande `merchants:invoice`) B13/B14 + PDF → dépenses B15 → facturation B16 → encaissements B22 → compte bénéficiaire B23 (code e-mail) → déconnexion.
+
+Défauts trouvés et corrigés pendant ces tests :
+- liste des tickets en erreur 500 après une réponse du transporteur (date de lecture non typée) ;
+- devis non recalculé après ajout d'un encaissement ;
+- listes (tableau de bord, lots, factures, tickets) non rafraîchies au retour ;
+- retour impossible depuis un écran ouvert directement par URL ;
+- libellés de champs non exposés aux lecteurs d'écran ;
+- caractères hors police (≤, →) déclenchant un téléchargement de police externe (bloqué par la CSP).
+
+Page `/admin/integrations` (Playwright) : refus avec mauvais mot de passe, enregistrement (repère ••••9999), test indisponible pour un fournisseur sans connecteur, test e-mail en échec explicite en local (transport « log »).
+
+## Non testable à ce stade
+- Paiements, SMS, push, carte : BLOQUÉ (clés à saisir dans `/admin/integrations`, connecteurs à intégrer).
+- Encaissement COD réel et reversement payé : nécessitent l'application livreur (phase L).
+- Builds Android/iOS : BLOQUÉ (voir decisions.md D23).

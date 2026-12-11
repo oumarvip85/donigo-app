@@ -445,7 +445,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     setState(() => busy = false);
     if (r != null) {
       await s.reload();
-      if (mounted) context.pop();
+      if (mounted) back(context, '/compte');
     }
   }
 

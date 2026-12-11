@@ -1,8 +1,8 @@
 openapi: 3.0.3
 info:
   title: Donigo API
-  version: '1.1.0'
-  description: 'API plateforme (S) et entreprise de livraison (D). Session cookie + CSRF (XSRF-TOKEN), en-tête Idempotency-Key sur les écritures. Erreurs : {error: {code, message, fields?}}. Montants en F CFA entiers (XOF). Routes /api/v1/tenant/* : entreprise issue de la session (jamais du client), données hors entreprise → 404.'
+  version: '1.2.0'
+  description: 'API plateforme (S), entreprise de livraison (D) et commerçant (B). Routes /api/v1/merchant/* : jeton porteur Sanctum (Authorization: Bearer), organisation issue du jeton. Session cookie + CSRF (XSRF-TOKEN), en-tête Idempotency-Key sur les écritures. Erreurs : {error: {code, message, fields?}}. Montants en F CFA entiers (XOF). Routes /api/v1/tenant/* : entreprise issue de la session (jamais du client), données hors entreprise → 404.'
 servers:
   - url: https://donigo.prix2gros.fr
 paths:
@@ -100,6 +100,726 @@ paths:
     post:
       summary: 'Api\AuthController@acceptInvitation'
       description: 'Public (limité en débit)'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/merchant/auth/forgot:
+    post:
+      summary: 'Api\Merchant\AuthController@forgot'
+      description: 'Public (limité en débit)'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/merchant/auth/login:
+    post:
+      summary: 'Api\Merchant\AuthController@login'
+      description: 'Public (limité en débit)'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/merchant/auth/refresh:
+    post:
+      summary: 'Api\Merchant\AuthController@refresh'
+      description: 'Jeton commerçant (Bearer)'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/merchant/auth/select:
+    post:
+      summary: 'Api\Merchant\AuthController@select'
+      description: 'Jeton commerçant (Bearer) ou jeton d''inscription'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/merchant/batches:
+    get:
+      summary: 'Api\Merchant\ShipController@batches'
+      description: 'Jeton commerçant (Bearer) ; permission shipments.read'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+    post:
+      summary: 'Api\Merchant\ShipController@createBatch'
+      description: 'Jeton commerçant (Bearer) ; permission shipments.create'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/merchant/batches/template:
+    get:
+      summary: 'Api\Merchant\ShipController@csvTemplate'
+      description: 'Jeton commerçant (Bearer) ; permission shipments.create'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/merchant/batches/{id}:
+    get:
+      summary: 'Api\Merchant\ShipController@showBatch'
+      description: 'Jeton commerçant (Bearer) ; permission shipments.read'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+    put:
+      summary: 'Api\Merchant\ShipController@updateBatch'
+      description: 'Jeton commerçant (Bearer) ; permission shipments.create'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/merchant/batches/{id}/cancel:
+    post:
+      summary: 'Api\Merchant\ShipController@cancelBatch'
+      description: 'Jeton commerçant (Bearer) ; permission shipments.create'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/merchant/batches/{id}/confirm:
+    post:
+      summary: 'Api\Merchant\ShipController@confirmBatch'
+      description: 'Jeton commerçant (Bearer) ; permission shipments.create'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/merchant/batches/{id}/import:
+    post:
+      summary: 'Api\Merchant\ShipController@import'
+      description: 'Jeton commerçant (Bearer) ; permission shipments.create'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/merchant/batches/{id}/lines:
+    post:
+      summary: 'Api\Merchant\ShipController@addLines'
+      description: 'Jeton commerçant (Bearer) ; permission shipments.create'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/merchant/batches/{id}/lines/{no}:
+    put:
+      summary: 'Api\Merchant\ShipController@updateLine'
+      description: 'Jeton commerçant (Bearer) ; permission shipments.create'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+    delete:
+      summary: 'Api\Merchant\ShipController@deleteLine'
+      description: 'Jeton commerçant (Bearer) ; permission shipments.create'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/merchant/batches/{id}/quote:
+    post:
+      summary: 'Api\Merchant\ShipController@quoteBatch'
+      description: 'Jeton commerçant (Bearer) ; permission shipments.create'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/merchant/billing:
+    get:
+      summary: 'Api\Merchant\FinanceController@billing'
+      description: 'Jeton commerçant (Bearer) ; permission invoices.read'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+    put:
+      summary: 'Api\Merchant\FinanceController@updateBilling'
+      description: 'Jeton commerçant (Bearer) ; permission billing.manage'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/merchant/cod:
+    get:
+      summary: 'Api\Merchant\FinanceController@cod'
+      description: 'Jeton commerçant (Bearer) ; permission cod.read'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/merchant/cod/export:
+    get:
+      summary: 'Api\Merchant\FinanceController@exportCod'
+      description: 'Jeton commerçant (Bearer) ; permission cod.read'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/merchant/cod/{id}:
+    get:
+      summary: 'Api\Merchant\FinanceController@codShow'
+      description: 'Jeton commerçant (Bearer) ; permission cod.read'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/merchant/dashboard:
+    get:
+      summary: 'Api\Merchant\ShipController@dashboard'
+      description: 'Jeton commerçant (Bearer) ; permission dashboard.read'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/merchant/drafts:
+    get:
+      summary: 'Api\Merchant\ShipController@drafts'
+      description: 'Jeton commerçant (Bearer) ; permission shipments.create'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+    post:
+      summary: 'Api\Merchant\ShipController@saveDraft'
+      description: 'Jeton commerçant (Bearer) ; permission shipments.create'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/merchant/drafts/{id}:
+    put:
+      summary: 'Api\Merchant\ShipController@saveDraft'
+      description: 'Jeton commerçant (Bearer) ; permission shipments.create'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+    delete:
+      summary: 'Api\Merchant\ShipController@deleteDraft'
+      description: 'Jeton commerçant (Bearer) ; permission shipments.create'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/merchant/expenses:
+    get:
+      summary: 'Api\Merchant\FinanceController@expenses'
+      description: 'Jeton commerçant (Bearer) ; permission invoices.read'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/merchant/expenses/export:
+    get:
+      summary: 'Api\Merchant\FinanceController@exportExpenses'
+      description: 'Jeton commerçant (Bearer) ; permission invoices.read'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/merchant/invoices:
+    get:
+      summary: 'Api\Merchant\FinanceController@invoices'
+      description: 'Jeton commerçant (Bearer) ; permission invoices.read'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/merchant/invoices/export:
+    get:
+      summary: 'Api\Merchant\FinanceController@exportInvoices'
+      description: 'Jeton commerçant (Bearer) ; permission invoices.read'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/merchant/invoices/{id}:
+    get:
+      summary: 'Api\Merchant\FinanceController@showInvoice'
+      description: 'Jeton commerçant (Bearer) ; permission invoices.read'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/merchant/invoices/{id}/pay:
+    post:
+      summary: 'Api\Merchant\FinanceController@payInvoice'
+      description: 'Jeton commerçant (Bearer) ; permission billing.manage'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/merchant/invoices/{id}/pdf:
+    get:
+      summary: 'Api\Merchant\FinanceController@invoicePdf'
+      description: 'Jeton commerçant (Bearer) ; permission invoices.read'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/merchant/invoices/{id}/receipt:
+    get:
+      summary: 'Api\Merchant\FinanceController@invoiceReceipt'
+      description: 'Jeton commerçant (Bearer) ; permission invoices.read'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/merchant/labels:
+    post:
+      summary: 'Api\Merchant\ShipController@labels'
+      description: 'Jeton commerçant (Bearer) ; permission labels.print'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/merchant/logout:
+    post:
+      summary: 'Api\Merchant\AuthController@logout'
+      description: 'Jeton commerçant (Bearer)'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/merchant/me:
+    get:
+      summary: 'Api\Merchant\AuthController@show'
+      description: 'Jeton commerçant (Bearer)'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/merchant/notifications:
+    get:
+      summary: 'Api\Merchant\AuthController@notifications'
+      description: 'Jeton commerçant (Bearer)'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/merchant/notifications/read:
+    post:
+      summary: 'Api\Merchant\AuthController@readNotifications'
+      description: 'Jeton commerçant (Bearer)'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/merchant/onboarding/carriers:
+    get:
+      summary: 'Api\Merchant\AuthController@carriers'
+      description: 'Jeton commerçant (Bearer) ou jeton d''inscription'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/merchant/onboarding/documents:
+    post:
+      summary: 'Api\Merchant\AuthController@uploadDocument'
+      description: 'Jeton commerçant (Bearer) ou jeton d''inscription'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/merchant/onboarding/documents/{id}:
+    delete:
+      summary: 'Api\Merchant\AuthController@deleteDocument'
+      description: 'Jeton commerçant (Bearer) ou jeton d''inscription'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/merchant/onboarding/organization:
+    post:
+      summary: 'Api\Merchant\AuthController@saveOrganization'
+      description: 'Jeton commerçant (Bearer) ou jeton d''inscription'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/merchant/onboarding/resend:
+    post:
+      summary: 'Api\Merchant\AuthController@resend'
+      description: 'Jeton commerçant (Bearer) ou jeton d''inscription'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/merchant/onboarding/status:
+    get:
+      summary: 'Api\Merchant\AuthController@onboarding'
+      description: 'Jeton commerçant (Bearer) ou jeton d''inscription'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/merchant/onboarding/submit:
+    post:
+      summary: 'Api\Merchant\AuthController@submit'
+      description: 'Jeton commerçant (Bearer) ou jeton d''inscription'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/merchant/onboarding/verify:
+    post:
+      summary: 'Api\Merchant\AuthController@verify'
+      description: 'Jeton commerçant (Bearer) ou jeton d''inscription'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/merchant/options:
+    get:
+      summary: 'Api\Merchant\ShipController@options'
+      description: 'Jeton commerçant (Bearer) ; permission shipments.read'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/merchant/payout-account:
+    put:
+      summary: 'Api\Merchant\FinanceController@saveAccount'
+      description: 'Jeton commerçant (Bearer) ; permission payout_account.manage'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/merchant/payout-account/code:
+    post:
+      summary: 'Api\Merchant\FinanceController@accountCode'
+      description: 'Jeton commerçant (Bearer) ; permission payout_account.manage'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/merchant/payouts:
+    get:
+      summary: 'Api\Merchant\FinanceController@payouts'
+      description: 'Jeton commerçant (Bearer) ; permission payouts.read'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+    post:
+      summary: 'Api\Merchant\FinanceController@requestPayout'
+      description: 'Jeton commerçant (Bearer) ; permission payouts.request'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/merchant/payouts/{id}/receipt:
+    get:
+      summary: 'Api\Merchant\FinanceController@payoutReceipt'
+      description: 'Jeton commerçant (Bearer) ; permission payouts.read'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/merchant/preferences:
+    put:
+      summary: 'Api\Merchant\AuthController@updatePreferences'
+      description: 'Jeton commerçant (Bearer)'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/merchant/profile:
+    put:
+      summary: 'Api\Merchant\AuthController@updateProfile'
+      description: 'Jeton commerçant (Bearer)'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/merchant/register:
+    post:
+      summary: 'Api\Merchant\AuthController@register'
+      description: 'Public (limité en débit)'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/merchant/shipments:
+    get:
+      summary: 'Api\Merchant\ShipController@shipments'
+      description: 'Jeton commerçant (Bearer) ; permission shipments.read'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+    post:
+      summary: 'Api\Merchant\ShipController@createSingle'
+      description: 'Jeton commerçant (Bearer) ; permission shipments.create'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/merchant/shipments/quote:
+    post:
+      summary: 'Api\Merchant\ShipController@quoteSingle'
+      description: 'Jeton commerçant (Bearer) ; permission shipments.create'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/merchant/shipments/{id}:
+    get:
+      summary: 'Api\Merchant\ShipController@show'
+      description: 'Jeton commerçant (Bearer) ; permission shipments.read'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/merchant/shipments/{id}/proofs/{proof}:
+    get:
+      summary: 'Api\Merchant\ShipController@proof'
+      description: 'Jeton commerçant (Bearer) ; permission shipments.read'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/merchant/slots:
+    get:
+      summary: 'Api\Merchant\ShipController@slots'
+      description: 'Jeton commerçant (Bearer) ; permission shipments.create'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/merchant/team:
+    get:
+      summary: 'Api\Merchant\TeamController@team'
+      description: 'Jeton commerçant (Bearer) ; permission team.read'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/merchant/team/invitations:
+    post:
+      summary: 'Api\Merchant\TeamController@invite'
+      description: 'Jeton commerçant (Bearer) ; permission team.manage'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/merchant/team/invitations/{id}:
+    delete:
+      summary: 'Api\Merchant\TeamController@revokeInvitation'
+      description: 'Jeton commerçant (Bearer) ; permission team.manage'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/merchant/team/members/{id}:
+    put:
+      summary: 'Api\Merchant\TeamController@updateMember'
+      description: 'Jeton commerçant (Bearer) ; permission team.manage'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+    delete:
+      summary: 'Api\Merchant\TeamController@revokeMember'
+      description: 'Jeton commerçant (Bearer) ; permission team.manage'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/merchant/tickets:
+    get:
+      summary: 'Api\Merchant\TeamController@supportIndex'
+      description: 'Jeton commerçant (Bearer) ; permission support.use'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+    post:
+      summary: 'Api\Merchant\TeamController@supportCreate'
+      description: 'Jeton commerçant (Bearer) ; permission support.use'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/merchant/tickets/{id}:
+    get:
+      summary: 'Api\Merchant\TeamController@supportShow'
+      description: 'Jeton commerçant (Bearer) ; permission support.use'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/merchant/tickets/{id}/close:
+    post:
+      summary: 'Api\Merchant\TeamController@supportClose'
+      description: 'Jeton commerçant (Bearer) ; permission support.use'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/merchant/tickets/{id}/messages:
+    post:
+      summary: 'Api\Merchant\TeamController@supportReply'
+      description: 'Jeton commerçant (Bearer) ; permission support.use'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/merchant/tickets/{id}/messages/{message}/attachments/{index}:
+    get:
+      summary: 'Api\Merchant\TeamController@supportAttachment'
+      description: 'Jeton commerçant (Bearer) ; permission support.use'
       responses:
         '200': {description: OK}
         '401': {description: unauthenticated / session_revoked}
@@ -1223,10 +1943,40 @@ paths:
         '403': {description: forbidden}
         '409': {description: conflict (version, état, idempotence)}
         '422': {description: validation_failed}
+  /api/v1/tenant/merchants/{id}/documents/{doc}:
+    get:
+      summary: 'Api\Tenant\ClientController@merchantDocument'
+      description: 'Session entreprise ; permission merchants.read'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
   /api/v1/tenant/merchants/{id}/invite:
     post:
       summary: 'Api\Tenant\ClientController@inviteMerchant'
       description: 'Session entreprise ; permission merchants.manage'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/tenant/merchants/{id}/invoices/{inv}/payment:
+    post:
+      summary: 'Api\Tenant\ClientController@recordInvoicePayment'
+      description: 'Session entreprise ; permission payouts.confirm'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/tenant/merchants/{id}/invoices/{inv}/pdf:
+    get:
+      summary: 'Api\Tenant\ClientController@merchantInvoicePdf'
+      description: 'Session entreprise ; permission payouts.read'
       responses:
         '200': {description: OK}
         '401': {description: unauthenticated / session_revoked}

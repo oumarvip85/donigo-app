@@ -43,6 +43,7 @@ class _SupportScreenState extends State<SupportScreen> {
       appBar: AppBar(title: const Text('Assistance')),
       body: Loader(
         key: key,
+        refreshPath: '/assistance',
         load: () =>
             s.api.get('/merchant/tickets', {'status': status, 'per_page': 50}),
         builder: (c, d, reload) {
@@ -52,8 +53,12 @@ class _SupportScreenState extends State<SupportScreen> {
               'Nouveau ticket',
               icon: Icons.add,
               onPressed: () async {
-                await c.push('/assistance/nouveau');
+                final id = await c.push<String>('/assistance/nouveau');
                 key.currentState?.reload();
+                if (id != null && c.mounted) {
+                  await c.push('/assistance/$id');
+                  key.currentState?.reload();
+                }
               },
             ),
             children: [
@@ -232,7 +237,10 @@ class _NewTicketScreenState extends State<NewTicketScreen> {
     );
     if (!mounted) return;
     setState(() => busy = false);
-    if (r != null) context.pushReplacement('/assistance/${r['data']['id']}');
+    if (r == null) return;
+    final id = '${r['data']['id']}';
+    // depuis la liste : retour avec l'identifiant (la liste ouvre le ticket) ; depuis un colis : ouverture directe
+    widget.shipment == null ? context.pop(id) : context.pushReplacement('/assistance/$id');
   }
 
   @override
@@ -510,7 +518,7 @@ class _Bubble extends StatelessWidget {
               style: const TextStyle(color: C.muted, fontSize: 12),
             ),
             const SizedBox(height: 4),
-            SelectableText('${m['body']}'),
+            Text('${m['body']}'),
             for (final a in (m['attachments'] as List))
               TextButton.icon(
                 style: TextButton.styleFrom(padding: EdgeInsets.zero),

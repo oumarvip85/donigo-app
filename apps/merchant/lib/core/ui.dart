@@ -774,12 +774,20 @@ class LoaderState extends State<Loader> {
     if (r != _router) {
       _router?.routerDelegate.removeListener(_onRoute);
       _router = r?..routerDelegate.addListener(_onRoute);
-      _last = r?.routerDelegate.currentConfiguration.uri.path;
+      _last = _loc();
     }
   }
 
+  /// Emplacement visible, y compris les écrans empilés (push) que l'URL ne reflète pas.
+  String? _loc() {
+    final c = _router?.routerDelegate.currentConfiguration;
+    if (c == null || c.isEmpty) return null;
+    final m = c.matches.last;
+    return m is ImperativeRouteMatch ? m.matches.uri.path : c.uri.path;
+  }
+
   void _onRoute() {
-    final p = _router?.routerDelegate.currentConfiguration.uri.path;
+    final p = _loc();
     if (p == widget.refreshPath && _last != p && mounted && data != null) reload();
     _last = p;
   }
@@ -951,3 +959,6 @@ class PageBody extends StatelessWidget {
     ],
   );
 }
+
+/// Retour sûr : dépile si possible, sinon (accès direct par URL) va à l'écran parent.
+void back(BuildContext context, String fallback) => context.canPop() ? context.pop() : context.go(fallback);

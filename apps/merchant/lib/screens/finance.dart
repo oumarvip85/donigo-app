@@ -685,7 +685,7 @@ class _BillingScreenState extends State<BillingScreen> {
       onError: (e) => setState(() => fields = e.fields),
     );
     setState(() => busy = false);
-    if (r != null && mounted) context.pop();
+    if (r != null && mounted) back(context, '/compte');
   }
 
   @override
@@ -712,7 +712,7 @@ class _BillingScreenState extends State<BillingScreen> {
                         child: Btn(
                           'Annuler',
                           kind: K.o,
-                          onPressed: () => context.pop(),
+                          onPressed: () => back(context, '/compte'),
                         ),
                       ),
                       const SizedBox(width: 8),

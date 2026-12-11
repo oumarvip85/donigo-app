@@ -6,8 +6,9 @@
 | Socle | Identité, MFA, RBAC, registre, audit, outbox, idempotence, santé, files | FAIT |
 | S — Super administration | S01–S26 : API + console + tests + déploiement | FAIT (en production) ; e-mail, paiements, SMS, push, cartes : BLOQUÉ |
 | D — Entreprises de livraison | D01–D34 : API `/api/v1/tenant` + console `/pro` + tests | FAIT (en production, /pro) ; paiements, SMS (OTP), push, cartographie : BLOQUÉ |
-| B — Expéditeurs | B01–B24 | A_FAIRE (suivant) |
-| L — Livreurs | L01–L34 | A_FAIRE |
+| B — Expéditeurs | B01–B24 : API `/api/v1/merchant` + application Flutter (web `/entreprise`) + tests | FAIT (local) ; Android/iOS : build BLOQUÉ (voir decisions.md) ; paiements, SMS, push, carte : BLOQUÉ |
+| S — Intégrations | Page `/admin/integrations` : saisie chiffrée des clés, tests de connexion | FAIT |
+| L — Livreurs | L01–L34 | A_FAIRE (suivant) |
 | C — Clients | C01–C50 | A_FAIRE |
 | W — Site public | W01–W08 | A_FAIRE |
 

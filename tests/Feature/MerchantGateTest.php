@@ -434,9 +434,15 @@ class MerchantGateTest extends TenantTestCase
         $t = $this->bt($tok)->postJson('/api/v1/merchant/tickets', ['category' => 'shipment', 'shipment' => $s->public_id, 'subject' => 'Colis en retard', 'body' => 'Où est mon colis ?'])->assertCreated()->json('data.id');
         $this->asTenant($admin, $c)->getJson('/api/v1/tenant/tickets/'.$t)->assertOk();
         $this->asTenant($admin, $c)->postJson('/api/v1/tenant/tickets/'.$t.'/messages', ['body' => 'Note interne secrète', 'internal' => true])->assertSuccessful();
+        $this->travel(2)->seconds();
         $this->asTenant($admin, $c)->postJson('/api/v1/tenant/tickets/'.$t.'/messages', ['body' => 'Livraison prévue cet après-midi.'])->assertSuccessful();
+        $this->travel(2)->seconds();
+        // liste : réponse non lue signalée ; notification « support » créée pour le demandeur
+        $this->bt($tok)->getJson('/api/v1/merchant/tickets')->assertOk()->assertJsonPath('data.0.unread', true);
+        $this->bt($tok)->getJson('/api/v1/merchant/notifications?type=support')->assertOk()->assertJsonPath('data.0.link', '/assistance/'.$t);
         $show = $this->bt($tok)->getJson('/api/v1/merchant/tickets/'.$t)->assertOk()->assertJsonMissing(['body' => 'Note interne secrète']);
         $this->assertSame('Livraison prévue cet après-midi.', collect($show->json('data.messages'))->last()['body']);
+        $this->bt($tok)->getJson('/api/v1/merchant/tickets')->assertOk()->assertJsonPath('data.0.unread', false);
         $this->bt($tok)->postJson('/api/v1/merchant/tickets/'.$t.'/close', ['confirm' => true])->assertOk()->assertJsonPath('data.status', 'resolved');
         $this->bt($tok)->postJson('/api/v1/merchant/tickets/'.$t.'/messages', ['body' => 'encore'])->assertStatus(409);
         [$t2] = $this->onboard($c, $admin);

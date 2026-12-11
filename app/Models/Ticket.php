@@ -17,7 +17,7 @@ class Ticket extends Model
     {
         return 'public_id';
     }
-    protected function casts(): array { return ['last_reply_at' => 'datetime', 'agent_read_at' => 'datetime', 'resolved_at' => 'datetime']; }
+    protected function casts(): array { return ['last_reply_at' => 'datetime', 'agent_read_at' => 'datetime', 'requester_read_at' => 'datetime', 'resolved_at' => 'datetime']; }
 
     public function messages(): \Illuminate\Database\Eloquent\Relations\HasMany
     {

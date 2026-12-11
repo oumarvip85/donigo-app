@@ -538,7 +538,7 @@ class _LineEditScreenState extends State<LineEditScreen> {
         : items.firstWhere((x) => x['no'] == widget.no);
     if ((line['errors'] as Map).isEmpty) {
       toast(context, 'Ligne enregistrée.');
-      context.pop();
+      back(context, '/lots/${widget.id}/verification');
     } else {
       setState(() => fill(line));
       toast(
@@ -567,7 +567,7 @@ class _LineEditScreenState extends State<LineEditScreen> {
       ),
       success: 'Ligne supprimée.',
     );
-    if (r != null && mounted) context.pop();
+    if (r != null && mounted) back(context, '/lots/${widget.id}/verification');
   }
 
   @override
