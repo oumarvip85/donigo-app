@@ -1,5 +1,5 @@
 # Applications mobiles Android et iOS : Particuliers et commerçants (apps/merchant), Livreur (apps/courier), Entreprise (apps/company).
-# Android : APK installable + AAB pour Google Play. Signature de publication si les secrets existent, sinon clé de débogage (test uniquement).
+# Android : APK installable + AAB pour Google Play, signés avec la clé de publication (secrets GitHub), signatures vérifiées.
 # iOS : compilation de contrôle sans signature (publication BLOQUÉE tant qu'aucun compte Apple Developer n'est configuré).
 name: Applications mobiles
 
@@ -50,34 +50,53 @@ jobs:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable
           cache: true
-      - name: Clé de publication (si configurée)
+      - name: Clé de publication
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          if [ -n "$KEYSTORE_B64" ]; then
-            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/upload.jks"
-            printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' "$RUNNER_TEMP/upload.jks" "$STORE_PASSWORD" "$KEY_ALIAS" "$KEY_PASSWORD" > android/key.properties
-            echo "SIGNED=1" >> "$GITHUB_ENV"
-          else
-            echo "::warning::Aucune clé de publication : APK signé avec la clé de débogage (installation de test uniquement)."
+          if [ -z "$KEYSTORE_B64" ] || [ -z "$STORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASSWORD" ]; then
+            echo "::error::Secrets de signature Android incomplets : publication impossible."; exit 1
           fi
+          printf '%s' "$KEYSTORE_B64" | tr -d ' \r\n' | base64 -d > "$RUNNER_TEMP/upload.jks"
+          chmod 600 "$RUNNER_TEMP/upload.jks"
+          # contrôle de la clé (aucune valeur secrète affichée : seules les empreintes publiques du certificat)
+          keytool -list -v -keystore "$RUNNER_TEMP/upload.jks" -storepass:env STORE_PASSWORD -alias "$KEY_ALIAS" > "$RUNNER_TEMP/cert.txt" 2>&1 \
+            || { echo "::error::Keystore illisible : vérifier ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD et ANDROID_KEY_ALIAS."; exit 1; }
+          grep -E "SHA1:|SHA256:" "$RUNNER_TEMP/cert.txt" | sed 's/^[[:space:]]*//' > "$RUNNER_TEMP/fingerprints.txt"
+          cat "$RUNNER_TEMP/fingerprints.txt"
+          printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' "$RUNNER_TEMP/upload.jks" "$STORE_PASSWORD" "$KEY_ALIAS" "$KEY_PASSWORD" > android/key.properties
+          chmod 600 android/key.properties
       - run: flutter pub get
       - run: flutter analyze --no-fatal-infos
       - name: APK
         run: flutter build apk --release --dart-define=API_BASE=$API_BASE --build-number=${{ github.run_number }}
       - name: AAB (Google Play)
-        if: env.SIGNED == '1'
         run: flutter build appbundle --release --dart-define=API_BASE=$API_BASE --build-number=${{ github.run_number }}
+      - name: Vérifier les signatures
+        run: |
+          APKSIGNER=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner
+          APK=build/app/outputs/flutter-apk/app-release.apk
+          AAB=build/app/outputs/bundle/release/app-release.aab
+          WANT=$(grep SHA256: "$RUNNER_TEMP/fingerprints.txt" | awk '{print $2}' | tr -d ':' | tr 'A-F' 'a-f')
+          "$APKSIGNER" verify --verbose --print-certs "$APK" | tee "$RUNNER_TEMP/apk-verify.txt"
+          GOT=$(grep -m1 'certificate SHA-256 digest' "$RUNNER_TEMP/apk-verify.txt" | awk '{print $NF}')
+          [ "$GOT" = "$WANT" ] || { echo "::error::APK non signé avec la clé de publication."; exit 1; }
+          jarsigner -verify -strict "$AAB" | tail -1
+          keytool -printcert -jarfile "$AAB" | grep -m1 'SHA256:' | awk '{print $2}' | tr -d ':' | tr 'A-F' 'a-f' > "$RUNNER_TEMP/aab.sha"
+          [ "$(cat "$RUNNER_TEMP/aab.sha")" = "$WANT" ] || { echo "::error::AAB non signé avec la clé de publication."; exit 1; }
+          echo "Signature APK et AAB conformes."
       - name: Regrouper
         run: |
           mkdir -p "$RUNNER_TEMP/out"
           cp build/app/outputs/flutter-apk/app-release.apk "$RUNNER_TEMP/out/${{ matrix.app.name }}.apk"
-          if [ -f build/app/outputs/bundle/release/app-release.aab ]; then cp build/app/outputs/bundle/release/app-release.aab "$RUNNER_TEMP/out/${{ matrix.app.name }}.aab"; fi
-          (cd "$RUNNER_TEMP/out" && sha256sum * > "${{ matrix.app.name }}.sha256")
-          rm -f android/key.properties "$RUNNER_TEMP/upload.jks"
+          cp build/app/outputs/bundle/release/app-release.aab "$RUNNER_TEMP/out/${{ matrix.app.name }}.aab"
+          { echo "Application : ${{ matrix.app.name }}"; cat "$RUNNER_TEMP/fingerprints.txt"; } > "$RUNNER_TEMP/out/${{ matrix.app.name }}.signature.txt"
+      - name: Nettoyer la clé
+        if: always()
+        run: rm -f android/key.properties "$RUNNER_TEMP/upload.jks" "$RUNNER_TEMP/cert.txt"
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.app.name }}-android
@@ -101,10 +120,12 @@ jobs:
         run: |
           cd out
           sha256sum *.apk > SHA256SUMS
-          gh release create "android-${{ github.run_number }}" *.apk SHA256SUMS \
-            --repo "${{ github.repository }}" --target "${{ github.sha }}" --prerelease \
-            --title "Applications Android (build ${{ github.run_number }})" \
-            --notes "APK Particuliers et commerçants, Livreur, Entreprise. Commit ${{ github.sha }}."
+          sha256sum *.aab > SHA256SUMS-aab
+          cat *.signature.txt > SIGNATURES.txt
+          gh release create "android-${{ github.run_number }}" *.apk *.aab SHA256SUMS SHA256SUMS-aab SIGNATURES.txt \
+            --repo "${{ github.repository }}" --target "${{ github.sha }}" \
+            --title "Applications Android signées (build ${{ github.run_number }})" \
+            --notes "APK et AAB signés avec la clé de publication : Expéditeur (particuliers et commerçants), Livreur, Entreprise. Commit ${{ github.sha }}."
 
   ios:
     if: github.event_name == 'workflow_dispatch' && inputs.ios
