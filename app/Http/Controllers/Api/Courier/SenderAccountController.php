@@ -65,7 +65,8 @@ class SenderAccountController extends Controller
         [$t, $o] = $this->owner($r);
         $d = $r->validate(['label' => 'required|string|max:60', 'commune' => 'required|string|max:80', 'address' => 'required|string|max:255', 'landmark' => 'nullable|string|max:255',
             'contact_name' => 'nullable|string|max:120', 'phone' => ['nullable', self::PHONE], 'notes' => 'nullable|string|max:500',
-            'lat' => 'nullable|numeric|between:-90,90', 'lng' => 'nullable|numeric|between:-180,180|required_with:lat', 'is_default' => 'boolean'], ['phone.regex' => self::PHONE_MSG]);
+            'lat' => 'nullable|numeric|between:4.2,10.8', 'lng' => 'nullable|numeric|between:-8.7,-2.4|required_with:lat', 'is_default' => 'boolean'],
+            ['phone.regex' => self::PHONE_MSG, 'lat.between' => 'Position hors de Côte d\'Ivoire.', 'lng.between' => 'Position hors de Côte d\'Ivoire.']);
         $d['phone'] = self::phone($d['phone'] ?? null);
         $a = DB::transaction(function () use ($t, $o, $d, $id) {
             if ($id) {
@@ -104,7 +105,8 @@ class SenderAccountController extends Controller
     private function rcp(SenderRecipient $x): array
     {
         return ['id' => $x->public_id, 'first_name' => $x->first_name, 'last_name' => $x->last_name, 'name' => trim($x->first_name.' '.$x->last_name), 'phone' => $x->phone,
-            'phone_masked' => self::mask($x->phone), 'commune' => $x->commune, 'address' => $x->address, 'landmark' => $x->landmark, 'notes' => $x->notes];
+            'phone_masked' => self::mask($x->phone), 'commune' => $x->commune, 'address' => $x->address, 'landmark' => $x->landmark, 'notes' => $x->notes,
+            'lat' => $x->lat !== null ? (float) $x->lat : null, 'lng' => $x->lng !== null ? (float) $x->lng : null];
     }
 
     public function recipients(Request $r)
@@ -121,7 +123,8 @@ class SenderAccountController extends Controller
     {
         [$t, $o] = $this->owner($r);
         $d = $r->validate(['first_name' => 'required|string|max:80', 'last_name' => 'nullable|string|max:80', 'phone' => ['required', self::PHONE], 'commune' => 'nullable|string|max:80',
-            'address' => 'nullable|string|max:255', 'landmark' => 'nullable|string|max:255', 'notes' => 'nullable|string|max:500'], ['phone.regex' => self::PHONE_MSG]);
+            'address' => 'nullable|string|max:255', 'landmark' => 'nullable|string|max:255', 'notes' => 'nullable|string|max:500',
+            'lat' => 'nullable|numeric|between:4.2,10.8', 'lng' => 'nullable|numeric|between:-8.7,-2.4|required_with:lat'], ['phone.regex' => self::PHONE_MSG, 'lat.between' => 'Position hors de Côte d\'Ivoire.', 'lng.between' => 'Position hors de Côte d\'Ivoire.']);
         $d['phone'] = self::phone($d['phone']);
         if ($id) {
             $x = SenderRecipient::where(['owner_type' => $t, 'owner_id' => $o, 'public_id' => $id])->firstOrFail();

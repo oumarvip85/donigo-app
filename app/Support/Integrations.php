@@ -13,7 +13,7 @@ class Integrations
 {
     public const CATALOG = [
         'maps' => [
-            'label' => 'Cartographie', 'help' => 'Suivi des colis, position du livreur, géocodage des adresses. Google : activer Maps JavaScript, Maps SDK Android/iOS et Geocoding ; restreindre chaque clé (domaine, package, bundle).',
+            'label' => 'Cartographie', 'help' => 'Suivi des colis, position du livreur, géocodage des adresses. Google : activer Geocoding API et Places API (New) sur la clé serveur, Map Tiles API sur les clés Android/iOS/navigateur ; restreindre chaque clé (domaine, package ci.donigo.expediteur + empreinte SHA-1, bundle).',
             'providers' => ['google' => 'Google Maps Platform', 'mapbox' => 'Mapbox'],
             'public' => [],
             'secret' => [

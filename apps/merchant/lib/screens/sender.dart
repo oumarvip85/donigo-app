@@ -1,12 +1,12 @@
 import 'dart:async';
 
 import 'package:flutter/services.dart';
-import 'package:geolocator/geolocator.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/api.dart';
 import '../core/files.dart';
+import '../core/geo.dart';
 import '../core/theme.dart';
 import '../core/ui.dart';
 import '../router.dart';
@@ -42,20 +42,6 @@ const claimStatusFr = {
   'rejected': ('Refusée', Tone.error),
   'escalated': ('Transmise à la plateforme', Tone.info),
 };
-
-/// Position actuelle (autorisation demandée) : (lat, lng, précision m). Lève un message en français.
-Future<(double, double, int)> currentPosition() async {
-  if (!await Geolocator.isLocationServiceEnabled()) throw 'Localisation désactivée : activez le GPS.';
-  var p = await Geolocator.checkPermission();
-  if (p == LocationPermission.denied) p = await Geolocator.requestPermission();
-  if (p == LocationPermission.denied || p == LocationPermission.deniedForever) throw 'Autorisez l’accès à votre position, ou saisissez l’adresse.';
-  try {
-    final pos = await Geolocator.getCurrentPosition(locationSettings: const LocationSettings(accuracy: LocationAccuracy.high, timeLimit: Duration(seconds: 20)));
-    return (pos.latitude, pos.longitude, pos.accuracy.round());
-  } catch (_) {
-    throw 'Position introuvable : réessayez ou saisissez l’adresse.';
-  }
-}
 
 bool isPersonal(BuildContext c) => SessionScope.of(c).stage.name == 'personal';
 
@@ -950,23 +936,21 @@ class _AddressEditScreenState extends State<AddressEditScreen> {
   };
   late bool def = widget.initial?['is_default'] == true;
   late double? lat = (widget.initial?['lat'] as num?)?.toDouble(), lng = (widget.initial?['lng'] as num?)?.toDouble();
-  bool busy = false, locating = false;
+  bool busy = false;
   Map<String, String> fields = {};
   String? err;
 
-  Future<void> locate() async {
-    setState(() => locating = true);
-    try {
-      final p = await currentPosition();
-      setState(() {
-        lat = p.$1;
-        lng = p.$2;
-      });
-    } catch (e) {
-      if (mounted) toast(context, '$e', error: true);
-    } finally {
-      if (mounted) setState(() => locating = false);
-    }
+  Future<void> pickOnMap() async {
+    final hasPos = lat != null && lng != null;
+    final p = await pickPlace(context, context.session.api, title: 'Emplacement de l’adresse', notes: false, confirm: 'Utiliser cette adresse',
+        initial: hasPos ? Place(title: c['address']!.text, commune: c['commune']!.text, lat: lat!, lng: lng!) : null);
+    if (p == null) return;
+    setState(() {
+      c['address']!.text = p.label;
+      c['commune']!.text = p.commune ?? c['commune']!.text;
+      lat = p.hasPoint ? p.lat : null;
+      lng = p.hasPoint ? p.lng : null;
+    });
   }
 
   Future<void> save() async {
@@ -1008,17 +992,21 @@ class _AddressEditScreenState extends State<AddressEditScreen> {
       children: [
         if (err != null) Alert(err!, tone: Tone.error),
         Field('Nom de l’adresse', controller: c['label'], required: true, hint: 'Domicile, Travail…', error: fields['label']),
-        Field('Commune', controller: c['commune'], required: true, hint: 'Ex. Cocody', error: fields['commune']),
-        Field('Adresse', controller: c['address'], required: true, hint: 'Quartier, rue', error: fields['address']),
+        Box(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+          child: AddressRow(
+            color: C.primary,
+            caption: lat != null ? 'Adresse · position enregistrée' : 'Adresse',
+            text: c['address']!.text.isEmpty ? 'Choisir sur la carte' : c['address']!.text,
+            sub: c['commune']!.text,
+            error: fields['address'] ?? fields['commune'] ?? fields['lat'],
+            onTap: pickOnMap,
+          ),
+        ),
         Field('Repère (facultatif)', controller: c['landmark'], hint: 'Ex. face à la pharmacie', error: fields['landmark']),
         Field('Contact sur place (facultatif)', controller: c['contact_name'], error: fields['contact_name']),
         Field('Téléphone (facultatif)', controller: c['phone'], keyboard: TextInputType.phone, error: fields['phone']),
         Field('Instructions (facultatif)', controller: c['notes'], error: fields['notes']),
-        Box(
-          color: lat != null ? C.successSoft : C.surface,
-          child: Text(lat != null ? 'Position GPS enregistrée pour cette adresse.' : 'Facultatif : enregistrez la position GPS si vous êtes sur place.'),
-        ),
-        Btn(lat != null ? 'Actualiser la position' : 'Me géolocaliser', kind: K.o, icon: Icons.my_location, loading: locating, onPressed: locate),
         SwitchListTile(contentPadding: EdgeInsets.zero, value: def, activeThumbColor: C.primary, onChanged: (v) => setState(() => def = v), title: const Text('Adresse par défaut')),
       ],
     ),
@@ -1126,7 +1114,20 @@ class _RecipientEditScreenState extends State<RecipientEditScreen> {
   late final c = {
     for (final k in ['first_name', 'last_name', 'phone', 'commune', 'address', 'landmark', 'notes']) k: TextEditingController(text: widget.initial?[k] == null ? (k == 'phone' ? '+225' : '') : '${widget.initial![k]}'),
   };
+  late double? lat = (widget.initial?['lat'] as num?)?.toDouble(), lng = (widget.initial?['lng'] as num?)?.toDouble();
   bool busy = false;
+
+  Future<void> pickOnMap() async {
+    final p = await pickPlace(context, context.session.api, title: 'Adresse du destinataire', notes: false, search: c['address']!.text.isEmpty, confirm: 'Utiliser cette adresse',
+        initial: lat != null && lng != null ? Place(title: c['address']!.text, commune: c['commune']!.text, lat: lat!, lng: lng!) : null);
+    if (p == null) return;
+    setState(() {
+      c['address']!.text = p.label;
+      c['commune']!.text = p.commune ?? c['commune']!.text;
+      lat = p.hasPoint ? p.lat : null;
+      lng = p.hasPoint ? p.lng : null;
+    });
+  }
   Map<String, String> fields = {};
   String? err;
 
@@ -1136,7 +1137,7 @@ class _RecipientEditScreenState extends State<RecipientEditScreen> {
       err = null;
       fields = {};
     });
-    final body = {for (final k in c.keys) k: c[k]!.text.trim().isEmpty ? null : c[k]!.text.trim()};
+    final body = <String, dynamic>{for (final k in c.keys) k: c[k]!.text.trim().isEmpty ? null : c[k]!.text.trim(), 'lat': lat, 'lng': lng};
     body['phone'] = c['phone']!.text.replaceAll(' ', '');
     try {
       final id = widget.initial?['id'];
@@ -1171,8 +1172,20 @@ class _RecipientEditScreenState extends State<RecipientEditScreen> {
         Field('Prénom', controller: c['first_name'], required: true, error: fields['first_name']),
         Field('Nom (facultatif)', controller: c['last_name'], error: fields['last_name']),
         Field('Téléphone', controller: c['phone'], required: true, keyboard: TextInputType.phone, error: fields['phone']),
-        Field('Commune (facultatif)', controller: c['commune'], error: fields['commune']),
-        Field('Adresse (facultatif)', controller: c['address'], error: fields['address']),
+        Box(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+          child: AddressRow(
+            color: C.primary,
+            caption: 'Adresse de livraison (facultatif)',
+            text: c['address']!.text.isEmpty ? 'Choisir sur la carte' : c['address']!.text,
+            sub: c['commune']!.text,
+            error: fields['address'] ?? fields['commune'] ?? fields['lat'],
+            onTap: pickOnMap,
+            trailing: c['address']!.text.isEmpty
+                ? null
+                : IconButton(tooltip: 'Retirer l’adresse', icon: const Icon(Icons.close), onPressed: () => setState(() => [c['address']!.clear(), c['commune']!.clear(), lat = null, lng = null])),
+          ),
+        ),
         Field('Repère (facultatif)', controller: c['landmark'], error: fields['landmark']),
         Field('Instructions de remise (facultatif)', controller: c['notes'], error: fields['notes']),
       ],

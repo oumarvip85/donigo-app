@@ -1,13 +1,14 @@
 import 'dart:async';
 
 import 'package:flutter/services.dart';
-import 'package:geolocator/geolocator.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../core/api.dart';
 import '../core/files.dart';
+import '../core/geo.dart';
 import '../core/theme.dart';
 import '../core/ui.dart';
 import '../router.dart';
@@ -141,7 +142,8 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
   Map? cfg;
   Object? loadErr;
   String size = 'small', pay = 'cash_delivery';
-  bool fragile = false, later = false, busy = false, locating = false, code = false, remember = false;
+  bool fragile = false, later = false, busy = false, locating = false, code = false, remember = false, contactEdit = false;
+  GeoConfig? geo;
   String? category;
   double? dLat, dLng;
   double? lat, lng;
@@ -161,19 +163,20 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
   }
 
   Future<void> load() async {
+    final api = context.session.api;
     try {
-      final r = await context.session.api.get('/sender/config') as Map;
+      final r = await api.get('/sender/config') as Map;
+      geo = await GeoConfig.load(api);
       Map? prev;
-      if (widget.from != null) prev = ((await context.session.api.get('/sender/requests/${widget.from}')) as Map)['data'] as Map;
+      if (widget.from != null) prev = ((await api.get('/sender/requests/${widget.from}')) as Map)['data'] as Map;
       Map? home;
       if (prev == null) {
-        final a = ((await context.session.api.get('/sender/addresses')) as Map)['data'] as List;
+        final a = ((await api.get('/sender/addresses')) as Map)['data'] as List;
         home = a.cast<Map?>().firstWhere((x) => x?['is_default'] == true, orElse: () => null);
       }
       setState(() {
         cfg = r['data'] as Map;
         loadErr = null;
-        if (home != null) usePickup(home);
         if (prev != null) {
           final p = prev['pickup'] as Map, d = prev['dropoff'] as Map, pa = prev['parcel'] as Map;
           c['pickup_label']!.text = '${p['label']}';
@@ -188,6 +191,8 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
           c['recipient_name']!.text = '${d['recipient'] ?? ''}';
           c['recipient_phone']!.text = '${d['phone'] ?? '+225'}';
           c['dropoff_notes']!.text = '${d['notes'] ?? ''}';
+          dLat = (d['lat'] as num?)?.toDouble();
+          dLng = (d['lng'] as num?)?.toDouble();
           c['parcel_description']!.text = '${pa['description'] ?? ''}';
           size = '${pa['size'] ?? 'small'}';
           fragile = pa['fragile'] == true;
@@ -195,6 +200,7 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
           code = prev['delivery_code_required'] == true;
         }
       });
+      if (prev == null) autoLocate(home);
     } catch (e) {
       setState(() => loadErr = e);
     }
@@ -225,6 +231,10 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
     if (r['address'] != null) c['dropoff_label']!.text = [r['address'], if (r['landmark'] != null) r['landmark']].join(', ');
     if (r['commune'] != null) c['dropoff_commune']!.text = '${r['commune']}';
     if (r['notes'] != null) c['dropoff_notes']!.text = '${r['notes']}';
+    if (r['address'] != null) {
+      dLat = (r['lat'] as num?)?.toDouble();
+      dLng = (r['lng'] as num?)?.toDouble();
+    }
     remember = false;
   }
 
@@ -237,24 +247,55 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
     ),
   );
 
-  Future<void> locate() async {
+  /// Collecte = position actuelle (GPS + adresse), sinon adresse par défaut.
+  Future<void> autoLocate(Map? home) async {
     setState(() => locating = true);
     try {
-      if (!await Geolocator.isLocationServiceEnabled()) throw 'Localisation désactivée : activez le GPS.';
-      var p = await Geolocator.checkPermission();
-      if (p == LocationPermission.denied) p = await Geolocator.requestPermission();
-      if (p == LocationPermission.denied || p == LocationPermission.deniedForever) throw 'Autorisez l’accès à votre position.';
-      final pos = await Geolocator.getCurrentPosition(locationSettings: const LocationSettings(accuracy: LocationAccuracy.high, timeLimit: Duration(seconds: 20)));
-      setState(() {
-        lat = pos.latitude;
-        lng = pos.longitude;
-        accuracy = pos.accuracy.round();
-      });
+      final p = await locateMe(context.session.api);
+      if (mounted && c['pickup_label']!.text.isEmpty) setState(() => setPickup(p));
     } catch (e) {
-      if (mounted) toast(context, e is String ? e : 'Position introuvable : réessayez.', error: true);
+      if (!mounted) return;
+      if (home != null && c['pickup_label']!.text.isEmpty) {
+        setState(() => usePickup(home));
+      } else {
+        toast(context, '$e', error: true);
+      }
     } finally {
       if (mounted) setState(() => locating = false);
     }
+  }
+
+  void setPickup(Place p) {
+    c['pickup_label']!.text = p.label;
+    c['pickup_commune']!.text = p.commune ?? '';
+    if ((p.notes ?? '').isNotEmpty) c['pickup_notes']!.text = p.notes!;
+    lat = p.hasPoint ? p.lat : null;
+    lng = p.hasPoint ? p.lng : null;
+    accuracy = p.gps ? p.accuracy : null;
+  }
+
+  void setDropoff(Place p) {
+    c['dropoff_label']!.text = p.label;
+    c['dropoff_commune']!.text = p.commune ?? '';
+    if ((p.notes ?? '').isNotEmpty) c['dropoff_notes']!.text = p.notes!;
+    dLat = p.hasPoint ? p.lat : null;
+    dLng = p.hasPoint ? p.lng : null;
+  }
+
+  Place? _current(String k, double? la, double? ln) => c['${k}_label']!.text.isEmpty
+      ? null
+      : Place(title: c['${k}_label']!.text, commune: c['${k}_commune']!.text, lat: la ?? 0, lng: ln ?? 0, notes: c['${k}_notes']!.text);
+
+  Future<void> pickPickup() async {
+    final p = await pickPlace(context, context.session.api, title: 'Lieu de collecte', initial: _current('pickup', lat, lng), confirm: 'Confirmer la collecte');
+    if (p != null) setState(() => setPickup(p));
+  }
+
+  Future<void> pickDropoff() async {
+    final cur = _current('dropoff', dLat, dLng);
+    final p = await pickPlace(context, context.session.api,
+        title: 'Lieu de livraison', initial: cur, near: lat != null ? LatLng(lat!, lng!) : null, search: cur == null, confirm: 'Confirmer la livraison');
+    if (p != null) setState(() => setDropoff(p));
   }
 
   Future<void> pickWhen() async {
@@ -267,7 +308,10 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
   }
 
   Future<void> submit() async {
+    if (c['pickup_label']!.text.isEmpty) return setState(() => err = 'Choisissez le lieu de collecte.');
+    if (c['dropoff_label']!.text.isEmpty) return setState(() => err = 'Choisissez le lieu de livraison.');
     if (later && when == null) return setState(() => err = 'Choisissez la date et l’heure de collecte.');
+    final api = context.session.api;
     setState(() {
       busy = true;
       err = null;
@@ -275,7 +319,7 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
     });
     String? v(String k) => c[k]!.text.trim().isEmpty ? null : c[k]!.text.trim();
     try {
-      final r = await context.session.api.post('/sender/requests', {
+      final r = await api.post('/sender/requests', {
         'pickup_label': v('pickup_label'), 'pickup_commune': v('pickup_commune'), 'pickup_lat': lat, 'pickup_lng': lng,
         'pickup_contact': v('pickup_contact'), 'pickup_phone': c['pickup_phone']!.text.replaceAll(' ', ''), 'pickup_notes': v('pickup_notes'),
         'dropoff_label': v('dropoff_label'), 'dropoff_commune': v('dropoff_commune'), 'dropoff_lat': dLat, 'dropoff_lng': dLng, 'recipient_name': v('recipient_name'),
@@ -288,9 +332,9 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
       }) as Map;
       if (remember && v('recipient_name') != null) {
         final parts = v('recipient_name')!.split(' ');
-        await context.session.api.post('/sender/recipients', {
+        await api.post('/sender/recipients', {
           'first_name': parts.first, 'last_name': parts.length > 1 ? parts.sublist(1).join(' ') : null, 'phone': c['recipient_phone']!.text.replaceAll(' ', ''),
-          'commune': v('dropoff_commune'), 'address': v('dropoff_label'), 'notes': v('dropoff_notes'),
+          'commune': v('dropoff_commune'), 'address': v('dropoff_label'), 'notes': v('dropoff_notes'), 'lat': dLat, 'lng': dLng,
         }).catchError((_) => null); // demande déjà créée : l'enregistrement du contact est facultatif
       }
       if (mounted) context.pushReplacement('/demandes/${(r['data'] as Map)['id']}');
@@ -319,40 +363,49 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
               bottom: Btn(later ? 'Réserver un livreur' : 'Trouver un livreur', loading: busy, onPressed: submit),
               children: [
                 if (err != null) Alert(err!, tone: Tone.error),
-                _section('Collecte'),
+                if (geo?.available == true) ...[
+                  RouteMap(cfg: geo!, from: lat != null ? LatLng(lat!, lng!) : null, to: dLat != null ? LatLng(dLat!, dLng!) : null, height: 190),
+                  const SizedBox(height: 8),
+                ],
                 Box(
-                  color: lat != null ? C.successSoft : C.surface,
-                  child: Row(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                  child: Column(
                     children: [
-                      Icon(lat != null ? Icons.my_location : Icons.location_searching, color: lat != null ? C.success : C.muted),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(lat != null
-                            ? 'Position de collecte enregistrée (précision ${accuracy ?? '?'} m). Les livreurs les plus proches seront sollicités en premier.'
-                            : 'Utilisez votre position actuelle si le colis est récupéré là où vous êtes : la recherche commence par les livreurs les plus proches.'),
+                      AddressRow(
+                        color: C.success,
+                        caption: lat != null && accuracy != null ? 'Collecte · ma position (± $accuracy m)' : 'Collecte',
+                        text: c['pickup_label']!.text.isEmpty ? 'Choisir le lieu de collecte' : c['pickup_label']!.text,
+                        sub: c['pickup_commune']!.text,
+                        loading: locating,
+                        error: fields['pickup_label'] ?? fields['pickup_commune'] ?? fields['pickup_lat'],
+                        onTap: pickPickup,
+                      ),
+                      const Divider(height: 1),
+                      AddressRow(
+                        color: C.primary,
+                        caption: 'Livraison',
+                        text: c['dropoff_label']!.text.isEmpty ? 'Où livrer le colis ?' : c['dropoff_label']!.text,
+                        sub: c['dropoff_commune']!.text,
+                        error: fields['dropoff_label'] ?? fields['dropoff_commune'] ?? fields['dropoff_lat'],
+                        onTap: pickDropoff,
                       ),
                     ],
                   ),
                 ),
-                Row(
-                  children: [
-                    Expanded(child: Btn(lat != null ? 'Actualiser ma position' : 'Me géolocaliser', kind: K.o, icon: Icons.my_location, loading: locating, onPressed: locate)),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Btn('Adresse enregistrée', kind: K.o, icon: Icons.bookmark_outline, onPressed: () async {
-                        final a = await context.push<Map>('/adresses?choisir=1');
-                        if (a != null) setState(() => usePickup(a));
-                      }),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Field('Adresse de collecte', controller: c['pickup_label'], required: true, hint: 'Quartier, rue, repère', error: fields['pickup_label']),
-                Field('Commune de collecte', controller: c['pickup_commune'], required: true, hint: 'Ex. Cocody', error: fields['pickup_commune']),
-                Field('Contact à la collecte', controller: c['pickup_contact'], required: true, error: fields['pickup_contact']),
-                Field('Téléphone à la collecte', controller: c['pickup_phone'], required: true, keyboard: TextInputType.phone, error: fields['pickup_phone']),
-                Field('Indications pour le livreur (facultatif)', controller: c['pickup_notes'], error: fields['pickup_notes']),
-                _section('Destinataire et livraison'),
+                if (!contactEdit && fields['pickup_contact'] == null && fields['pickup_phone'] == null && c['pickup_contact']!.text.trim().isNotEmpty)
+                  Row(
+                    children: [
+                      const Icon(Icons.person_outline, size: 18, color: C.muted),
+                      const SizedBox(width: 6),
+                      Expanded(child: Text('Remis par ${c['pickup_contact']!.text} · ${c['pickup_phone']!.text}', style: const TextStyle(color: C.muted))),
+                      TextButton(onPressed: () => setState(() => contactEdit = true), child: const Text('Modifier')),
+                    ],
+                  )
+                else ...[
+                  Field('Contact à la collecte', controller: c['pickup_contact'], required: true, error: fields['pickup_contact']),
+                  Field('Téléphone à la collecte', controller: c['pickup_phone'], required: true, keyboard: TextInputType.phone, error: fields['pickup_phone']),
+                ],
+                _section('Destinataire'),
                 Row(
                   children: [
                     Expanded(
@@ -361,21 +414,11 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
                         if (r != null) setState(() => useRecipient(r));
                       }),
                     ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Btn('Adresse enregistrée', kind: K.o, icon: Icons.bookmark_outline, onPressed: () async {
-                        final a = await context.push<Map>('/adresses?choisir=1');
-                        if (a != null) setState(() => useDropoff(a));
-                      }),
-                    ),
                   ],
                 ),
                 const SizedBox(height: 12),
-                Field('Adresse de livraison', controller: c['dropoff_label'], required: true, hint: 'Quartier, rue, repère', error: fields['dropoff_label']),
-                Field('Commune de livraison', controller: c['dropoff_commune'], required: true, hint: 'Ex. Marcory', error: fields['dropoff_commune']),
                 Field('Nom du destinataire', controller: c['recipient_name'], required: true, error: fields['recipient_name']),
                 Field('Téléphone du destinataire', controller: c['recipient_phone'], required: true, keyboard: TextInputType.phone, error: fields['recipient_phone']),
-                Field('Indications de livraison (facultatif)', controller: c['dropoff_notes'], error: fields['dropoff_notes']),
                 CheckboxListTile(
                   contentPadding: EdgeInsets.zero,
                   controlAffinity: ListTileControlAffinity.leading,

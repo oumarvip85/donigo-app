@@ -1,0 +1,256 @@
+<?php
+
+namespace App\Support;
+
+use App\Models\IntegrationConfig;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
+
+/**
+ * Recherche d'adresses limitée à la Côte d'Ivoire, via le fournisseur configuré dans Intégrations > Cartographie.
+ * La clé serveur reste côté serveur ; l'application ne reçoit que les clés publiques restreintes (affichage de carte).
+ * Aucune adresse inventée : sans fournisseur configuré, l'appelant reçoit maps_unavailable et garde la saisie manuelle.
+ */
+class Geo
+{
+    /** Emprise de la Côte d'Ivoire (avec marge) : tout point hors de cette boîte est refusé. */
+    public const BOX = ['lat' => [4.2, 10.8], 'lng' => [-8.7, -2.4]];
+
+    /** Centre par défaut (Plateau, Abidjan) quand la position est inconnue. */
+    public const CENTER = [5.3236, -4.0237];
+
+    public static function inCi(float $lat, float $lng): bool
+    {
+        return $lat >= self::BOX['lat'][0] && $lat <= self::BOX['lat'][1] && $lng >= self::BOX['lng'][0] && $lng <= self::BOX['lng'][1];
+    }
+
+    /** @return array{0:string,1:array}|null [fournisseur, secrets] */
+    public static function provider(): ?array
+    {
+        $i = IntegrationConfig::where('key', 'maps')->first();
+        if (! $i || ! in_array($i->provider, ['google', 'mapbox'], true) || in_array($i->status, ['not_configured', 'disabled'], true)) {
+            return null;
+        }
+        $s = $i->secrets();
+
+        return empty($s['server_key']) ? null : [$i->provider, $s];
+    }
+
+    /** Configuration d'affichage pour les applications : fournisseur et clé publique de la plateforme demandée. */
+    public static function clientConfig(string $platform): array
+    {
+        $p = self::provider();
+        $key = $p ? ($p[1][$platform.'_key'] ?? null) : null;
+        if ($p && $p[0] === 'mapbox' && ! $key) {
+            $key = $p[1]['web_key'] ?? null; // jeton public Mapbox (pk.) utilisable partout
+        }
+
+        return [
+            'available' => (bool) $p, 'provider' => $p[0] ?? null, 'tiles_key' => $key,
+            'country' => 'CI', 'center' => ['lat' => self::CENTER[0], 'lng' => self::CENTER[1]],
+            'bounds' => ['south' => self::BOX['lat'][0], 'north' => self::BOX['lat'][1], 'west' => self::BOX['lng'][0], 'east' => self::BOX['lng'][1]],
+        ];
+    }
+
+    /** Suggestions en direct. Chaque entrée : id, title, subtitle, et lat/lng quand le fournisseur les donne d'emblée. */
+    public static function suggest(string $q, ?float $lat, ?float $lng, ?string $session): array
+    {
+        [$prov, $s] = self::need();
+        $near = $lat !== null && $lng !== null && self::inCi($lat, $lng) ? [$lat, $lng] : null;
+        $ck = 'geo:s:'.md5($prov.'|'.mb_strtolower($q).'|'.($near ? round($near[0], 2).','.round($near[1], 2) : '-'));
+
+        return Cache::remember($ck, 600, fn () => $prov === 'google' ? self::googleSuggest($s['server_key'], $q, $near, $session) : self::mapboxSuggest($s['server_key'], $q, $near));
+    }
+
+    /** Détails d'une suggestion : adresse normalisée et coordonnées. */
+    public static function place(string $id, ?string $session): array
+    {
+        [$prov, $s] = self::need();
+        if ($prov === 'mapbox' || str_starts_with($id, 'geo:')) {
+            [$lat, $lng] = array_map('floatval', explode(',', substr($id, 4)) + [0, 0]);
+
+            return self::reverse($lat, $lng);
+        }
+
+        return Cache::remember('geo:p:'.md5($id), 3600, fn () => self::googlePlace($s['server_key'], $id, $session));
+    }
+
+    /** Adresse d'un point GPS (géocodage inverse). */
+    public static function reverse(float $lat, float $lng): array
+    {
+        if (! self::inCi($lat, $lng)) {
+            throw new GeoException('outside_ci', 'Position hors de Côte d\'Ivoire : le service n\'est disponible qu\'en Côte d\'Ivoire.', 422);
+        }
+        [$prov, $s] = self::need();
+        $ck = 'geo:r:'.$prov.':'.round($lat, 4).','.round($lng, 4);
+
+        return Cache::remember($ck, 86400, fn () => $prov === 'google' ? self::googleReverse($s['server_key'], $lat, $lng) : self::mapboxReverse($s['server_key'], $lat, $lng));
+    }
+
+    private static function need(): array
+    {
+        return self::provider() ?? throw new GeoException('maps_unavailable', 'Cartographie non configurée : saisissez l\'adresse manuellement.', 503);
+    }
+
+    private static function fail(string $why): never
+    {
+        report(new \RuntimeException('Geo: '.$why));
+
+        throw new GeoException('maps_error', 'Recherche d\'adresse momentanément indisponible. Réessayez ou saisissez l\'adresse.', 502);
+    }
+
+    // ---- Google ----
+
+    private static function googleSuggest(string $key, string $q, ?array $near, ?string $session): array
+    {
+        $body = ['input' => $q, 'includedRegionCodes' => ['ci'], 'languageCode' => 'fr', 'regionCode' => 'ci'];
+        if ($near) {
+            $body['locationBias'] = ['circle' => ['center' => ['latitude' => $near[0], 'longitude' => $near[1]], 'radius' => 30000.0]];
+            $body['origin'] = ['latitude' => $near[0], 'longitude' => $near[1]];
+        }
+        if ($session) {
+            $body['sessionToken'] = $session;
+        }
+        $r = Http::timeout(8)->withHeaders(['X-Goog-Api-Key' => $key])->post('https://places.googleapis.com/v1/places:autocomplete', $body);
+        if ($r->ok()) {
+            return collect($r->json('suggestions') ?? [])->pluck('placePrediction')->filter()->take(8)->map(fn ($p) => [
+                'id' => $p['placeId'],
+                'title' => $p['structuredFormat']['mainText']['text'] ?? $p['text']['text'] ?? '',
+                'subtitle' => self::stripCountry($p['structuredFormat']['secondaryText']['text'] ?? ''),
+                'distance_m' => $p['distanceMeters'] ?? null,
+            ])->values()->all();
+        }
+        // Places API non activée : repli sur le géocodage (moins de résultats, coordonnées directes).
+        $g = Http::timeout(8)->get('https://maps.googleapis.com/maps/api/geocode/json', ['address' => $q, 'components' => 'country:CI', 'language' => 'fr', 'key' => $key])->json();
+        if (! in_array($g['status'] ?? '', ['OK', 'ZERO_RESULTS'], true)) {
+            self::fail('google autocomplete HTTP '.$r->status().' / geocode '.($g['status'] ?? '?'));
+        }
+
+        return collect($g['results'] ?? [])->take(6)->map(function ($x) {
+            $a = self::googleAddress($x);
+
+            return ['id' => 'geo:'.$a['lat'].','.$a['lng'], 'title' => $a['title'], 'subtitle' => $a['subtitle'], 'lat' => $a['lat'], 'lng' => $a['lng'], 'commune' => $a['commune']];
+        })->filter(fn ($x) => self::inCi($x['lat'], $x['lng']))->values()->all();
+    }
+
+    private static function googlePlace(string $key, string $id, ?string $session): array
+    {
+        if (! preg_match('/^[A-Za-z0-9_-]{10,300}$/', $id)) {
+            throw new GeoException('validation_failed', 'Lieu inconnu.', 422);
+        }
+        $r = Http::timeout(8)->withHeaders(['X-Goog-Api-Key' => $key, 'X-Goog-FieldMask' => 'id,displayName,formattedAddress,location,addressComponents'])
+            ->get('https://places.googleapis.com/v1/places/'.$id, array_filter(['languageCode' => 'fr', 'sessionToken' => $session]));
+        if (! $r->ok()) {
+            self::fail('google place HTTP '.$r->status());
+        }
+        $p = $r->json();
+        $lat = (float) ($p['location']['latitude'] ?? 0);
+        $lng = (float) ($p['location']['longitude'] ?? 0);
+        if (! self::inCi($lat, $lng)) {
+            throw new GeoException('outside_ci', 'Adresse hors de Côte d\'Ivoire.', 422);
+        }
+        $comps = collect($p['addressComponents'] ?? [])->map(fn ($c) => ['long_name' => $c['longText'] ?? '', 'types' => $c['types'] ?? []])->all();
+        $commune = self::commune($comps);
+        $title = $p['displayName']['text'] ?? self::street($comps) ?? $commune ?? 'Position sélectionnée';
+
+        return self::out($title, self::stripCountry($p['formattedAddress'] ?? ''), $commune, $lat, $lng);
+    }
+
+    private static function googleReverse(string $key, float $lat, float $lng): array
+    {
+        $g = Http::timeout(8)->get('https://maps.googleapis.com/maps/api/geocode/json', ['latlng' => $lat.','.$lng, 'language' => 'fr', 'key' => $key])->json();
+        if (($g['status'] ?? '') === 'ZERO_RESULTS') {
+            return self::out('Position sélectionnée', '', null, $lat, $lng);
+        }
+        if (($g['status'] ?? '') !== 'OK') {
+            self::fail('google reverse '.($g['status'] ?? '?'));
+        }
+        $best = collect($g['results'])->first(fn ($x) => ! array_intersect($x['types'] ?? [], ['plus_code'])) ?? $g['results'][0];
+        $a = self::googleAddress($best);
+        // À Abidjan la commune est une « sublocality » souvent absente du résultat le plus précis : la chercher dans tous.
+        $a['commune'] = collect($g['results'])->map(fn ($x) => self::commune($x['address_components'] ?? [], true))->filter()->first() ?? $a['commune'];
+
+        return self::out($a['title'], $a['subtitle'], $a['commune'], $lat, $lng);
+    }
+
+    private static function googleAddress(array $x): array
+    {
+        $comps = $x['address_components'] ?? [];
+        $commune = self::commune($comps);
+        $title = self::street($comps) ?? $commune ?? 'Position sélectionnée';
+        $sub = self::stripCountry($x['formatted_address'] ?? '');
+
+        return ['title' => $title, 'subtitle' => $sub, 'commune' => $commune, 'lat' => (float) $x['geometry']['location']['lat'], 'lng' => (float) $x['geometry']['location']['lng']];
+    }
+
+    private static function street(array $comps): ?string
+    {
+        $get = fn (string $t) => collect($comps)->first(fn ($c) => in_array($t, $c['types'] ?? [], true))['long_name'] ?? null;
+        $route = $get('route');
+        $name = $get('point_of_interest') ?? $get('establishment') ?? $get('premise');
+        $hood = $get('neighborhood') ?? $get('sublocality_level_2');
+
+        return $name ?? ($route ? trim(($get('street_number') ?? '').' '.$route) : null) ?? $hood;
+    }
+
+    private static function commune(array $comps, bool $subOnly = false): ?string
+    {
+        foreach ($subOnly ? ['sublocality_level_1', 'sublocality'] : ['sublocality_level_1', 'sublocality', 'locality', 'administrative_area_level_3', 'administrative_area_level_2'] as $t) {
+            foreach ($comps as $c) {
+                if (in_array($t, $c['types'] ?? [], true) && ($c['long_name'] ?? '') !== '') {
+                    return $c['long_name'];
+                }
+            }
+        }
+
+        return null;
+    }
+
+    // ---- Mapbox ----
+
+    private static function mapboxSuggest(string $key, string $q, ?array $near): array
+    {
+        $r = Http::timeout(8)->get('https://api.mapbox.com/search/geocode/v6/forward', array_filter([
+            'q' => $q, 'country' => 'ci', 'language' => 'fr', 'autocomplete' => 'true', 'limit' => 8, 'access_token' => $key,
+            'proximity' => $near ? $near[1].','.$near[0] : null,
+        ]));
+        if (! $r->ok()) {
+            self::fail('mapbox forward HTTP '.$r->status());
+        }
+
+        return collect($r->json('features') ?? [])->map(function ($f) {
+            [$lng, $lat] = $f['geometry']['coordinates'];
+            $p = $f['properties'] ?? [];
+
+            return ['id' => 'geo:'.$lat.','.$lng, 'title' => $p['name'] ?? '', 'subtitle' => self::stripCountry($p['place_formatted'] ?? ''), 'lat' => (float) $lat, 'lng' => (float) $lng, 'commune' => self::mapboxCommune($p)];
+        })->filter(fn ($x) => self::inCi($x['lat'], $x['lng']))->values()->all();
+    }
+
+    private static function mapboxReverse(string $key, float $lat, float $lng): array
+    {
+        $r = Http::timeout(8)->get('https://api.mapbox.com/search/geocode/v6/reverse', ['longitude' => $lng, 'latitude' => $lat, 'country' => 'ci', 'language' => 'fr', 'limit' => 1, 'access_token' => $key]);
+        if (! $r->ok()) {
+            self::fail('mapbox reverse HTTP '.$r->status());
+        }
+        $p = $r->json('features.0.properties');
+
+        return $p ? self::out($p['name'] ?? 'Position sélectionnée', self::stripCountry($p['place_formatted'] ?? ''), self::mapboxCommune($p), $lat, $lng) : self::out('Position sélectionnée', '', null, $lat, $lng);
+    }
+
+    private static function mapboxCommune(array $p): ?string
+    {
+        $c = $p['context'] ?? [];
+
+        return $c['locality']['name'] ?? $c['place']['name'] ?? $c['district']['name'] ?? null;
+    }
+
+    private static function stripCountry(string $s): string
+    {
+        return trim(preg_replace('/,?\s*(Côte d[\'’]Ivoire|Cote d[\'’]Ivoire|Ivory Coast)\s*$/iu', '', $s), ', ');
+    }
+
+    private static function out(string $title, string $sub, ?string $commune, float $lat, float $lng): array
+    {
+        return ['title' => $title, 'subtitle' => $sub, 'commune' => $commune, 'label' => $sub !== '' && ! str_contains($sub, $title) ? $title.', '.$sub : ($sub ?: $title), 'lat' => round($lat, 7), 'lng' => round($lng, 7)];
+    }
+}

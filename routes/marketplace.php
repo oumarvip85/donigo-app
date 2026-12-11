@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\Courier\CourierController as Cou;
 use App\Http\Controllers\Api\Courier\SenderAccountController as Acc;
 use App\Http\Controllers\Api\Courier\SenderController as Snd;
+use App\Http\Controllers\Api\GeoController as Geo;
 use Illuminate\Support\Facades\Route;
 
 // Préfixe /api/v1 — place de marché (D25–D30). Jetons porteurs ; livreur et expéditeur dérivés du compte.
@@ -13,6 +14,10 @@ Route::prefix('courier')->group(function () {
     Route::post('auth/forgot', [\App\Http\Controllers\Api\AuthController::class, 'forgot'])->middleware('throttle:5,1,marketplace:auth-forgot');
     Route::middleware('token:courier')->group(function () {
         Route::get('me', [Cou::class, 'show']);
+        Route::get('geo/config', [Geo::class, 'config']);
+        Route::get('geo/suggest', [Geo::class, 'suggest'])->middleware('throttle:90,1,marketplace:c-geo');
+        Route::get('geo/place', [Geo::class, 'place'])->middleware('throttle:60,1,marketplace:c-geo-place');
+        Route::get('geo/reverse', [Geo::class, 'reverse'])->middleware('throttle:60,1,marketplace:c-geo-rev');
         Route::post('logout', [Cou::class, 'logout']);
         Route::post('verify', [Cou::class, 'verify'])->middleware('throttle:10,1,marketplace:verify');
         Route::post('resend', [Cou::class, 'resend'])->middleware('throttle:5,1,marketplace:resend');
@@ -39,6 +44,10 @@ Route::prefix('courier')->group(function () {
 
 Route::prefix('sender')->middleware('token:sender')->group(function () {
     Route::get('config', [Snd::class, 'config']);
+    Route::get('geo/config', [Geo::class, 'config']);
+    Route::get('geo/suggest', [Geo::class, 'suggest'])->middleware('throttle:90,1,marketplace:s-geo');
+    Route::get('geo/place', [Geo::class, 'place'])->middleware('throttle:60,1,marketplace:s-geo-place');
+    Route::get('geo/reverse', [Geo::class, 'reverse'])->middleware('throttle:60,1,marketplace:s-geo-rev');
     Route::get('requests', [Snd::class, 'index'])->middleware('throttle:120,1,marketplace:requests');
     Route::post('requests', [Snd::class, 'store'])->middleware('throttle:20,1,marketplace:requests');
     Route::get('requests/{id}', [Snd::class, 'show'])->middleware('throttle:120,1,marketplace:requests-id');
