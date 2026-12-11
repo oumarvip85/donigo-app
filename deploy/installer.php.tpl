@@ -9,6 +9,7 @@ $app = $home.'/donigo_app';
 $stage = __DIR__.'/__STAGE__';
 $step = $_GET['step'] ?? 'check';
 function rrmdir($d) { if (!is_dir($d) || is_link($d)) { @unlink($d); return; } foreach (array_diff(scandir($d), ['.', '..']) as $f) rrmdir("$d/$f"); @rmdir($d); }
+function pub($app) { foreach (['.htaccess', 'favicon.ico', 'robots.txt'] as $f) copy($app.'/public/'.$f, __DIR__.'/'.$f); foreach (['build', 'entreprise'] as $d) { rrmdir(__DIR__.'/'.$d); if (is_dir($app.'/public/'.$d)) rcopy($app.'/public/'.$d, __DIR__.'/'.$d); } }
 function rcopy($s, $t) { if (is_dir($s)) { @mkdir($t, 0755, true); foreach (array_diff(scandir($s), ['.', '..']) as $f) rcopy("$s/$f", "$t/$f"); } else { copy($s, $t); } }
 $out = ['step' => $step];
 if ($step === 'check') {
@@ -33,10 +34,11 @@ if ($step === 'check') {
   }
   rename($new, $app);
   // fichiers publics vers la racine web
-  foreach (['.htaccess', 'favicon.ico', 'robots.txt'] as $f) copy($app.'/public/'.$f, __DIR__.'/'.$f);
-  rrmdir(__DIR__.'/build'); rcopy($app.'/public/build', __DIR__.'/build');
+  pub($app);
   file_put_contents(__DIR__.'/index.php', "<?php\nuse Illuminate\\Http\\Request;\ndefine('LARAVEL_START', microtime(true));\n\$base = '$app';\nif (file_exists(\$m = \$base.'/storage/framework/maintenance.php')) { require \$m; }\nrequire \$base.'/vendor/autoload.php';\n\$app = require_once \$base.'/bootstrap/app.php';\n\$app->usePublicPath(__DIR__);\n\$app->handleRequest(Request::capture());\n");
   $out += ['ok' => true, 'previous' => $prev];
+} elseif ($step === 'public') {
+  pub($app); $out += ['ok' => true];
 } elseif ($step === 'log') {
   $fs = glob($app.'/storage/logs/*.log'); rsort($fs);
   $out += ['files' => $fs, 'errors' => $fs ? array_slice(array_map(fn($l) => mb_substr($l, 0, 700), preg_grep('/\.(ERROR|CRITICAL|ALERT|EMERGENCY):/', file($fs[0]))), -6) : null, 'perms' => substr(sprintf('%o', fileperms($app.'/storage')), -4)];
@@ -69,7 +71,7 @@ if ($step === 'check') {
   rrmdir($prevs[0].'/storage'); rcopy($app.'/storage', $prevs[0].'/storage');
   rename($app, $app.'_failed_'.date('YmdHis'));
   rename($prevs[0], $app);
-  rrmdir(__DIR__.'/build'); rcopy($app.'/public/build', __DIR__.'/build');
+  pub($app);
   $out += ['ok' => true, 'restored' => $prevs[0]];
 } elseif ($step === 'finish') {
   rrmdir($stage);

@@ -36,7 +36,10 @@ case "${1:-}" in
     curl -sf -m 600 -H "X-Install-Token: $INSTALL_TOKEN" "$SITE/install-$STAGE.php?step=artisan&cmd=clear"; echo
     curl -sf -m 600 -H "X-Install-Token: $INSTALL_TOKEN" "$SITE/install-$STAGE.php?step=artisan&cmd=optimize"; echo
     inst smtp ;;
+  public) # republie les fichiers publics (build, entreprise) de la version en place
+    H=$(printf %s "$INSTALL_TOKEN" | sha256sum | cut -d' ' -f1)
+    sed "s/__HASH__/$H/; s/__STAGE__/$STAGE/" "$ROOT/deploy/installer.php.tpl" > "$WORK/installer.php" && up "$WORK/installer.php" "install-$STAGE.php" && inst public ;;
   rollback) inst rollback ;;
   finish) inst finish ;;
-  *) echo "usage: $0 build|upload|install|env|rollback|finish"; exit 1 ;;
+  *) echo "usage: $0 build|upload|install|public|env|rollback|finish"; exit 1 ;;
 esac

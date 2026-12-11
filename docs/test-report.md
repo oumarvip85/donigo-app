@@ -72,3 +72,11 @@ Page `/admin/integrations` (Playwright) : refus avec mauvais mot de passe, enreg
 - Paiements, SMS, push, carte : BLOQUÉ (clés à saisir dans `/admin/integrations`, connecteurs à intégrer).
 - Encaissement COD réel et reversement payé : nécessitent l'application livreur (phase L).
 - Builds Android/iOS : BLOQUÉ (voir decisions.md D23).
+
+## Production phase B — 11/12/2026
+- Migrations additives appliquées : `2026_12_13_000100_create_merchant_tables`, `2026_12_14_000100_extend_integration_configs`. Seed et optimize : OK.
+- `/entreprise/`, `/entreprise/connexion`, `main.dart.js`, `flutter_bootstrap.js` : 200, CSP dédiée et `no-cache` présentes.
+- Navigateur (Playwright) sur `/entreprise/connexion` : champs « E-mail professionnel » et « Mot de passe » rendus, aucune erreur console.
+- `/admin/integrations` sans session : redirige vers `/admin/connexion`. `/pro/connexion` : 200. `/.env` : 403. `/api/v1/merchant/me` sans jeton : 401.
+- Installateur supprimé après finish (404). Version précédente conservée pour retour arrière.
+- Correctif : l'installateur copie désormais `public/entreprise` (étape `public`, aussi utilisée par extract et rollback).
