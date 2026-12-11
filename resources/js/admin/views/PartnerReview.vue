@@ -8,7 +8,7 @@
         <dl class="dl">
           <dt>Raison sociale</dt><dd>{{ c.legal_name }}</dd><dt>RCCM</dt><dd>{{ c.registration_number || '—' }}</dd><dt>Ville</dt><dd>{{ c.city }}</dd>
           <dt>Zones</dt><dd>{{ c.zones.join(', ') || '—' }}</dd><dt>Responsable</dt><dd>{{ c.contact_name }} · {{ c.contact_email }} · {{ c.contact_phone }}</dd>
-          <dt>Offre</dt><dd>{{ c.plan_version ? c.plan_version.name + ' (v' + c.plan_version.version + ')' : 'Aucune — à choisir dans le dossier avant approbation' }}</dd>
+          <dt>Offre</dt><dd><template v-if="c.plan_version">{{ c.plan_version.name + ' (v' + c.plan_version.version + ')' }}</template><template v-else>Aucune — <RouterLink :to="'/admin/partenaires/' + c.id + '/dossier'">choisir l'offre dans le dossier</RouterLink></template></dd>
           <dt>Soumis le</dt><dd>{{ fmt.dt(c.submitted_at) }}</dd>
         </dl>
       </section>
@@ -39,7 +39,14 @@
         </fieldset>
         <Field v-model="reason" label="Motif / commentaire" type="textarea" help="Obligatoire pour une demande de compléments ou un refus. Visible par le partenaire." :error="errors.reason" />
         <Btn kind="g" :loading="busy && act === 'approve'" :disabled="!allChecked || c.missing.length > 0 || !c.plan_version" @click="decide('approve')">Approuver</Btn>
-        <p v-if="!allChecked || c.missing.length || !c.plan_version" class="small muted" style="margin:0">Approbation possible quand tous les contrôles sont cochés, le dossier complet et une offre choisie.</p>
+        <div v-if="!allChecked || c.missing.length || !c.plan_version" class="small muted" style="margin:0">
+          <p style="margin:0 0 4px">Pour approuver, il manque :</p>
+          <ul style="margin:0;padding-left:18px">
+            <li v-for="k in unchecked" :key="k">contrôle « {{ k }} » à cocher</li>
+            <li v-if="c.missing.length">dossier incomplet : {{ c.missing.join(', ') }}</li>
+            <li v-if="!c.plan_version">une offre : <RouterLink :to="'/admin/partenaires/' + c.id + '/dossier'">la choisir dans le dossier</RouterLink></li>
+          </ul>
+        </div>
         <Btn kind="o" :loading="busy && act === 'needs_info'" :disabled="reason.trim().length < 5" @click="decide('needs_info')">Demander des compléments</Btn>
         <Btn kind="r" :disabled="reason.trim().length < 5" @click="rejecting = true">Refuser</Btn>
       </template>
@@ -64,6 +71,7 @@ const { data: c, error, load } = useLoad(async () => {
   return d;
 });
 const allChecked = computed(() => c.value && Object.keys(c.value.checklist_items).every((k) => check[k]));
+const unchecked = computed(() => (c.value ? Object.entries(c.value.checklist_items).filter(([k]) => !check[k]).map(([, l]) => l) : []));
 const { busy, errors, run } = useAction();
 const MSG = { approve: 'Partenaire approuvé. Invitez maintenant son responsable.', needs_info: 'Compléments demandés.', reject: 'Dossier refusé.' };
 async function decide(d) {
