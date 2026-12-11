@@ -3,7 +3,7 @@
     <form class="auth-card" novalidate @submit.prevent="reset">
       <div class="brand" style="padding:0"><span class="logo" aria-hidden="true">{{ session.brand.charAt(0) }}</span>{{ session.brand }}</div>
       <h1 style="font-size:22px">Nouveau mot de passe</h1>
-      <div v-if="msg" class="stack"><div class="alert alert-success">{{ msg }}</div><a class="btn btn-p" href="/admin/connexion">Se connecter</a></div>
+      <div v-if="msg" class="stack"><div class="alert alert-success">{{ msg }}</div><a class="btn btn-p" href="/pro/connexion">Gestion logistique</a><a class="btn btn-o" href="/admin/connexion">Administration plateforme</a></div>
       <template v-else>
         <Field v-model="f.email" label="E-mail" type="email" required autocomplete="username" :error="errors.email" />
         <Field v-model="f.password" label="Nouveau mot de passe" type="password" required autocomplete="new-password" help="12 caractères minimum, majuscules, minuscules et chiffres." :error="errors.password" />

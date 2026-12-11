@@ -12,15 +12,15 @@ use Illuminate\Support\Str;
 /** Services transverses : audit immuable, outbox, références, masquage, CSV, erreurs. */
 class Platform
 {
-    public static function audit(?User $actor, string $action, ?string $objectType = null, $objectId = null, ?array $before = null, ?array $after = null, ?string $reason = null, ?int $companyId = null, string $outcome = 'success'): AuditLog
+    public static function audit(?User $actor, string $action, ?string $objectType = null, $objectId = null, ?array $before = null, ?array $after = null, ?string $reason = null, ?int $companyId = null, string $outcome = 'success', ?string $role = null): AuditLog
     {
         $req = app()->bound('request') ? request() : null;
-        $m = $actor?->platformMembership();
+        $role ??= $req?->attributes->get('tenant_role') ?? $actor?->platformMembership()?->role?->name;
 
         return AuditLog::create([
             'actor_id' => $actor?->id,
             'actor_label' => $actor ? $actor->name : 'Système',
-            'actor_role' => $m?->role?->name,
+            'actor_role' => $role,
             'company_id' => $companyId,
             'action' => $action,
             'object_type' => $objectType,

@@ -1,0 +1,142 @@
+<?php
+
+namespace App\Http\Controllers\Api\Tenant;
+
+use App\Http\Controllers\Controller;
+use App\Models\DeliveryCompany;
+use App\Models\InboxNotification;
+use App\Models\Membership;
+use App\Models\User;
+use App\Support\Platform;
+use App\Support\Rbac;
+use App\Support\Tenant;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\RateLimiter;
+
+/** D01 — connexion administration tenant ; choix du membership si plusieurs entreprises. */
+class AuthController extends Controller
+{
+    private function memberships(User $u)
+    {
+        return Membership::where(['user_id' => $u->id, 'scope' => 'tenant', 'status' => 'active'])->with('role')->get()
+            ->map(fn ($m) => [$m, DeliveryCompany::find($m->scope_id)])
+            ->filter(fn ($x) => $x[1] && in_array($x[1]->status, ['approved', 'suspended'], true))->values();
+    }
+
+    public function login(Request $r)
+    {
+        $d = $r->validate(['email' => 'required|email|max:190', 'password' => 'required|string|max:200', 'remember' => 'boolean']);
+        $key = 'tlogin:'.$r->ip();
+        if (RateLimiter::tooManyAttempts($key, 20)) {
+            return Platform::error('rate_limited', 'Trop de tentatives, réessayez dans quelques minutes.', 429);
+        }
+        RateLimiter::hit($key, 600);
+        $generic = fn () => Platform::error('invalid_credentials', 'Identifiants incorrects ou compte non autorisé.', 422);
+        $user = User::where('email', mb_strtolower($d['email']))->first();
+        if ($user && $user->locked_until && $user->locked_until->isFuture()) {
+            return Platform::error('account_locked', 'Compte temporairement verrouillé après plusieurs échecs. Réessayez plus tard.', 423);
+        }
+        if (! $user || ! Hash::check($d['password'], $user->password)) {
+            if ($user) {
+                $user->failed_logins++;
+                if ($user->failed_logins >= 5) {
+                    $user->locked_until = now()->addMinutes(15);
+                    $user->failed_logins = 0;
+                }
+                $user->save();
+                Platform::audit($user, 'tenant.login_failed', 'user', $user->public_id, outcome: 'failure', role: '—');
+            }
+
+            return $generic();
+        }
+        $list = $user->status === 'active' ? $this->memberships($user) : collect();
+        if ($list->isEmpty()) {
+            Platform::audit($user, 'tenant.login_refused_scope', 'user', $user->public_id, outcome: 'failure', role: '—');
+
+            return $generic();
+        }
+        $r->session()->regenerate();
+        $r->session()->forget(['platform_mfa', 'sv', 'tenant_id', 'tenant_sv']);
+        $user->failed_logins = 0;
+        $user->save();
+        if ($list->count() === 1) {
+            return $this->open($r, $user, $list[0][1], (bool) ($d['remember'] ?? false));
+        }
+        $r->session()->put('tenant_pending', ['uid' => $user->id, 'at' => now()->timestamp, 'remember' => (bool) ($d['remember'] ?? false)]);
+
+        return response()->json(['step' => 'select', 'companies' => $list->map(fn ($x) => ['id' => $x[1]->public_id, 'name' => $x[1]->trade_name, 'role' => $x[0]->role->name, 'status' => $x[1]->status])]);
+    }
+
+    public function select(Request $r)
+    {
+        $d = $r->validate(['company' => 'required|string|max:64']);
+        $p = $r->session()->get('tenant_pending');
+        $user = $p && now()->timestamp - $p['at'] < 300 ? User::find($p['uid']) : (Auth::guard('web')->user() && $r->session()->get('tenant_id') ? Auth::guard('web')->user() : null);
+        if (! $user) {
+            return Platform::error('selection_expired', 'Étape expirée. Reconnectez-vous.', 422);
+        }
+        $x = $this->memberships($user)->first(fn ($x) => $x[1]->public_id === $d['company']);
+        if (! $x) {
+            return Platform::error('forbidden', 'Entreprise non autorisée pour ce compte.', 403);
+        }
+        $r->session()->forget('tenant_pending');
+
+        return $this->open($r, $user, $x[1], (bool) ($p['remember'] ?? false));
+    }
+
+    private function open(Request $r, User $user, DeliveryCompany $c, bool $remember)
+    {
+        Auth::guard('web')->login($user, $remember);
+        $r->session()->regenerate();
+        $r->session()->put(['tenant_id' => $c->id, 'tenant_sv' => $user->session_version, 'tenant_seen' => time()]);
+        $user->last_login_at = now();
+        $user->save();
+        $r->attributes->set('tenant', $c);
+        Platform::audit($user, 'tenant.login', 'user', $user->public_id, companyId: $c->id, role: Membership::where(['user_id' => $user->id, 'scope' => 'tenant', 'scope_id' => $c->id])->first()?->role?->name);
+
+        return response()->json(['user' => $this->me($user, $c)]);
+    }
+
+    public function show(Request $r)
+    {
+        return response()->json(['user' => $this->me($r->user(), Tenant::company($r))]);
+    }
+
+    public function logout(Request $r)
+    {
+        Tenant::audit($r, 'tenant.logout', 'user', $r->user()->public_id);
+        Auth::guard('web')->logout();
+        $r->session()->invalidate();
+        $r->session()->regenerateToken();
+
+        return response()->json(['ok' => true]);
+    }
+
+    public function notifications(Request $r)
+    {
+        $q = InboxNotification::where('user_id', $r->user()->id);
+
+        return response()->json(['unread' => (clone $q)->whereNull('read_at')->count(), 'data' => $q->latest('id')->limit(20)->get(['id', 'type', 'title', 'body', 'link', 'read_at', 'created_at'])]);
+    }
+
+    public function readNotifications(Request $r)
+    {
+        InboxNotification::where('user_id', $r->user()->id)->whereNull('read_at')->when($r->input('id'), fn ($q, $id) => $q->whereKey($id))->update(['read_at' => now()]);
+
+        return response()->json(['ok' => true]);
+    }
+
+    private function me(User $u, DeliveryCompany $c): array
+    {
+        $m = Membership::where(['user_id' => $u->id, 'scope' => 'tenant', 'scope_id' => $c->id])->with('role')->first();
+
+        return [
+            'id' => $u->public_id, 'name' => $u->name, 'email' => $u->email, 'role' => $m?->role?->name, 'role_key' => $m?->role?->key,
+            'permissions' => Rbac::permissionsOf($u, 'tenant', $c->id),
+            'company' => ['id' => $c->public_id, 'name' => $c->trade_name, 'city' => $c->city, 'status' => $c->status],
+            'companies' => $this->memberships($u)->map(fn ($x) => ['id' => $x[1]->public_id, 'name' => $x[1]->trade_name])->values(),
+        ];
+    }
+}

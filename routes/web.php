@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Storage;
 Route::get('/', fn () => response()->view('status'));
 
 Route::view('/admin/{any?}', 'console', ['space' => 'admin'])->where('any', '.*');
+Route::view('/pro/{any?}', 'console', ['space' => 'pro'])->where('any', '.*');
 Route::view('/invitation/{token}', 'console', ['space' => 'public'])->where('token', '[A-Za-z0-9]{20,80}');
 Route::view('/installation', 'console', ['space' => 'public']);
 Route::view('/reinitialisation/{token}', 'console', ['space' => 'public'])->name('password.reset');

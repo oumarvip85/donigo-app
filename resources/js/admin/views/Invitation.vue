@@ -8,7 +8,8 @@
       <div v-else-if="done" class="stack">
         <div class="alert alert-success">Compte activé.</div>
         <a v-if="done === 'platform'" class="btn btn-p" href="/admin/connexion">Se connecter à l'administration</a>
-        <p v-else class="muted">Votre espace partenaire sera accessible depuis le tableau de bord entreprise dès son ouverture. Conservez vos identifiants.</p>
+        <a v-else-if="done === 'tenant'" class="btn btn-p" href="/pro/connexion">Se connecter à la gestion logistique</a>
+        <p v-else class="muted">Compte livreur créé. Votre dossier sera complété et vérifié depuis l'application livreur dès son ouverture. Conservez vos identifiants.</p>
       </div>
       <template v-else>
         <p class="muted">Vous êtes invité(e) en tant que <strong>{{ inv.role }}</strong> ({{ inv.email }}). Lien valable jusqu'au {{ fmt.dt(inv.expires_at) }}.</p>

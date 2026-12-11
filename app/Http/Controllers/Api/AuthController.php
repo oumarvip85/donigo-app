@@ -136,6 +136,7 @@ class AuthController extends Controller
         $r->session()->forget(['mfa_pending', 'mfa_setup_secret']);
         Auth::guard('web')->login($user);
         $r->session()->regenerate();
+        $r->session()->forget(['tenant_id', 'tenant_sv', 'tenant_seen']);
         $r->session()->put(['platform_mfa' => true, 'sv' => $user->session_version]);
         Platform::audit($user, $setup ? 'auth.mfa_enrolled' : ($usedRecovery ? 'auth.login_recovery_code' : 'auth.login'), 'user', $user->public_id);
 
@@ -166,7 +167,7 @@ class AuthController extends Controller
         }
         RateLimiter::hit($key, 900);
         $user = User::where('email', mb_strtolower($r->email))->first();
-        if ($user && $user->platformMembership()) {
+        if ($user && ($user->platformMembership() || $user->memberships()->where('scope', 'tenant')->where('status', 'active')->exists())) {
             Password::broker()->sendResetLink(['email' => $user->email]);
             Platform::audit($user, 'auth.password_reset_requested', 'user', $user->public_id);
         }
@@ -234,7 +235,7 @@ class AuthController extends Controller
             if (! $inv || $inv->accepted_at || $inv->revoked_at || $inv->expires_at->isPast()) {
                 throw new DomainError('invitation_invalid', 'Invitation invalide, expirée ou déjà utilisée.', 410);
             }
-            if ($inv->scope === 'tenant') {
+            if (in_array($inv->scope, ['tenant', 'courier'], true)) {
                 $company = \App\Models\DeliveryCompany::findOrFail($inv->scope_id);
                 if ($company->status !== 'approved') {
                     throw DomainError::forbidden('company_not_active', 'L\'entreprise n\'est pas active.');
@@ -248,10 +249,13 @@ class AuthController extends Controller
                 ['user_id' => $user->id, 'scope' => $inv->scope, 'scope_id' => $inv->scope_id],
                 ['role_id' => $inv->role_id, 'status' => 'active', 'granted_by' => $inv->invited_by, 'revoked_at' => null],
             );
+            if ($inv->scope === 'courier') {
+                \App\Models\CourierProfile::firstOrCreate(['user_id' => $user->id], ['company_id' => $inv->scope_id, 'status' => 'pending', 'documents_status' => 'missing']);
+            }
             $inv->accepted_at = now();
             $inv->save();
-            Platform::audit($user, 'invitation.accepted', 'invitation', $inv->public_id, companyId: $inv->scope === 'tenant' ? $inv->scope_id : null);
-            Platform::emit('membership.created', 'user', $user->public_id, $inv->scope === 'tenant' ? $inv->scope_id : null);
+            Platform::audit($user, 'invitation.accepted', 'invitation', $inv->public_id, companyId: $inv->scope !== 'platform' ? $inv->scope_id : null);
+            Platform::emit('membership.created', 'user', $user->public_id, $inv->scope !== 'platform' ? $inv->scope_id : null);
 
             return response()->json(['ok' => true, 'scope' => $inv->scope]);
         });

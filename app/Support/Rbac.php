@@ -83,14 +83,84 @@ class Rbac
         ]],
     ];
 
-    /** Rôles tenant créés pour chaque entreprise de livraison (utilisés en phase D). */
-    public const TENANT_ROLES = [
-        'tenant_admin' => ['Administrateur entreprise', 100],
-        'dispatcher' => ['Dispatcher', 60],
-        'courier_verifier' => ['Vérificateur livreurs', 50],
-        'accountant' => ['Comptable', 50],
-        'support' => ['Support', 40],
+    /** Catalogue des permissions tenant (entreprise de livraison) : clé => [module, libellé]. */
+    public const TENANT = [
+        'dashboard.read' => ['Opérations', 'Consulter la vue d\'ensemble et la carte'],
+        'missions.read' => ['Opérations', 'Consulter les missions'],
+        'missions.assign' => ['Opérations', 'Attribuer, réattribuer, retours'],
+        'missions.cancel' => ['Opérations', 'Annuler une mission avant collecte'],
+        'incidents.read' => ['Opérations', 'Consulter les incidents'],
+        'incidents.manage' => ['Opérations', 'Traiter les incidents'],
+        'tours.read' => ['Opérations', 'Consulter les tournées'],
+        'tours.manage' => ['Opérations', 'Créer et attribuer les tournées'],
+        'couriers.read' => ['Flotte', 'Consulter les livreurs'],
+        'couriers.invite' => ['Flotte', 'Inviter un livreur'],
+        'couriers.verify' => ['Flotte', 'Vérifier les dossiers livreurs'],
+        'couriers.suspend' => ['Flotte', 'Suspendre un livreur'],
+        'pricing.read' => ['Flotte', 'Consulter zones, tarifs et services'],
+        'pricing.update' => ['Flotte', 'Modifier zones, tarifs et services'],
+        'merchants.read' => ['Clients', 'Consulter les comptes professionnels'],
+        'merchants.manage' => ['Clients', 'Créer et modifier les dossiers commerçants'],
+        'merchants.approve' => ['Clients', 'Approuver, refuser, suspendre un commerçant'],
+        'shippers.read' => ['Clients', 'Consulter les expéditeurs particuliers'],
+        'shippers.restrict' => ['Clients', 'Restreindre un expéditeur'],
+        'claims.read' => ['Clients', 'Consulter les réclamations'],
+        'claims.decide' => ['Clients', 'Instruire et décider les réclamations'],
+        'refunds.read' => ['Gestion', 'Consulter les remboursements'],
+        'refunds.prepare' => ['Gestion', 'Préparer un remboursement'],
+        'refunds.approve' => ['Gestion', 'Approuver ou refuser un remboursement'],
+        'refunds.confirm' => ['Gestion', 'Confirmer un remboursement avec preuve'],
+        'reviews.read' => ['Clients', 'Consulter les avis'],
+        'reviews.moderate' => ['Clients', 'Masquer un avis'],
+        'tickets.read' => ['Clients', 'Consulter l\'assistance'],
+        'tickets.reply' => ['Clients', 'Répondre, attribuer, résoudre'],
+        'payouts.read' => ['Gestion', 'Consulter les reversements'],
+        'payouts.prepare' => ['Gestion', 'Préparer un lot de reversement'],
+        'payouts.approve' => ['Gestion', 'Approuver ou refuser un lot'],
+        'payouts.confirm' => ['Gestion', 'Enregistrer la référence de paiement'],
+        'cod.read' => ['Gestion', 'Consulter les encaissements COD'],
+        'cod.record' => ['Gestion', 'Enregistrer une remise d\'espèces'],
+        'cod.reconcile' => ['Gestion', 'Rapprocher et signaler un écart'],
+        'promotions.read' => ['Gestion', 'Consulter les promotions'],
+        'promotions.update' => ['Gestion', 'Gérer les promotions'],
+        'reports.read' => ['Gestion', 'Consulter les rapports'],
+        'templates.read' => ['Gestion', 'Consulter les modèles de messages'],
+        'templates.update' => ['Gestion', 'Gérer les modèles de messages'],
+        'team.read' => ['Gestion', 'Consulter l\'équipe'],
+        'team.manage' => ['Gestion', 'Inviter, modifier, révoquer, créer des rôles'],
+        'audit.read' => ['Gestion', 'Consulter le journal'],
+        'settings.read' => ['Gestion', 'Consulter les paramètres'],
+        'settings.update' => ['Gestion', 'Modifier les paramètres'],
+        'exports.create' => ['Gestion', 'Exporter des données filtrées'],
     ];
+
+    /** Rôles système de chaque tenant : clé => [nom, rang, permissions ('*' = toutes)]. */
+    public const TENANT_ROLES = [
+        'tenant_admin' => ['Administrateur entreprise', 100, ['*']],
+        'dispatcher' => ['Dispatcher', 60, [
+            'dashboard.read', 'missions.read', 'missions.assign', 'missions.cancel', 'incidents.read', 'incidents.manage', 'tours.read', 'tours.manage',
+            'couriers.read', 'couriers.suspend', 'pricing.read', 'merchants.read', 'shippers.read', 'claims.read', 'tickets.read', 'reviews.read', 'reports.read', 'exports.create',
+        ]],
+        'courier_verifier' => ['Vérificateur livreurs', 50, ['dashboard.read', 'couriers.read', 'couriers.invite', 'couriers.verify']],
+        'accountant' => ['Comptable', 50, [
+            'dashboard.read', 'missions.read', 'merchants.read', 'claims.read', 'refunds.read', 'refunds.prepare', 'refunds.approve', 'refunds.confirm',
+            'payouts.read', 'payouts.prepare', 'payouts.approve', 'payouts.confirm', 'cod.read', 'cod.record', 'cod.reconcile', 'reports.read', 'exports.create',
+        ]],
+        'support' => ['Support', 40, [
+            'dashboard.read', 'missions.read', 'incidents.read', 'claims.read', 'claims.decide', 'tickets.read', 'tickets.reply', 'shippers.read', 'reviews.read', 'refunds.read',
+        ]],
+    ];
+
+    /** Crée ou resynchronise les rôles système d'un tenant (les rôles personnalisés ne sont pas touchés). */
+    public static function syncTenant(int $companyId): void
+    {
+        $all = Permission::where('scope', 'tenant')->get()->mapWithKeys(fn ($p) => [substr($p->key, 2) => $p->id]);
+        foreach (self::TENANT_ROLES as $key => [$name, $rank, $perms]) {
+            $role = Role::firstOrCreate(['scope' => 'tenant', 'scope_id' => $companyId, 'key' => $key], ['name' => $name, 'rank' => $rank, 'is_system' => true]);
+            $role->permissions()->sync($perms === ['*'] ? $all->values() : $all->only($perms)->values());
+        }
+        Role::firstOrCreate(['scope' => 'courier', 'scope_id' => $companyId, 'key' => 'courier'], ['name' => 'Livreur', 'rank' => 10, 'is_system' => true]);
+    }
 
     public static function sync(): void
     {
@@ -103,6 +173,12 @@ class Rbac
                 $role = Role::updateOrCreate(['scope' => 'platform', 'scope_id' => null, 'key' => $key], ['name' => $name, 'rank' => $rank, 'is_system' => true]);
                 $ids = $perms === ['*'] ? $all->values() : $all->only($perms)->values();
                 $role->permissions()->sync($ids);
+            }
+            foreach (self::TENANT as $key => [$module, $label]) {
+                Permission::updateOrCreate(['key' => 't:'.$key], ['scope' => 'tenant', 'module' => $module, 'label' => $label]);
+            }
+            foreach (Role::where('scope', 'tenant')->distinct()->pluck('scope_id') as $cid) {
+                self::syncTenant((int) $cid);
             }
         });
     }
@@ -123,7 +199,7 @@ class Rbac
             ->when($scopeId === null, fn ($q) => $q->whereNull('scope_id'), fn ($q) => $q->where('scope_id', $scopeId))
             ->with('role.permissions')->first();
 
-        $perms = $m ? $m->role->permissions->pluck('key')->all() : [];
+        $perms = $m ? $m->role->permissions->pluck('key')->map(fn ($k) => str_starts_with($k, 't:') ? substr($k, 2) : $k)->all() : [];
         $bag?->set($k, $perms);
 
         return $perms;

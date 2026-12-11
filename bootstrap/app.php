@@ -21,6 +21,7 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
         then: function () {
             Route::middleware(['web', 'idempotency'])->prefix('api/v1')->group(base_path('routes/platform.php'));
+            Route::middleware(['web', 'idempotency'])->prefix('api/v1')->group(base_path('routes/tenant.php'));
         },
     )
     ->withMiddleware(function (Middleware $middleware): void {
@@ -29,6 +30,8 @@ return Application::configure(basePath: dirname(__DIR__))
             'platform' => \App\Http\Middleware\PlatformSession::class,
             'perm' => \App\Http\Middleware\RequirePermission::class,
             'idempotency' => \App\Http\Middleware\Idempotency::class,
+            'tenant' => \App\Http\Middleware\TenantSession::class,
+            'tperm' => \App\Http\Middleware\RequireTenantPermission::class,
         ]);
         $middleware->trustProxies(at: '*');
     })

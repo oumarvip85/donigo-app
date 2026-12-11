@@ -17,7 +17,15 @@ class Shipment extends Model
     {
         return 'public_id';
     }
-    protected function casts(): array { return ['snapshot' => 'array']; }
+    protected function casts(): array
+    {
+        return ['snapshot' => 'array', 'due_at' => 'datetime', 'collected_at' => 'datetime', 'delivered_at' => 'datetime', 'incident_open' => 'boolean'];
+    }
+
+    public function serviceLevel(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    {
+        return $this->belongsTo(ServiceLevel::class);
+    }
 
     public function company(): \Illuminate\Database\Eloquent\Relations\BelongsTo
     {

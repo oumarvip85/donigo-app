@@ -190,9 +190,7 @@ class PartnerController extends Controller
             $extra = ['checklist' => $checklist];
             if ($to === 'approved') {
                 $extra['approved_at'] = now();
-                foreach (Rbac::TENANT_ROLES as $key => [$name, $rank]) {
-                    Role::firstOrCreate(['scope' => 'tenant', 'scope_id' => $company->id, 'key' => $key], ['name' => $name, 'rank' => $rank, 'is_system' => true]);
-                }
+                Rbac::syncTenant($company->id);
                 Subscription::create(['company_id' => $company->id, 'plan_version_id' => $company->plan_version_id, 'status' => 'active', 'starts_at' => now()]);
                 Ledger::companyPayable($company->id);
             }
