@@ -240,7 +240,7 @@ class _MissionScreenState extends State<MissionScreen> {
         Text('${p['label'] ?? '—'}', style: const TextStyle(fontWeight: FontWeight.w700)),
         Text('${p['commune'] ?? ''}', style: const TextStyle(color: C.muted)),
         if (p['notes'] != null) Padding(padding: const EdgeInsets.only(top: 4), child: Text('Indications : ${p['notes']}')),
-        if (p['contact'] != null) Padding(padding: const EdgeInsets.only(top: 6), child: Text('${p['contact']} · ${p['phone'] ?? ''}')),
+        if (p['contact'] != null || p['phone'] != null) Padding(padding: const EdgeInsets.only(top: 6), child: Text([p['contact'], p['phone']].whereType<Object>().join(' · '))),
         if (active) ...[
           const SizedBox(height: 10),
           Wrap(

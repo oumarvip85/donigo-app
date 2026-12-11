@@ -137,8 +137,11 @@ class Field extends StatefulWidget {
     this.formatters,
     this.autofill,
     this.initial,
+    this.prefix,
   });
   final String label;
+  /// Préfixe fixe affiché devant la saisie, non effaçable (ex. indicatif +225).
+  final String? prefix;
   final TextEditingController? controller;
   final String? error;
   final String? hint;
@@ -189,6 +192,10 @@ class _FieldState extends State<Field> {
               decoration: InputDecoration(
                 hintText: widget.hint,
                 errorText: widget.error,
+                prefixIcon: widget.prefix == null
+                    ? null
+                    : Padding(padding: const EdgeInsets.only(left: 14, right: 6), child: Text(widget.prefix!, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600))),
+                prefixIconConstraints: const BoxConstraints(minWidth: 0, minHeight: 0),
                 helperText: widget.help,
                 helperMaxLines: 3,
                 suffixIcon: widget.password

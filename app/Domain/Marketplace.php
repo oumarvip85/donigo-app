@@ -131,6 +131,9 @@ class Marketplace
             $q->whereHas('user', fn ($w) => $w->where('id', '!=', $r->sender_user_id)); // pas d'auto-attribution
         }
         $r->mode === 'now' ? $q->where('available', true) : $q->where('accepts_bookings', true);
+        if ($r->vehicle_type) {
+            $q->where('vehicle', $r->vehicle_type); // seuls les livreurs du véhicule demandé sont sollicités
+        }
         $loads = Assignment::whereNotNull('active_shipment_id')->selectRaw('courier_id, count(*) n')->groupBy('courier_id')->pluck('n', 'courier_id');
         $out = [];
         foreach ($q->get() as $c) {
@@ -205,6 +208,9 @@ class Marketplace
         $c->refresh();
         if ($c->status !== 'approved' || ! $c->marketplace || ! $c->marketplace_opt_in || $c->restricted_at || $c->suspended_at) {
             throw DomainError::forbidden('courier_not_allowed', 'Votre compte ne peut pas prendre de demande actuellement.');
+        }
+        if ($r->vehicle_type && $c->vehicle !== $r->vehicle_type) {
+            throw DomainError::rule('wrong_vehicle', 'Cette demande requiert un autre type de véhicule.');
         }
         if ($r->mode === 'now') {
             if (! $c->available) {

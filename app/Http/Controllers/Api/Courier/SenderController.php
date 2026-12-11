@@ -28,6 +28,9 @@ use Illuminate\Http\Request;
 /** Application Expéditeur (D25/D26) : demandes ouvertes, contre-offres, suivi du livreur attribué. */
 class SenderController extends Controller
 {
+    /** Véhicules proposés à l'expéditeur (valeurs = véhicule déclaré par le livreur). */
+    public const VEHICLES = ['bike' => 'Vélo', 'moto' => 'Moto', 'car' => 'Camionnette', 'van' => 'Fourgon'];
+
     public const CATEGORIES = ['documents' => 'Documents', 'clothes' => 'Vêtements', 'electronics' => 'Électronique', 'food' => 'Alimentation', 'other' => 'Autre'];
 
     private const PHONE = 'regex:/^\+225\s?\d{2}\s?\d{2}\s?\d{2}\s?\d{2}\s?\d{2}$/';
@@ -59,6 +62,7 @@ class SenderController extends Controller
             'categories' => collect(self::CATEGORIES)->map(fn ($l, $v) => ['value' => $v, 'label' => $l])->values(),
             'restrictions' => 'Interdits : armes, munitions, explosifs, produits inflammables, drogues et stupéfiants, médicaments sans ordonnance, animaux vivants, espèces et objets de valeur non déclarés, contrefaçons et tout objet illégal en Côte d\'Ivoire.',
             'delivery_code_available' => true,
+            'vehicles' => collect(self::VEHICLES)->map(fn ($l, $v) => ['value' => $v, 'label' => $l])->values(),
             'sizes' => [['value' => 'small', 'label' => 'Petit (enveloppe, sac à main)'], ['value' => 'medium', 'label' => 'Moyen (carton à chaussures)'], ['value' => 'large', 'label' => 'Grand (carton, sac de voyage)']],
         ]]);
     }
@@ -69,8 +73,8 @@ class SenderController extends Controller
             'pickup_label' => 'required|string|max:255', 'pickup_commune' => 'required|string|max:80', 'pickup_lat' => 'nullable|numeric|between:4.2,10.8', 'pickup_lng' => 'nullable|numeric|between:-8.7,-2.4|required_with:pickup_lat',
             'pickup_contact' => 'required|string|max:120', 'pickup_phone' => ['required', self::PHONE], 'pickup_notes' => 'nullable|string|max:500',
             'dropoff_label' => 'required|string|max:255', 'dropoff_commune' => 'required|string|max:80', 'dropoff_lat' => 'nullable|numeric|between:4.2,10.8', 'dropoff_lng' => 'nullable|numeric|between:-8.7,-2.4|required_with:dropoff_lat',
-            'recipient_name' => 'required|string|max:120', 'recipient_phone' => ['required', self::PHONE], 'dropoff_notes' => 'nullable|string|max:500',
-            'parcel_size' => 'required|in:small,medium,large', 'parcel_description' => 'required|string|max:200', 'weight_g' => 'nullable|integer|min:1|max:200000', 'fragile' => 'boolean',
+            'recipient_name' => 'nullable|string|max:120', 'vehicle_type' => 'nullable|in:'.implode(',', array_keys(self::VEHICLES)), 'recipient_phone' => ['required', self::PHONE], 'dropoff_notes' => 'nullable|string|max:500',
+            'parcel_size' => 'nullable|in:small,medium,large', 'parcel_description' => 'required|string|max:200', 'weight_g' => 'nullable|integer|min:1|max:200000', 'fragile' => 'boolean',
             'content_category' => 'nullable|in:'.implode(',', array_keys(self::CATEGORIES)), 'declared_value_xof' => 'nullable|integer|min:0|max:100000000', 'require_delivery_code' => 'boolean',
             'proposed_price_xof' => 'required|integer|min:1|max:10000000', 'payment_mode' => 'required|in:cash_pickup,cash_delivery,prepaid',
             'scheduled_at' => 'nullable|date|after:now',
@@ -80,6 +84,8 @@ class SenderController extends Controller
             $d[$k] = '+225'.preg_replace('/\D/', '', substr($d[$k], 4));
         }
         $d['fragile'] = (bool) ($d['fragile'] ?? false);
+        // Taille déduite du véhicule quand l'expéditeur ne la précise pas.
+        $d['parcel_size'] ??= ['bike' => 'small', 'moto' => 'small', 'car' => 'medium', 'van' => 'large'][$d['vehicle_type'] ?? ''] ?? 'small';
         if ($d['require_delivery_code'] ?? false) {
             $d['delivery_code'] = Crypt::encryptString((string) random_int(100000, 999999)); // à transmettre au destinataire par l'expéditeur
         }
@@ -271,6 +277,7 @@ class SenderController extends Controller
             'id' => $q->public_id, 'reference' => $q->reference, 'status' => $q->status, 'mode' => $q->mode, 'scheduled_at' => $q->scheduled_at, 'version' => $q->version,
             'pickup' => ['label' => $q->pickup_label, 'commune' => $q->pickup_commune, 'contact' => $q->pickup_contact, 'phone' => $q->pickup_phone, 'notes' => $q->pickup_notes, 'lat' => $q->pickup_lat, 'lng' => $q->pickup_lng],
             'dropoff' => ['label' => $q->dropoff_label, 'commune' => $q->dropoff_commune, 'recipient' => $q->recipient_name, 'phone' => $q->recipient_phone, 'notes' => $q->dropoff_notes],
+            'vehicle_type' => $q->vehicle_type, 'vehicle_label' => self::VEHICLES[$q->vehicle_type] ?? null,
             'parcel' => ['size' => $q->parcel_size, 'description' => $q->parcel_description, 'weight_g' => $q->weight_g, 'fragile' => $q->fragile],
             'proposed_price_xof' => $q->proposed_price_xof, 'agreed_price_xof' => $q->agreed_price_xof, 'payment_mode' => $q->payment_mode,
             'search' => $q->status === 'searching' ? ['wave' => $q->wave, 'couriers_contacted' => $offers->count(), 'declined' => $offers->where('status', 'declined')->count(), 'expires_at' => $q->expires_at] : null,
