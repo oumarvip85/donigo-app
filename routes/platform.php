@@ -46,6 +46,11 @@ Route::middleware('platform')->prefix('platform')->group(function () {
     // Réseau
     Route::get('couriers', [Net::class, 'couriers'])->middleware('perm:couriers.read');
     Route::post('couriers/{courier}/restriction', [Net::class, 'restrictCourier'])->middleware('perm:couriers.restrict');
+    Route::get('couriers/{courier}', [\App\Http\Controllers\Api\Platform\CourierController::class, 'show'])->middleware('perm:couriers.read');
+    Route::get('couriers/{courier}/documents/{doc}', [\App\Http\Controllers\Api\Platform\CourierController::class, 'document'])->middleware('perm:couriers.verify');
+    Route::post('couriers/{courier}/documents/{doc}/review', [\App\Http\Controllers\Api\Platform\CourierController::class, 'review'])->middleware('perm:couriers.verify');
+    Route::post('couriers/{courier}/decision', [\App\Http\Controllers\Api\Platform\CourierController::class, 'decide'])->middleware('perm:couriers.verify');
+    Route::post('couriers/{courier}/suspension', [\App\Http\Controllers\Api\Platform\CourierController::class, 'suspend'])->middleware('perm:couriers.suspend');
     Route::get('shippers', [Net::class, 'shippers'])->middleware('perm:shippers.read');
     Route::post('shippers/{type}/{id}/suspension', [Net::class, 'suspendShipper'])->middleware('perm:shippers.suspend');
     Route::get('shipments', [Net::class, 'shipments'])->middleware('perm:shipments.read');

@@ -38,12 +38,9 @@ Route::post('tours/{id}/assign', [Ops::class, 'assignTour'])->middleware(['tperm
 // Flotte
 Route::get('couriers', [Flt::class, 'couriers'])->middleware('tperm:couriers.read');
 Route::post('couriers/invitations', [Flt::class, 'inviteCourier'])->middleware('tperm:couriers.invite');
+Route::delete('couriers/invitations/{id}', [Flt::class, 'cancelInvitation'])->middleware('tperm:couriers.invite');
 Route::get('couriers/{id}', [Flt::class, 'courierShow'])->middleware('tperm:couriers.read');
-Route::post('couriers/{id}/suspension', [Flt::class, 'suspendCourier'])->middleware('tperm:couriers.suspend');
-Route::post('couriers/{id}/documents', [Flt::class, 'uploadDocument'])->middleware('tperm:couriers.verify');
-Route::get('couriers/{id}/documents/{doc}', [Flt::class, 'downloadDocument'])->middleware('tperm:couriers.verify');
-Route::post('couriers/{id}/documents/{doc}/review', [Flt::class, 'reviewDocument'])->middleware('tperm:couriers.verify');
-Route::post('couriers/{id}/decision', [Flt::class, 'decideCourier'])->middleware('tperm:couriers.verify');
+Route::post('couriers/{id}/release', [Flt::class, 'releaseCourier'])->middleware('tperm:couriers.suspend');
 Route::post('couriers/{id}/marketplace', [Flt::class, 'marketplace'])->middleware('tperm:couriers.verify');
 Route::get('areas', [Flt::class, 'areas'])->middleware('tperm:pricing.read');
 Route::post('areas', [Flt::class, 'saveArea'])->middleware('tperm:pricing.update');

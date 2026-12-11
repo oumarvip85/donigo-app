@@ -2,8 +2,11 @@
 
 namespace Tests\Feature;
 
+use App\Domain\Couriers;
+use App\Domain\Marketplace;
 use App\Domain\Pricing;
 use App\Domain\ShipmentFlow;
+use App\Models\CourierDocument;
 use App\Models\CourierPosition;
 use App\Models\CourierProfile;
 use App\Models\CustomerProfile;
@@ -13,7 +16,7 @@ use App\Models\Role;
 use App\Models\ServiceLevel;
 use App\Models\Shipment;
 use App\Models\User;
-use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 
 /**
  * Acteurs de test de la phase D : l'entreprise est créée et approuvée via l'API S réelle ; la configuration D via l'API D ;
@@ -81,19 +84,61 @@ abstract class TenantTestCase extends PlatformTestCase
         return ShipmentFlow::createFromQuote($q, $ownerType, $ownerId, ($over['details'] ?? []) + ['origin_label' => 'Cocody Riviera 2', 'destination_label' => 'Marcory Zone 4', 'recipient_name' => 'Destinataire Test', 'recipient_phone' => '+2250707070707', 'sender_name' => 'Expéditeur Test'], $payment);
     }
 
-    /** Livreur invité par l'API D, dossier vérifié par l'API D, puis disponible avec une position réelle (action L). */
+    /** Réseau plateforme (livreurs sans entreprise), créé par l'API S. */
+    protected function networkCompany(): DeliveryCompany
+    {
+        if (! Marketplace::network()) {
+            $this->as($this->owner)->postJson('/api/v1/platform/marketplace/network', ['trade_name' => 'Réseau Donigo', 'legal_name' => 'Donigo SAS', 'city' => 'Abidjan', 'contact_email' => 'ops@test.local', 'contact_phone' => '+2250700000000'])->assertCreated();
+        }
+
+        return Marketplace::network();
+    }
+
+    /** D43 : livreur inscrit (réseau plateforme), pièces validées et dossier approuvé par la plateforme (API S). */
+    protected function approvedCourier(string $vehicle = 'moto'): CourierProfile
+    {
+        $net = $this->networkCompany();
+        $u = User::create(['name' => 'Livreur '.uniqid(), 'email' => 'l'.uniqid().'@test.local', 'phone' => '+22507'.random_int(10000000, 99999999), 'password' => 'Courier-Passw0rd!', 'status' => 'active', 'email_verified_at' => now()]);
+        $cp = CourierProfile::create(['user_id' => $u->id, 'company_id' => $net->id, 'independent' => true, 'status' => 'pending', 'documents_status' => 'submitted', 'vehicle' => $vehicle, 'zone' => 'Cocody']);
+        foreach (Couriers::requiredDocs($vehicle) as $t) {
+            $path = 'private/couriers/'.$cp->public_id.'/'.$t.'.pdf';
+            Storage::disk('local')->put($path, '%PDF-1.4 test');
+            CourierDocument::create(['courier_id' => $cp->id, 'type' => $t, 'original_name' => $t.'.pdf', 'path' => $path, 'mime' => 'application/pdf', 'size' => 13, 'sha256' => hash('sha256', $t), 'status' => 'pending', 'source' => 'courier', 'uploaded_by' => $u->id]);
+        }
+        foreach (CourierDocument::where('courier_id', $cp->id)->get() as $doc) {
+            $this->as($this->owner)->postJson("/api/v1/platform/couriers/{$cp->public_id}/documents/{$doc->public_id}/review", ['decision' => 'approved'])->assertOk();
+        }
+        $this->as($this->owner)->postJson("/api/v1/platform/couriers/{$cp->public_id}/decision", ['decision' => 'approve'])->assertOk()->assertJsonPath('data.status', 'approved');
+
+        return $cp->fresh();
+    }
+
+    /** Jeton porteur de l'application Livreur, sans session web résiduelle. */
+    protected function courierCall(CourierProfile $cp, string $method, string $uri, array $data = [])
+    {
+        $this->flushSession();
+        app('auth')->forgetGuards();
+        $tok = User::find($cp->user_id)->createToken('l:test', ['courier'], now()->addHour())->plainTextToken;
+        $keep = property_exists($this, 'bearer') ? $this->bearer : null;
+        if (property_exists($this, 'bearer')) {
+            $this->bearer = $tok;
+        }
+        $res = $this->withToken($tok)->json($method, $uri, $data);
+        $this->withoutToken();
+        if (property_exists($this, 'bearer')) {
+            $this->bearer = $keep;
+        }
+        app('auth')->forgetGuards();
+
+        return $res;
+    }
+
+    /** Livreur approuvé par la plateforme, invité par l'entreprise (API D), invitation acceptée dans l'application (API L). */
     protected function courier(DeliveryCompany $c, User $admin, string $vehicle = 'moto', bool $online = true): CourierProfile
     {
-        $email = 'l'.uniqid().'@test.local';
-        $link = $this->asTenant($admin, $c)->postJson('/api/v1/tenant/couriers/invitations', ['email' => $email, 'name' => 'Livreur Test'])->assertCreated()->json('data.link');
-        $this->postJson('/api/v1/invitations/'.basename($link).'/accept', ['name' => 'Livreur '.uniqid(), 'password' => 'Courier-Passw0rd!', 'password_confirmation' => 'Courier-Passw0rd!'])->assertOk()->assertJsonPath('scope', 'courier');
-        $cp = CourierProfile::whereHas('user', fn ($w) => $w->where('email', $email))->firstOrFail();
-        $types = $vehicle === 'foot' || $vehicle === 'bike' ? ['identity'] : ['identity', 'license', 'insurance', 'vehicle'];
-        foreach ($types as $t) {
-            $doc = $this->asTenant($admin, $c)->post("/api/v1/tenant/couriers/{$cp->public_id}/documents", ['type' => $t, 'file' => UploadedFile::fake()->create("$t.pdf", 50, 'application/pdf')], ['Accept' => 'application/json'])->assertCreated()->json('data.id');
-            $this->asTenant($admin, $c)->postJson("/api/v1/tenant/couriers/{$cp->public_id}/documents/$doc/review", ['decision' => 'approved'])->assertOk();
-        }
-        $this->asTenant($admin, $c)->postJson("/api/v1/tenant/couriers/{$cp->public_id}/decision", ['decision' => 'approve', 'vehicle' => $vehicle, 'zone' => 'Cocody'])->assertOk()->assertJsonPath('data.status', 'approved');
+        $cp = $this->approvedCourier($vehicle);
+        $inv = $this->asTenant($admin, $c)->postJson('/api/v1/tenant/couriers/invitations', ['contact' => User::find($cp->user_id)->email])->assertCreated()->json('data.id');
+        $this->courierCall($cp, 'POST', '/api/v1/courier/invitations/'.$inv, ['accept' => true])->assertOk()->assertJsonPath('me.independent', false);
         if ($online) {
             $this->online($cp);
         }

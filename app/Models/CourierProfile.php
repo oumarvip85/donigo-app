@@ -19,7 +19,7 @@ class CourierProfile extends Model
     }
     protected function casts(): array
     {
-        return ['available' => 'boolean', 'independent' => 'boolean', 'marketplace' => 'boolean', 'accepts_bookings' => 'boolean', 'restricted_at' => 'datetime', 'suspended_at' => 'datetime', 'approved_at' => 'datetime', 'marketplace_at' => 'datetime'];
+        return ['available' => 'boolean', 'marketplace_opt_in' => 'boolean', 'independent' => 'boolean', 'marketplace' => 'boolean', 'accepts_bookings' => 'boolean', 'restricted_at' => 'datetime', 'suspended_at' => 'datetime', 'approved_at' => 'datetime', 'marketplace_at' => 'datetime'];
     }
 
     public function user(): \Illuminate\Database\Eloquent\Relations\BelongsTo

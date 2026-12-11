@@ -125,7 +125,7 @@ class Marketplace
     public static function eligible(DeliveryRequest $r, array $cfg): array
     {
         $already = RequestOffer::where('request_id', $r->id)->pluck('courier_id');
-        $q = CourierProfile::query()->where('status', 'approved')->where('marketplace', true)->whereNull('restricted_at')->whereNull('suspended_at')
+        $q = CourierProfile::query()->where('status', 'approved')->where('marketplace', true)->where('marketplace_opt_in', true)->whereNull('restricted_at')->whereNull('suspended_at')
             ->whereNotIn('id', $already)->whereHas('company', fn ($w) => $w->where('status', 'approved'))->with('user:id,name');
         if ($r->owner_type === 'customer') {
             $q->whereHas('user', fn ($w) => $w->where('id', '!=', $r->sender_user_id)); // pas d'auto-attribution
@@ -203,7 +203,7 @@ class Marketplace
     private static function assertCourierCanTake(CourierProfile $c, DeliveryRequest $r): void
     {
         $c->refresh();
-        if ($c->status !== 'approved' || ! $c->marketplace || $c->restricted_at || $c->suspended_at) {
+        if ($c->status !== 'approved' || ! $c->marketplace || ! $c->marketplace_opt_in || $c->restricted_at || $c->suspended_at) {
             throw DomainError::forbidden('courier_not_allowed', 'Votre compte ne peut pas prendre de demande actuellement.');
         }
         if ($r->mode === 'now') {

@@ -85,7 +85,7 @@ class NetworkController extends Controller
             abort_unless($r->user()->hasPlatformPermission('exports.create'), 403);
 
             return Platform::csv('livreurs.csv', ['Livreur', 'Partenaire', 'Zone', 'Véhicule', 'Vérification', 'Disponible', 'Missions', 'Note', 'Restreint'],
-                $q->cursor()->map(fn ($c) => [$c->user->name, $c->company?->trade_name, $c->zone, $c->vehicle, $c->status, $c->available ? 'oui' : 'non', $c->missions_count, $c->rating_x100 ? $c->rating_x100 / 100 : '', $c->restricted_at ? 'oui' : 'non']));
+                $q->cursor()->map(fn ($c) => [$c->user->name, $c->independent ? 'Indépendant' : $c->company?->trade_name, $c->zone, $c->vehicle, $c->status, $c->available ? 'oui' : 'non', $c->missions_count, $c->rating_x100 ? $c->rating_x100 / 100 : '', $c->restricted_at ? 'oui' : 'non']));
         }
         $p = $q->orderByDesc('id')->paginate(Platform::perPage($r));
 
@@ -99,7 +99,7 @@ class NetworkController extends Controller
 
     public function courier(CourierProfile $c): array
     {
-        return ['id' => $c->public_id, 'name' => $c->user->name, 'company' => $c->company?->trade_name, 'company_id' => $c->company?->public_id, 'zone' => $c->zone, 'vehicle' => $c->vehicle,
+        return ['id' => $c->public_id, 'name' => $c->user->name, 'company' => $c->independent ? 'Indépendant' : $c->company?->trade_name, 'company_id' => $c->independent ? null : $c->company?->public_id, 'zone' => $c->zone, 'vehicle' => $c->vehicle,
             'status' => $c->status, 'available' => $c->available, 'missions' => $c->missions_count, 'rating' => $c->rating_x100 ? $c->rating_x100 / 100 : null,
             'documents_status' => $c->documents_status, 'restricted' => (bool) $c->restricted_at, 'restriction_reason' => $c->restriction_reason];
     }

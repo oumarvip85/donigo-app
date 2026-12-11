@@ -23,7 +23,7 @@ use Illuminate\Support\Facades\Mail;
 /** Phase B : application commerçant (API porteur). Tout passe par l'API réelle ; D approuve via l'API D. */
 class MerchantGateTest extends TenantTestCase
 {
-    private ?string $bearer = null;
+    protected ?string $bearer = null;
 
     protected function setUp(): void
     {

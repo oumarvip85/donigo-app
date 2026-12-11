@@ -236,7 +236,10 @@ class AuthController extends Controller
             if (! $inv || $inv->accepted_at || $inv->revoked_at || $inv->expires_at->isPast()) {
                 throw new DomainError('invitation_invalid', 'Invitation invalide, expirée ou déjà utilisée.', 410);
             }
-            if (in_array($inv->scope, ['tenant', 'courier'], true)) {
+            if ($inv->scope === 'courier') { // D43 : inscription dans l'application, approbation par la plateforme
+                throw new DomainError('invitation_invalid', 'Les livreurs s\'inscrivent dans l\'application Donigo Livreur, puis sont approuvés par la plateforme.', 410);
+            }
+            if ($inv->scope === 'tenant') {
                 $company = \App\Models\DeliveryCompany::findOrFail($inv->scope_id);
                 if ($company->status !== 'approved') {
                     throw DomainError::forbidden('company_not_active', 'L\'entreprise n\'est pas active.');
@@ -256,12 +259,9 @@ class AuthController extends Controller
                 ['user_id' => $user->id, 'scope' => $inv->scope, 'scope_id' => $inv->scope_id],
                 ['role_id' => $inv->role_id, 'status' => 'active', 'granted_by' => $inv->invited_by, 'revoked_at' => null],
             );
-            if ($inv->scope === 'courier') {
-                \App\Models\CourierProfile::firstOrCreate(['user_id' => $user->id], ['company_id' => $inv->scope_id, 'status' => 'pending', 'documents_status' => 'missing']);
-            }
             $inv->accepted_at = now();
             $inv->save();
-            $cid = in_array($inv->scope, ['tenant', 'courier'], true) ? $inv->scope_id : null;
+            $cid = $inv->scope === 'tenant' ? $inv->scope_id : null;
             Platform::audit($user, 'invitation.accepted', 'invitation', $inv->public_id, companyId: $cid);
             Platform::emit('membership.created', 'user', $user->public_id, $cid);
 

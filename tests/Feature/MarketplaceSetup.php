@@ -13,7 +13,7 @@ use Illuminate\Support\Facades\Mail;
 /** Mise en place commune des tests de la place de marché (réseau, livreurs indépendants, expéditeurs). */
 trait MarketplaceSetup
 {
-    private ?string $bearer = null;
+    protected ?string $bearer = null;
 
     private DeliveryCompany $net;
 
@@ -82,9 +82,11 @@ trait MarketplaceSetup
         $this->bt($tok)->postJson('/api/v1/courier/availability', ['available' => true, 'lat' => $lat, 'lng' => $lng])->assertStatus(422)->assertJsonPath('error.code', 'not_approved');
         $cp = CourierProfile::whereHas('user', fn ($w) => $w->where('first_name', $first))->latest('id')->firstOrFail();
         foreach (\App\Models\CourierDocument::where('courier_id', $cp->id)->get() as $doc) {
-            $this->asTenant($this->owner, $this->net)->postJson("/api/v1/tenant/couriers/{$cp->public_id}/documents/{$doc->public_id}/review", ['decision' => 'approved'])->assertOk();
+            $this->as($this->owner)->postJson("/api/v1/platform/couriers/{$cp->public_id}/documents/{$doc->public_id}/review", ['decision' => 'approved'])->assertOk();
         }
-        $this->asTenant($this->owner, $this->net)->postJson("/api/v1/tenant/couriers/{$cp->public_id}/decision", ['decision' => 'approve'])->assertOk()->assertJsonPath('data.marketplace', true);
+        $this->as($this->owner)->postJson("/api/v1/platform/couriers/{$cp->public_id}/decision", ['decision' => 'approve'])->assertOk()->assertJsonPath('data.status', 'approved');
+        // D44 : le livreur active lui-même les colis des particuliers
+        $this->bt($tok)->postJson('/api/v1/courier/requests-preference', ['enabled' => true])->assertOk()->assertJsonPath('me.receives_requests', true);
         $this->bt($tok)->postJson('/api/v1/courier/availability', ['available' => true])->assertStatus(422);
         $this->bt($tok)->postJson('/api/v1/courier/availability', ['available' => true, 'lat' => $lat, 'lng' => $lng, 'accuracy_m' => 12])->assertOk()->assertJsonPath('me.available', true);
 

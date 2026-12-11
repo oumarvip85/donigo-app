@@ -6,6 +6,7 @@ use App\Domain\ShipmentFlow;
 use App\Models\AuditLog;
 use App\Models\Claim;
 use App\Models\CodCollection;
+use App\Models\CourierDocument;
 use App\Models\CourierProfile;
 use App\Models\Dispute;
 use App\Models\LedgerPosting;
@@ -16,6 +17,7 @@ use App\Models\Shipment;
 use App\Models\User;
 use App\Support\Ledger;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\DB;
 
 class TenantGateTest extends TenantTestCase
@@ -135,38 +137,75 @@ class TenantGateTest extends TenantTestCase
         $this->assertFalse(\App\Domain\Pricing::inPolygon(5.40, -4.02, [[5.31, -4.03], [5.33, -4.03], [5.33, -4.01], [5.31, -4.01]]));
     }
 
-    // ---------- D08–D10 ----------
+    // ---------- D08–D10, D43–D44 ----------
     public function test_courier_verification_flow_and_eligibility(): void
     {
         $c = $this->company();
         $admin = $this->member($c);
         $this->pricing($c, $admin);
-        $email = 'newl@test.local';
-        $link = $this->asTenant($admin, $c)->postJson('/api/v1/tenant/couriers/invitations', ['email' => $email, 'name' => 'Nouveau'])->assertCreated()->json('data.link');
-        $this->postJson('/api/v1/invitations/'.basename($link).'/accept', ['name' => 'Nouveau Livreur', 'password' => 'Courier-Passw0rd!', 'password_confirmation' => 'Courier-Passw0rd!'])->assertOk();
-        $cp = CourierProfile::whereHas('user', fn ($w) => $w->where('email', $email))->first();
-        $this->asTenant($admin, $c)->getJson('/api/v1/tenant/couriers')->assertOk()->assertJsonPath('kpis.pending', 1);
-        // en attente : non éligible
+        $net = $this->networkCompany();
+        $u = User::create(['name' => 'Nouveau Livreur', 'email' => 'newl@test.local', 'phone' => '+2250711223344', 'password' => 'Courier-Passw0rd!', 'status' => 'active', 'email_verified_at' => now()]);
+        $cp = CourierProfile::create(['user_id' => $u->id, 'company_id' => $net->id, 'independent' => true, 'status' => 'pending', 'documents_status' => 'missing']);
+        // l'entreprise ne voit pas les inscrits non approuvés et ne peut ni les inviter ni les vérifier
+        $this->asTenant($admin, $c)->getJson('/api/v1/tenant/couriers')->assertOk()->assertJsonPath('kpis.pending', 0)->assertJsonCount(0, 'data');
+        $this->asTenant($admin, $c)->postJson('/api/v1/tenant/couriers/invitations', ['contact' => '+225 07 11 22 33 44'])->assertStatus(422)->assertJsonPath('error.fields.contact.0', fn ($m) => str_contains($m, 'approuvé'));
+        $this->asTenant($admin, $c)->postJson('/api/v1/tenant/couriers/invitations', ['email' => 'newl@test.local', 'name' => 'X'])->assertStatus(422);
+        foreach (['decision', 'suspension', 'documents'] as $old) {
+            $this->assertContains($this->asTenant($admin, $c)->postJson("/api/v1/tenant/couriers/{$cp->public_id}/$old", [])->status(), [404, 405]);
+        }
+        // plateforme : approbation sans pièces refusée, refus sans motif refusé
+        $this->as($this->owner)->postJson("/api/v1/platform/couriers/{$cp->public_id}/decision", ['decision' => 'approve', 'vehicle' => 'foot'])->assertStatus(422)->assertJsonPath('error.code', 'documents_incomplete');
+        $this->as($this->owner)->postJson("/api/v1/platform/couriers/{$cp->public_id}/decision", ['decision' => 'reject'])->assertStatus(422);
+        $docs = [];
+        foreach (['identity', 'selfie'] as $t) {
+            Storage::disk('local')->put("private/couriers/$t.pdf", '%PDF-1.4');
+            $docs[$t] = CourierDocument::create(['courier_id' => $cp->id, 'type' => $t, 'original_name' => "$t.pdf", 'path' => "private/couriers/$t.pdf", 'mime' => 'application/pdf', 'size' => 8, 'sha256' => hash('sha256', $t), 'status' => 'pending', 'source' => 'courier', 'uploaded_by' => $u->id])->public_id;
+        }
+        $support = $this->platformUser('support');
+        $this->as($support)->postJson("/api/v1/platform/couriers/{$cp->public_id}/documents/{$docs['identity']}/review", ['decision' => 'approved'])->assertForbidden();
+        $this->as($this->owner)->postJson("/api/v1/platform/couriers/{$cp->public_id}/documents/{$docs['identity']}/review", ['decision' => 'correction'])->assertStatus(422);
+        $this->as($this->owner)->postJson("/api/v1/platform/couriers/{$cp->public_id}/documents/{$docs['identity']}/review", ['decision' => 'correction', 'note' => 'Photo illisible'])->assertOk();
+        $this->as($this->owner)->get("/api/v1/platform/couriers/{$cp->public_id}/documents/{$docs['identity']}")->assertOk();
+        foreach ($docs as $id) {
+            $this->as($this->owner)->postJson("/api/v1/platform/couriers/{$cp->public_id}/documents/$id/review", ['decision' => 'approved'])->assertOk();
+        }
+        $this->as($this->owner)->postJson("/api/v1/platform/couriers/{$cp->public_id}/decision", ['decision' => 'approve', 'vehicle' => 'foot'])->assertOk()->assertJsonPath('data.status', 'approved');
+        $this->as($this->owner)->getJson("/api/v1/platform/couriers/{$cp->public_id}")->assertOk()->assertJsonPath('data.company', null)->assertJsonCount(2, 'data.documents');
+        // invitation par numéro ; deux entreprises peuvent inviter, le livreur choisit
+        $inv = $this->asTenant($admin, $c)->postJson('/api/v1/tenant/couriers/invitations', ['contact' => '+225 07 11 22 33 44'])->assertCreated()->json('data.id');
+        $c2 = $this->company();
+        $admin2 = $this->member($c2);
+        $this->asTenant($admin2, $c2)->postJson('/api/v1/tenant/couriers/invitations', ['contact' => 'newl@test.local'])->assertCreated();
+        $this->asTenant($admin, $c)->getJson('/api/v1/tenant/couriers')->assertOk()->assertJsonCount(1, 'invitations')->assertJsonCount(0, 'data');
+        $this->courierCall($cp, 'GET', '/api/v1/courier/me')->assertOk()->assertJsonCount(2, 'me.invitations');
+        $this->courierCall($cp, 'POST', '/api/v1/courier/invitations/'.$inv, ['accept' => true])->assertOk()->assertJsonPath('me.company', $c->trade_name)->assertJsonCount(0, 'me.invitations')->assertJsonPath('me.receives_requests', false);
+        $this->asTenant($admin2, $c2)->postJson('/api/v1/tenant/couriers/invitations', ['contact' => 'newl@test.local'])->assertStatus(422);
+        $this->asTenant($admin, $c)->postJson('/api/v1/tenant/couriers/invitations', ['contact' => 'newl@test.local'])->assertStatus(409)->assertJsonPath('error.code', 'already_member');
+        // mission de l'entreprise ; retrait impossible avec une mission en cours
         $s = $this->shipment($c);
         $this->online($cp);
-        $this->asTenant($admin, $c)->postJson("/api/v1/tenant/missions/{$s->public_id}/assign", ['courier' => $cp->public_id, 'version' => $s->version])->assertStatus(422)->assertJsonPath('error.code', 'courier_not_eligible');
-        // approbation sans pièces refusée
-        $this->asTenant($admin, $c)->postJson("/api/v1/tenant/couriers/{$cp->public_id}/decision", ['decision' => 'approve', 'vehicle' => 'moto'])->assertStatus(422)->assertJsonPath('error.code', 'documents_incomplete');
-        // refus sans motif refusé ; correction demandée
-        $this->asTenant($admin, $c)->postJson("/api/v1/tenant/couriers/{$cp->public_id}/decision", ['decision' => 'reject'])->assertStatus(422);
-        $doc = $this->asTenant($admin, $c)->post("/api/v1/tenant/couriers/{$cp->public_id}/documents", ['type' => 'identity', 'file' => UploadedFile::fake()->create('id.pdf', 20, 'application/pdf')], ['Accept' => 'application/json'])->assertCreated()->json('data.id');
-        $this->asTenant($admin, $c)->postJson("/api/v1/tenant/couriers/{$cp->public_id}/documents/$doc/review", ['decision' => 'correction'])->assertStatus(422);
-        $this->asTenant($admin, $c)->postJson("/api/v1/tenant/couriers/{$cp->public_id}/documents/$doc/review", ['decision' => 'correction', 'note' => 'Photo illisible'])->assertOk();
-        $this->asTenant($admin, $c)->get("/api/v1/tenant/couriers/{$cp->public_id}/documents/$doc")->assertOk();
-        $this->asTenant($admin, $c)->postJson("/api/v1/tenant/couriers/{$cp->public_id}/documents/$doc/review", ['decision' => 'approved'])->assertOk();
-        $this->asTenant($admin, $c)->postJson("/api/v1/tenant/couriers/{$cp->public_id}/decision", ['decision' => 'approve', 'vehicle' => 'foot'])->assertOk()->assertJsonPath('data.status', 'approved');
         $this->asTenant($admin, $c)->postJson("/api/v1/tenant/missions/{$s->public_id}/assign", ['courier' => $cp->public_id, 'version' => $s->version])->assertOk();
-        // suspension : plus d'offre, historique conservé
-        $this->asTenant($admin, $c)->postJson("/api/v1/tenant/couriers/{$cp->public_id}/suspension", ['action' => 'suspend', 'reason' => 'Contrôle qualité en cours'])->assertOk();
+        $this->asTenant($admin, $c)->postJson("/api/v1/tenant/couriers/{$cp->public_id}/release", ['reason' => 'Fin de collaboration'])->assertStatus(409)->assertJsonPath('error.code', 'active_mission');
+        // D44 : colis des particuliers = autorisation entreprise + accord du livreur
+        $this->courierCall($cp, 'POST', '/api/v1/courier/requests-preference', ['enabled' => true])->assertStatus(422)->assertJsonPath('error.code', 'marketplace_not_allowed');
+        $this->asTenant($admin, $c)->postJson("/api/v1/tenant/couriers/{$cp->public_id}/marketplace", ['allowed' => true])->assertOk()->assertJsonPath('data.marketplace_opt_in', false);
+        $this->courierCall($cp, 'POST', '/api/v1/courier/requests-preference', ['enabled' => true])->assertOk()->assertJsonPath('me.receives_requests', true);
+        $this->asTenant($admin, $c)->postJson("/api/v1/tenant/couriers/{$cp->public_id}/marketplace", ['allowed' => false])->assertOk();
+        $this->courierCall($cp, 'GET', '/api/v1/courier/me')->assertOk()->assertJsonPath('me.receives_requests', false);
+        // suspension par la plateforme : plus d'attribution, historique conservé
+        $this->as($this->owner)->postJson("/api/v1/platform/couriers/{$cp->public_id}/suspension", ['action' => 'suspend', 'reason' => 'Contrôle qualité en cours'])->assertOk();
         $s2 = $this->shipment($c);
         $this->asTenant($admin, $c)->postJson("/api/v1/tenant/missions/{$s2->public_id}/assign", ['courier' => $cp->public_id, 'version' => $s2->version])->assertStatus(422);
         $this->asTenant($admin, $c)->getJson("/api/v1/tenant/couriers/{$cp->public_id}")->assertOk()->assertJsonPath('data.active_missions', 1)->assertJsonCount(1, 'data.recent');
-        $this->assertTrue(AuditLog::where(['company_id' => $c->id, 'action' => 'courier.approve'])->exists());
+        $this->assertTrue(AuditLog::where(['action' => 'courier.approve'])->exists());
+        // retrait par l'entreprise et départ du livreur : retour au réseau plateforme
+        $free = $this->courier($c, $admin, 'moto', false);
+        $this->asTenant($admin, $c)->postJson("/api/v1/tenant/couriers/{$free->public_id}/release", ['reason' => 'court'])->assertStatus(422);
+        $this->asTenant($admin, $c)->postJson("/api/v1/tenant/couriers/{$free->public_id}/release", ['reason' => 'Fin de collaboration'])->assertOk();
+        $this->assertTrue($free->fresh()->independent && $free->fresh()->company_id === $net->id && $free->fresh()->status === 'approved');
+        $this->asTenant($admin, $c)->getJson("/api/v1/tenant/couriers/{$free->public_id}")->assertNotFound();
+        $other = $this->courier($c2, $admin2, 'moto', false);
+        $this->courierCall($other, 'POST', '/api/v1/courier/company/leave', ['confirm' => true])->assertOk()->assertJsonPath('me.independent', true)->assertJsonPath('me.company', null);
     }
 
     // ---------- D06 ----------

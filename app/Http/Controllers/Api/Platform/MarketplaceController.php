@@ -32,7 +32,7 @@ class MarketplaceController extends Controller
             'settings' => Settings::get('marketplace'), 'version' => Settings::version('marketplace'),
             'network' => $net ? ['id' => $net->public_id, 'name' => $net->trade_name, 'status' => $net->status,
                 'couriers' => CourierProfile::where('company_id', $net->id)->selectRaw('status, count(*) n')->groupBy('status')->pluck('n', 'status')] : null,
-            'online' => CourierProfile::where('marketplace', true)->where('available', true)->count(),
+            'online' => CourierProfile::where('marketplace', true)->where('marketplace_opt_in', true)->where('available', true)->count(),
             'today' => $counts, 'can_manage_network' => $net ? Membership::where(['user_id' => $r->user()->id, 'scope' => 'tenant', 'scope_id' => $net->id, 'status' => 'active'])->exists() : false,
             'requests' => DeliveryRequest::latest('id')->limit(50)->with('shipment:id,public_id,status')->get()->map(fn ($q) => [
                 'id' => $q->public_id, 'reference' => $q->reference, 'status' => $q->status, 'mode' => $q->mode, 'route' => $q->pickup_commune.' → '.$q->dropoff_commune,

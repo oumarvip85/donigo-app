@@ -2,11 +2,13 @@
 
 namespace App\Http\Controllers\Api\Courier;
 
+use App\Domain\Couriers;
 use App\Domain\Dispatch;
 use App\Domain\Marketplace;
 use App\Domain\ShipmentFlow;
 use App\Http\Controllers\Controller;
 use App\Models\Assignment;
+use App\Models\CourierAffiliation;
 use App\Models\CourierDecision;
 use App\Models\CourierDocument;
 use App\Models\CourierPosition;
@@ -21,7 +23,6 @@ use App\Models\User;
 use App\Support\DomainError;
 use App\Support\Otp;
 use App\Support\Platform;
-use App\Support\Tenant;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -199,7 +200,7 @@ class CourierController extends Controller
             'size' => $f->getSize(), 'sha256' => hash_file('sha256', $f->getRealPath()), 'status' => 'pending', 'source' => 'courier', 'uploaded_by' => $r->user()->id]);
         $c->update(['documents_status' => 'submitted']);
         Platform::audit($r->user(), 'courier.document_added', 'courier_document', $doc->public_id, after: ['type' => $doc->type], companyId: $c->company_id, role: '—');
-        Tenant::notify($c->company_id, 'couriers.verify', 'courier', 'Pièce déposée par '.$r->user()->name, '/pro/livreurs/'.$c->public_id.'/verification', 'cdoc:'.$c->id.':'.$doc->id);
+        Couriers::notifyPlatform('Pièce livreur à vérifier : '.$r->user()->name, $c, 'cdoc:'.$c->id.':'.$doc->id);
 
         return response()->json(['me' => $this->me($c->fresh())], 201);
     }
@@ -222,9 +223,6 @@ class CourierController extends Controller
             if ($c->status !== 'approved' || $c->suspended_at || $c->restricted_at) {
                 throw DomainError::rule('not_approved', $c->status === 'approved' ? 'Compte suspendu : impossible de passer en ligne.' : 'Votre dossier doit être validé avant de recevoir des demandes.');
             }
-            if (! $c->marketplace) {
-                throw DomainError::rule('marketplace_not_allowed', 'Votre entreprise ne vous a pas autorisé à recevoir les demandes ouvertes.');
-            }
             CourierPosition::create(['courier_id' => $c->id, 'lat' => $d['lat'], 'lng' => $d['lng'], 'accuracy_m' => $d['accuracy_m'] ?? null, 'recorded_at' => now()]);
         } elseif (Assignment::where('courier_id', $c->id)->whereNotNull('active_shipment_id')->exists()) {
             $c->update(['available' => false]); // reste joignable pour la mission en cours, sans nouvelle offre
@@ -235,6 +233,44 @@ class CourierController extends Controller
         Platform::audit($r->user(), $d['available'] ? 'courier.online' : 'courier.offline', 'courier', $c->public_id, companyId: $c->company_id, role: '—');
 
         return response()->json(['me' => $this->me($c->fresh())]);
+    }
+
+    /** D44 — accord du livreur pour les colis des particuliers (en plus de l'autorisation de son entreprise). */
+    public function requestsPreference(Request $r)
+    {
+        $c = $this->c($r);
+        $d = $r->validate(['enabled' => 'required|boolean']);
+        if ($d['enabled'] && ! $c->marketplace) {
+            throw DomainError::rule('marketplace_not_allowed', 'Votre entreprise ne vous a pas encore autorisé les colis des particuliers.');
+        }
+        $c->update(['marketplace_opt_in' => $d['enabled']]);
+        if (! $d['enabled']) {
+            Couriers::withdrawOffers($c);
+        }
+        Platform::audit($r->user(), $d['enabled'] ? 'courier.requests_enabled' : 'courier.requests_disabled', 'courier', $c->public_id, companyId: $c->company_id, role: '—');
+
+        return response()->json(['me' => $this->me($c->fresh())]);
+    }
+
+    /** D43 — réponse à l'invitation d'une entreprise. */
+    public function respondInvitation(Request $r, string $id)
+    {
+        $c = $this->c($r);
+        $d = $r->validate(['accept' => 'required|boolean']);
+        $a = CourierAffiliation::where(['courier_id' => $c->id, 'public_id' => $id])->firstOrFail();
+
+        return response()->json(['me' => $this->me(Couriers::respond($c, $a, $d['accept'], $r->user()))]);
+    }
+
+    /** D43 — quitter son entreprise : le livreur redevient indépendant. */
+    public function leaveCompany(Request $r)
+    {
+        $c = $this->c($r);
+        $r->validate(['confirm' => 'accepted']);
+        $c = Couriers::release($c, $r->user(), 'courier', null);
+        Platform::audit($r->user(), 'courier.left', 'courier', $c->public_id, companyId: $c->company_id, role: '—');
+
+        return response()->json(['me' => $this->me($c)]);
     }
 
     public function position(Request $r)
@@ -429,7 +465,7 @@ class CourierController extends Controller
     private function me(CourierProfile $c): array
     {
         $u = $c->user;
-        $req = $c->vehicle ? (Tenant::settings($c->company_id)['courier_requirements'][$c->vehicle] ?? ['identity']) : ['identity'];
+        $req = Couriers::requiredDocs($c->vehicle);
         $docs = CourierDocument::where('courier_id', $c->id)->latest('id')->get();
         $last = CourierDecision::where('courier_id', $c->id)->whereIn('decision', ['rejected', 'hold', 'reject', 'correction'])->latest('id')->first();
         $active = Assignment::where('courier_id', $c->id)->whereNotNull('active_shipment_id')->with('shipment:id,public_id,reference,status')->first();
@@ -437,7 +473,9 @@ class CourierController extends Controller
         return [
             'id' => $c->public_id, 'name' => $u->name, 'first_name' => $u->first_name, 'email' => $u->email, 'phone' => $u->phone, 'email_verified' => (bool) $u->email_verified_at,
             'status' => $c->status, 'independent' => $c->independent, 'company' => $c->independent ? null : $c->company?->trade_name,
-            'marketplace' => $c->marketplace, 'available' => $c->available, 'accepts_bookings' => $c->accepts_bookings, 'vehicle' => $c->vehicle, 'zone' => $c->zone,
+            'marketplace' => $c->marketplace, 'marketplace_opt_in' => (bool) $c->marketplace_opt_in, 'receives_requests' => $c->marketplace && $c->marketplace_opt_in, 'available' => $c->available,
+            'invitations' => $c->status === 'approved' ? CourierAffiliation::where(['courier_id' => $c->id, 'status' => 'pending'])->where('expires_at', '>', now())->with('company:id,trade_name')->latest('id')->get()
+                ->map(fn ($a) => ['id' => $a->public_id, 'company' => $a->company?->trade_name, 'expires_at' => $a->expires_at]) : [], 'accepts_bookings' => $c->accepts_bookings, 'vehicle' => $c->vehicle, 'zone' => $c->zone,
             'suspended' => (bool) ($c->suspended_at || $c->restricted_at), 'rating' => $c->rating_x100 ? round($c->rating_x100 / 100, 2) : null, 'missions_count' => $c->missions_count,
             'vehicles' => self::VEHICLES, 'doc_types' => self::DOC_TYPES, 'required_documents' => $req,
             'documents' => $docs->map(fn ($x) => ['id' => $x->public_id, 'type' => $x->type, 'name' => $x->original_name, 'status' => $x->status, 'note' => $x->note, 'at' => $x->created_at]),

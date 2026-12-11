@@ -2,16 +2,16 @@
 
 namespace App\Http\Controllers\Api\Tenant;
 
+use App\Domain\Couriers;
 use App\Domain\Dispatch;
 use App\Domain\Pricing;
 use App\Domain\TenantFinance;
 use App\Models\Assignment;
+use App\Models\CourierAffiliation;
 use App\Models\CourierDecision;
 use App\Models\CourierDocument;
 use App\Models\CourierProfile;
-use App\Models\Invitation;
 use App\Models\Review;
-use App\Models\Role;
 use App\Models\ServiceArea;
 use App\Models\ServiceLevel;
 use App\Models\Shipment;
@@ -24,25 +24,13 @@ use App\Support\Platform;
 use App\Support\Tenant;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Mail;
-use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Str;
 
 /** D08–D10 flotte et dossiers ; D11–D13 zones, tarifs versionnés et niveaux de service. */
 class FleetController extends TenantController
 {
-    public const DOC_TYPES = ['identity' => 'Pièce d\'identité', 'license' => 'Permis de conduire', 'insurance' => 'Assurance', 'vehicle' => 'Carte grise / véhicule', 'selfie' => 'Photo du visage'];
-
     private function courier(Request $r, string $id): CourierProfile
     {
         return CourierProfile::where('company_id', $this->cid($r))->where('public_id', $id)->with('user:id,name,email,phone,public_id')->firstOrFail();
-    }
-
-    private function requiredDocs(int $cid, ?string $vehicle): array
-    {
-        $req = Tenant::settings($cid)['courier_requirements'];
-
-        return $req[$vehicle ?? ''] ?? ['identity'];
     }
 
     private function courierRow(CourierProfile $c, int $stale): array
@@ -53,7 +41,7 @@ class FleetController extends TenantController
             'status' => $c->status, 'documents_status' => $c->documents_status, 'available' => $c->available,
             'online' => $c->available && $p && $p->recorded_at->gte(now()->subMinutes($stale)), 'missions' => $c->missions_count,
             'rating' => $c->rating_x100 ? round($c->rating_x100 / 100, 2) : null, 'last_seen' => $p?->recorded_at, 'restricted' => (bool) $c->restricted_at,
-            'independent' => (bool) $c->independent, 'marketplace' => (bool) $c->marketplace];
+            'independent' => (bool) $c->independent, 'marketplace' => (bool) $c->marketplace, 'marketplace_opt_in' => (bool) $c->marketplace_opt_in];
     }
 
     // ---------- D08 ----------
@@ -76,52 +64,62 @@ class FleetController extends TenantController
         return response()->json([
             'kpis' => ['online' => $online, 'offline' => (clone $all)->where('status', 'approved')->count() - $online, 'pending' => (clone $all)->where('status', 'pending')->count(), 'suspended' => (clone $all)->where('status', 'suspended')->count()],
             'zones' => (clone $all)->whereNotNull('zone')->distinct()->pluck('zone'),
-            'invitations' => Invitation::where(['scope' => 'courier', 'scope_id' => $cid])->whereNull('accepted_at')->whereNull('revoked_at')->where('expires_at', '>', now())->latest()->get()->map(fn ($i) => ['email' => Platform::mask($i->email), 'expires_at' => $i->expires_at]),
+            'invitations' => CourierAffiliation::where(['company_id' => $cid, 'status' => 'pending'])->where('expires_at', '>', now())->with('courier.user:id,name,phone')->latest('id')->get()
+                ->map(fn ($a) => ['id' => $a->public_id, 'name' => $a->courier?->user?->name, 'phone' => Platform::mask($a->courier?->user?->phone), 'expires_at' => $a->expires_at]),
             'data' => collect($p->items())->map(fn ($c) => $this->courierRow($c, $stale)), 'meta' => $this->meta($p),
         ]);
     }
 
+    /** D43 — inviter un livreur déjà approuvé par la plateforme et libre ; il accepte dans son application. */
     public function inviteCourier(Request $r)
     {
         $this->requirePerm($r, 'couriers.invite');
-        $d = $r->validate(['email' => 'required|email|max:190', 'name' => 'required|string|max:120']);
-        $cid = $this->cid($r);
-        $email = mb_strtolower($d['email']);
-        $u = User::where('email', $email)->first();
-        if ($u && CourierProfile::where('user_id', $u->id)->exists()) {
-            throw DomainError::conflict('already_courier', 'Ce compte est déjà livreur.');
-        }
-        $role = Role::firstOrCreate(['scope' => 'courier', 'scope_id' => $cid, 'key' => 'courier'], ['name' => 'Livreur', 'rank' => 10, 'is_system' => true]);
-        $token = Str::random(48);
-        $inv = DB::transaction(function () use ($cid, $email, $d, $role, $token, $r) {
-            Invitation::where(['scope' => 'courier', 'scope_id' => $cid, 'email' => $email])->whereNull('accepted_at')->whereNull('revoked_at')->update(['revoked_at' => now()]);
+        $d = $r->validate(['contact' => 'required|string|max:190']);
+        $a = Couriers::invite(Tenant::company($r), $d['contact'], $r->user());
+        Tenant::audit($r, 'courier.invited', 'courier', CourierProfile::whereKey($a->courier_id)->value('public_id'), after: ['affiliation' => $a->public_id]);
 
-            return Invitation::create(['email' => $email, 'name' => $d['name'], 'scope' => 'courier', 'scope_id' => $cid, 'role_id' => $role->id, 'token_hash' => hash('sha256', $token), 'expires_at' => now()->addHours(config('donigo.invitation_ttl_hours')), 'invited_by' => $r->user()->id]);
-        });
-        $link = url('/invitation/'.$token);
-        $mailed = TeamController::sendInvite($email, Tenant::company($r)->trade_name, $link, 'livreur');
-        Tenant::audit($r, 'courier.invited', 'invitation', $inv->public_id, after: ['email' => $email, 'mailed' => $mailed]);
-
-        return response()->json(['data' => ['mailed' => $mailed, 'link' => $link, 'expires_at' => $inv->expires_at]], 201);
+        return response()->json(['data' => ['id' => $a->public_id, 'name' => User::whereKey(CourierProfile::whereKey($a->courier_id)->value('user_id'))->value('name'), 'expires_at' => $a->expires_at]], 201);
     }
 
-    /** D27 — autoriser un livreur salarié à recevoir les demandes ouvertes (particuliers et commerçants). */
+    public function cancelInvitation(Request $r, string $id)
+    {
+        $this->requirePerm($r, 'couriers.invite');
+        $a = CourierAffiliation::where(['company_id' => $this->cid($r), 'public_id' => $id, 'status' => 'pending'])->firstOrFail();
+        $a->update(['status' => 'cancelled', 'responded_at' => now()]);
+        Tenant::audit($r, 'courier.invitation_cancelled', 'courier', CourierProfile::whereKey($a->courier_id)->value('public_id'));
+
+        return response()->json(['ok' => true]);
+    }
+
+    /** D43 — retirer un livreur de la flotte : il redevient indépendant sur la plateforme (ni suppression, ni suspension). */
+    public function releaseCourier(Request $r, string $id)
+    {
+        $this->requirePerm($r, 'couriers.suspend');
+        $d = $r->validate(['reason' => 'required|string|min:10|max:2000']);
+        $c = $this->courier($r, $id);
+        Couriers::release($c, $r->user(), 'company', $d['reason']);
+        Tenant::audit($r, 'courier.removed', 'courier', $c->public_id, reason: $d['reason']);
+
+        return response()->json(['ok' => true]);
+    }
+
+    /** D44 — autorisation de l'entreprise ; le livreur doit aussi l'activer dans son application. */
     public function marketplace(Request $r, string $id)
     {
         $this->requirePerm($r, 'couriers.verify');
         $d = $r->validate(['allowed' => 'required|boolean']);
         $c = $this->courier($r, $id);
         if ($d['allowed'] && $c->status !== 'approved') {
-            throw DomainError::rule('not_approved', 'Validez d\'abord le dossier du livreur.');
+            throw DomainError::rule('not_approved', 'Livreur non approuvé ou suspendu par la plateforme.');
         }
         $before = ['marketplace' => $c->marketplace];
         $c->update(['marketplace' => $d['allowed'], 'marketplace_by' => $r->user()->id, 'marketplace_at' => now()] + ($d['allowed'] ? [] : ['available' => $c->available]));
         if (! $d['allowed']) {
-            \App\Models\RequestOffer::where('courier_id', $c->id)->whereIn('status', \App\Domain\Marketplace::OPEN_OFFER)->update(['status' => 'withdrawn']);
+            Couriers::withdrawOffers($c);
         }
         Tenant::audit($r, $d['allowed'] ? 'courier.marketplace_allowed' : 'courier.marketplace_revoked', 'courier', $c->public_id, $before, ['marketplace' => $d['allowed']]);
         if ($c->user) {
-            Tenant::notifyUser($c->user, 'courier', $d['allowed'] ? 'Vous pouvez recevoir les demandes ouvertes' : 'Demandes ouvertes désactivées par votre entreprise');
+            Tenant::notifyUser($c->user, 'courier', $d['allowed'] ? 'Votre entreprise autorise les colis des particuliers : activez-les dans Compte si vous le souhaitez' : 'Colis des particuliers désactivés par votre entreprise');
         }
 
         return $this->courierShow($r, $id);
@@ -142,9 +140,10 @@ class FleetController extends TenantController
         return response()->json(['data' => $this->courierRow($c, $stale) + [
             'email' => Platform::mask($c->user?->email), 'joined_at' => $c->created_at, 'approved_at' => $c->approved_at,
             'suspended_at' => $c->suspended_at, 'suspension_reason' => $c->suspension_reason, 'independent' => $c->independent, 'marketplace' => $c->marketplace, 'marketplace_at' => $c->marketplace_at,
-            'required_documents' => $this->requiredDocs($cid, $c->vehicle), 'doc_types' => self::DOC_TYPES,
-            'documents' => CourierDocument::where('courier_id', $c->id)->latest('id')->get()->map(fn ($x) => $this->docRow($x)),
-            'decisions' => CourierDecision::where('courier_id', $c->id)->latest('id')->limit(30)->get()->map(fn ($x) => ['decision' => $x->decision, 'reason' => $x->reason, 'actor' => User::whereKey($x->actor_id)->value('name'), 'at' => $x->created_at]),
+            'marketplace_opt_in' => (bool) $c->marketplace_opt_in,
+            'documents' => CourierDocument::where('courier_id', $c->id)->latest('id')->get()->map(fn ($x) => ['label' => Couriers::DOC_TYPES[$x->type] ?? $x->type, 'status' => $x->status, 'at' => $x->created_at]),
+            'decisions' => CourierDecision::where('courier_id', $c->id)->latest('id')->limit(30)->get()->map(fn ($x) => ['decision' => $x->decision, 'reason' => in_array($x->decision, ['joined', 'left', 'removed', 'suspended', 'reactivated'], true) ? $x->reason : null,
+                'actor' => in_array($x->decision, ['joined', 'left', 'removed'], true) ? User::whereKey($x->actor_id)->value('name') : 'Plateforme', 'at' => $x->created_at]),
             'kpis' => ['punctuality' => $withDue ? round(100 * $onTime / $withDue, 1) : null, 'delivered' => (clone $delivered)->count(),
                 'reviews' => Review::where('courier_id', $c->id)->where('status', 'visible')->count(),
                 'earned_xof' => $canPay ? (int) -1 * (int) DB::table('ledger_postings')->join('ledger_accounts', 'ledger_accounts.id', '=', 'ledger_postings.account_id')->where('ledger_accounts.code', "courier:{$c->id}:payable")->where('amount', '<', 0)->sum('amount') : null,
@@ -155,131 +154,6 @@ class FleetController extends TenantController
                 ->where('tenant_payouts.company_id', $cid)->orderByDesc('tenant_payouts.id')->limit(10)->get(['tenant_payouts.public_id', 'tenant_payouts.reference', 'tenant_payouts.status', 'tenant_payout_lines.net_xof', 'tenant_payouts.paid_at']) : [],
             'active_missions' => Assignment::where('courier_id', $c->id)->whereNotNull('active_shipment_id')->count(),
         ]]);
-    }
-
-    private function docRow(CourierDocument $x): array
-    {
-        return ['id' => $x->public_id, 'type' => $x->type, 'label' => self::DOC_TYPES[$x->type] ?? $x->type, 'name' => $x->original_name, 'mime' => $x->mime, 'size' => $x->size, 'status' => $x->status, 'note' => $x->note, 'source' => $x->source, 'at' => $x->created_at, 'reviewed_at' => $x->reviewed_at];
-    }
-
-    public function suspendCourier(Request $r, string $id)
-    {
-        $this->requirePerm($r, 'couriers.suspend');
-        $d = $r->validate(['action' => 'required|in:suspend,reactivate', 'reason' => 'required|string|min:10|max:2000']);
-        $c = $this->courier($r, $id);
-        $before = ['status' => $c->status];
-        if ($d['action'] === 'suspend') {
-            if ($c->status !== 'approved') {
-                throw DomainError::conflict('courier_state', 'Seul un livreur actif peut être suspendu.');
-            }
-            $c->update(['status' => 'suspended', 'available' => false, 'suspended_at' => now(), 'suspension_reason' => $d['reason']]);
-        } else {
-            if ($c->status !== 'suspended') {
-                throw DomainError::conflict('courier_state', 'Ce livreur n\'est pas suspendu.');
-            }
-            $c->update(['status' => 'approved', 'suspended_at' => null, 'suspension_reason' => null]);
-        }
-        CourierDecision::create(['courier_id' => $c->id, 'decision' => $d['action'] === 'suspend' ? 'suspended' : 'reactivated', 'reason' => $d['reason'], 'actor_id' => $r->user()->id]);
-        if ($c->user) {
-            Tenant::notifyUser(User::find($c->user_id), 'courier', $d['action'] === 'suspend' ? 'Compte livreur suspendu' : 'Compte livreur réactivé', null, $d['reason']);
-        }
-        Tenant::audit($r, 'courier.'.$d['action'], 'courier', $c->public_id, $before, ['status' => $c->status], $d['reason']);
-
-        return response()->json(['data' => ['status' => $c->status]]);
-    }
-
-    // ---------- D10 ----------
-    public function uploadDocument(Request $r, string $id)
-    {
-        $this->requirePerm($r, 'couriers.verify');
-        $d = $r->validate(['type' => 'required|in:'.implode(',', array_keys(self::DOC_TYPES)), 'file' => 'required|file|mimes:'.implode(',', config('donigo.documents_mimes')).'|max:'.config('donigo.documents_max_kb')]);
-        $c = $this->courier($r, $id);
-        $f = $r->file('file');
-        $path = $f->store('courier-docs/'.$c->id, 'local');
-        $doc = CourierDocument::create(['courier_id' => $c->id, 'type' => $d['type'], 'original_name' => mb_substr($f->getClientOriginalName(), 0, 190), 'path' => $path, 'mime' => $f->getMimeType(), 'size' => $f->getSize(),
-            'sha256' => hash_file('sha256', Storage::disk('local')->path($path)), 'status' => 'pending', 'source' => 'staff', 'uploaded_by' => $r->user()->id]);
-        $c->update(['documents_status' => 'pending']);
-        Tenant::audit($r, 'courier.document_added', 'courier', $c->public_id, after: ['type' => $d['type'], 'source' => 'staff']);
-
-        return response()->json(['data' => $this->docRow($doc)], 201);
-    }
-
-    public function downloadDocument(Request $r, string $id, string $doc)
-    {
-        $this->requirePerm($r, 'couriers.verify');
-        $c = $this->courier($r, $id);
-        $x = CourierDocument::where('courier_id', $c->id)->where('public_id', $doc)->firstOrFail();
-        Tenant::audit($r, 'courier.document_viewed', 'courier', $c->public_id, after: ['document' => $x->public_id]);
-
-        return Storage::disk('local')->response($x->path, $x->original_name, ['Content-Type' => $x->mime, 'Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff']);
-    }
-
-    public function reviewDocument(Request $r, string $id, string $doc)
-    {
-        $this->requirePerm($r, 'couriers.verify');
-        $d = $r->validate(['decision' => 'required|in:approved,correction', 'note' => 'nullable|string|max:1000']);
-        $c = $this->courier($r, $id);
-        $x = CourierDocument::where('courier_id', $c->id)->where('public_id', $doc)->firstOrFail();
-        if ($d['decision'] === 'correction' && mb_strlen(trim($d['note'] ?? '')) < 5) {
-            throw DomainError::rule('note_required', 'Précisez la correction demandée.');
-        }
-        $x->update(['status' => $d['decision'], 'note' => $d['note'] ?? null, 'reviewed_by' => $r->user()->id, 'reviewed_at' => now()]);
-        CourierDecision::create(['courier_id' => $c->id, 'decision' => 'document_'.$d['decision'], 'reason' => (self::DOC_TYPES[$x->type] ?? $x->type).(! empty($d['note']) ? ' — '.$d['note'] : ''), 'actor_id' => $r->user()->id]);
-        if ($d['decision'] === 'correction') {
-            $c->update(['documents_status' => 'correction']);
-            if ($c->user_id) {
-                Tenant::notifyUser(User::find($c->user_id), 'courier', 'Correction demandée : '.(self::DOC_TYPES[$x->type] ?? $x->type), null, $d['note']);
-            }
-        }
-        Tenant::audit($r, 'courier.document_'.$d['decision'], 'courier', $c->public_id, after: ['document' => $x->public_id], reason: $d['note'] ?? null);
-
-        return response()->json(['data' => $this->docRow($x)]);
-    }
-
-    public function decideCourier(Request $r, string $id)
-    {
-        $this->requirePerm($r, 'couriers.verify');
-        $d = $r->validate(['decision' => 'required|in:approve,reject,hold', 'reason' => 'nullable|string|max:2000', 'vehicle' => 'nullable|in:foot,bike,moto,car,van', 'zone' => 'nullable|string|max:80']);
-        $c = $this->courier($r, $id);
-        if (! in_array($c->status, ['pending', 'rejected'], true)) {
-            throw DomainError::conflict('courier_state', 'Dossier déjà traité.');
-        }
-        if (isset($d['vehicle'])) {
-            $c->vehicle = $d['vehicle'];
-        }
-        if (isset($d['zone'])) {
-            $c->zone = $d['zone'];
-        }
-        if ($d['decision'] !== 'approve' && mb_strlen(trim($d['reason'] ?? '')) < 10) {
-            throw DomainError::rule('reason_required', 'Motif obligatoire (10 caractères minimum).');
-        }
-        if ($d['decision'] === 'approve') {
-            if (! $c->vehicle) {
-                throw DomainError::rule('vehicle_required', 'Précisez le véhicule du livreur.');
-            }
-            $docs = CourierDocument::where('courier_id', $c->id)->get();
-            $missing = collect($this->requiredDocs($c->company_id, $c->vehicle))->reject(fn ($t) => $docs->where('type', $t)->where('status', 'approved')->isNotEmpty());
-            if ($missing->isNotEmpty()) {
-                throw DomainError::rule('documents_incomplete', 'Pièces non validées : '.$missing->map(fn ($t) => self::DOC_TYPES[$t])->implode(', ').'.');
-            }
-            $c->fill(['status' => 'approved', 'documents_status' => 'approved', 'approved_at' => now()]);
-            if ($c->independent) { // D27 : un indépendant validé reçoit les demandes ouvertes
-                $c->fill(['marketplace' => true, 'marketplace_by' => $r->user()->id, 'marketplace_at' => now()]);
-            }
-        } elseif ($d['decision'] === 'reject') {
-            $c->fill(['status' => 'rejected', 'documents_status' => 'correction', 'available' => false]);
-        } else {
-            $c->fill(['documents_status' => 'on_hold']);
-        }
-        $c->save();
-        CourierDecision::create(['courier_id' => $c->id, 'decision' => $d['decision'] === 'approve' ? 'approved' : ($d['decision'] === 'reject' ? 'rejected' : 'on_hold'), 'reason' => $d['reason'] ?? null, 'actor_id' => $r->user()->id]);
-        if ($c->user_id) {
-            Tenant::notifyUser(User::find($c->user_id), 'courier', ['approve' => 'Dossier approuvé : vous pouvez vous déclarer disponible', 'reject' => 'Dossier refusé : corrections nécessaires', 'hold' => 'Dossier mis en attente'][$d['decision']], null, $d['reason'] ?? null);
-        }
-        Platform::emit('courier.'.$d['decision'], 'courier', $c->public_id, $c->company_id);
-        Tenant::audit($r, 'courier.'.$d['decision'], 'courier', $c->public_id, after: ['status' => $c->status], reason: $d['reason'] ?? null);
-
-        return response()->json(['data' => ['status' => $c->status, 'documents_status' => $c->documents_status, 'marketplace' => (bool) $c->marketplace]]);
     }
 
     // ---------- D11 zones ----------
