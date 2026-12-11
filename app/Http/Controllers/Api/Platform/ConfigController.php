@@ -1,0 +1,434 @@
+<?php
+
+namespace App\Http\Controllers\Api\Platform;
+
+use App\Http\Controllers\Controller;
+use App\Models\AuditLog;
+use App\Models\IntegrationConfig;
+use App\Models\Invitation;
+use App\Models\Membership;
+use App\Models\ParcelTemplate;
+use App\Models\Permission;
+use App\Models\PlatformSetting;
+use App\Models\Promotion;
+use App\Models\Role;
+use App\Models\SystemHealthCheck;
+use App\Models\SystemIncident;
+use App\Models\User;
+use App\Support\DomainError;
+use App\Support\Health;
+use App\Support\Platform;
+use App\Support\Settings;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
+
+/** S10 équipe, S11 journal, S12 système, S13 paramètres, S22 gabarits, S23 promotions. */
+class ConfigController extends Controller
+{
+    // ---------------- S10 ----------------
+    public function team(Request $r)
+    {
+        $members = Membership::where('scope', 'platform')->with(['user', 'role'])->orderByDesc('status')->get()->map(fn ($m) => [
+            'id' => $m->id, 'user_id' => $m->user->public_id, 'name' => $m->user->name, 'email' => $r->user()->hasPlatformPermission('team.manage') ? $m->user->email : $m->user->maskedEmail(),
+            'role' => $m->role->name, 'role_key' => $m->role->key, 'role_id' => $m->role_id, 'scope' => 'Plateforme', 'last_login_at' => $m->user->last_login_at,
+            'mfa' => (bool) $m->user->totp_confirmed_at, 'status' => $m->status, 'is_self' => $m->user_id === $r->user()->id,
+        ]);
+        $roles = Role::where('scope', 'platform')->with('permissions:id,key')->orderByDesc('rank')->get()->map(fn ($x) => ['id' => $x->id, 'key' => $x->key, 'name' => $x->name, 'rank' => $x->rank, 'system' => $x->is_system, 'permissions' => $x->permissions->pluck('key')]);
+        $invites = Invitation::where('scope', 'platform')->whereNull('accepted_at')->whereNull('revoked_at')->where('expires_at', '>', now())->with('role')->get()->map(fn ($i) => ['id' => $i->public_id, 'email' => $i->email, 'role' => $i->role->name, 'expires_at' => $i->expires_at]);
+
+        return response()->json(['members' => $members, 'roles' => $roles, 'invitations' => $invites, 'permissions' => Permission::where('scope', 'platform')->orderBy('module')->get(['key', 'module', 'label'])]);
+    }
+
+    public function invite(Request $r)
+    {
+        $d = $r->validate(['email' => 'required|email|max:190', 'name' => 'nullable|string|max:120', 'role_id' => 'required|integer']);
+        $role = Role::where('scope', 'platform')->findOrFail($d['role_id']);
+        $this->guardRank($r->user(), $role);
+        $email = mb_strtolower($d['email']);
+        if (User::where('email', $email)->whereHas('memberships', fn ($q) => $q->where('scope', 'platform')->where('status', 'active'))->exists()) {
+            throw ValidationHelper::fail('email', 'Cette personne est déjà membre.');
+        }
+        $token = Str::random(48);
+        $inv = DB::transaction(function () use ($email, $d, $role, $token, $r) {
+            Invitation::where(['scope' => 'platform', 'email' => $email])->whereNull('accepted_at')->whereNull('revoked_at')->update(['revoked_at' => now()]);
+
+            return Invitation::create(['email' => $email, 'name' => $d['name'] ?? null, 'scope' => 'platform', 'role_id' => $role->id, 'token_hash' => hash('sha256', $token),
+                'expires_at' => now()->addHours((int) Settings::get('security')['invitation_ttl_hours']), 'invited_by' => $r->user()->id]);
+        });
+        $link = url('/invitation/'.$token);
+        $mailed = false;
+        if (! in_array(config('mail.default'), ['log', 'array'], true)) {
+            try {
+                Mail::raw("Vous êtes invité(e) à rejoindre l'administration de ".config('donigo.brand_name')." (rôle : {$role->name}).\nLien personnel, à usage unique : {$link}", fn ($m) => $m->to($email)->subject('Invitation administration'));
+                $mailed = true;
+            } catch (\Throwable $e) {
+                report($e);
+            }
+        }
+        Platform::audit($r->user(), 'team.invited', 'invitation', $inv->public_id, after: ['email' => $email, 'role' => $role->key, 'mailed' => $mailed]);
+
+        return response()->json(['data' => ['link' => $link, 'mailed' => $mailed, 'expires_at' => $inv->expires_at]], 201);
+    }
+
+    public function revokeInvitation(Request $r, Invitation $invitation)
+    {
+        abort_unless($invitation->scope === 'platform', 404);
+        $invitation->update(['revoked_at' => now()]);
+        Platform::audit($r->user(), 'team.invitation_revoked', 'invitation', $invitation->public_id);
+
+        return response()->json(['ok' => true]);
+    }
+
+    public function updateMember(Request $r, Membership $membership)
+    {
+        abort_unless($membership->scope === 'platform', 404);
+        $d = $r->validate(['role_id' => 'nullable|integer', 'action' => 'required|in:change_role,revoke,reactivate']);
+        $actor = $r->user();
+        if ($membership->user_id === $actor->id) {
+            throw DomainError::forbidden('self_change', 'Vous ne pouvez pas modifier votre propre accès.');
+        }
+        $this->guardRank($actor, $membership->role);
+        DB::transaction(function () use ($membership, $d, $actor) {
+            $m = Membership::lockForUpdate()->with('role')->find($membership->id);
+            $before = ['role' => $m->role->key, 'status' => $m->status];
+            if ($d['action'] === 'change_role') {
+                $role = Role::where('scope', 'platform')->findOrFail($d['role_id']);
+                $this->guardRank($actor, $role);
+                $this->guardLastOwner($m, $role->key === 'owner');
+                $m->role_id = $role->id;
+            } elseif ($d['action'] === 'revoke') {
+                $this->guardLastOwner($m, false);
+                $m->status = 'revoked';
+                $m->revoked_at = now();
+            } else {
+                $m->status = 'active';
+                $m->revoked_at = null;
+            }
+            $m->save();
+            User::whereKey($m->user_id)->increment('session_version'); // invalide les sessions ouvertes
+            Platform::audit($actor, 'team.'.$d['action'], 'membership', $m->id, $before, ['role' => $m->fresh('role')->role->key, 'status' => $m->status]);
+        });
+
+        return $this->team($r);
+    }
+
+    public function saveRole(Request $r, ?Role $role = null)
+    {
+        $d = $r->validate(['name' => 'required|string|max:80', 'permissions' => 'required|array|min:1', 'permissions.*' => 'string|exists:permissions,key']);
+        if ($role && ($role->is_system || $role->scope !== 'platform')) {
+            throw DomainError::forbidden('system_role', 'Les rôles système ne sont pas modifiables.');
+        }
+        $mine = $r->user()->permissionsFor('platform');
+        if ($extra = array_diff($d['permissions'], $mine)) {
+            throw DomainError::forbidden('escalation', 'Vous ne pouvez pas accorder des droits que vous ne détenez pas : '.implode(', ', $extra));
+        }
+        $myRank = $r->user()->platformMembership()->role->rank;
+        $role = DB::transaction(function () use ($d, $role, $myRank, $r) {
+            $role ??= Role::create(['scope' => 'platform', 'key' => 'custom_'.Str::lower(Str::random(8)), 'name' => $d['name'], 'rank' => max(1, min($myRank - 1, 70)), 'is_system' => false]);
+            $role->update(['name' => $d['name']]);
+            $role->permissions()->sync(Permission::whereIn('key', $d['permissions'])->pluck('id'));
+            User::whereIn('id', Membership::where('role_id', $role->id)->pluck('user_id'))->increment('session_version');
+            Platform::audit($r->user(), 'team.role_saved', 'role', $role->id, after: ['name' => $d['name'], 'permissions' => $d['permissions']]);
+
+            return $role;
+        });
+
+        return response()->json(['data' => ['id' => $role->id]], 201);
+    }
+
+    private function guardRank(User $actor, Role $target): void
+    {
+        $mine = $actor->platformMembership()?->role;
+        if (! $mine) {
+            throw DomainError::forbidden('forbidden', 'Accès refusé.');
+        }
+        if ($mine->key !== 'owner' && $target->rank >= $mine->rank) {
+            throw DomainError::forbidden('escalation', 'Vous ne pouvez pas attribuer ou modifier un rôle de niveau égal ou supérieur au vôtre.');
+        }
+    }
+
+    private function guardLastOwner(Membership $m, bool $staysOwner): void
+    {
+        if ($m->role->key === 'owner' && ! $staysOwner) {
+            $owners = Membership::where('role_id', $m->role_id)->where('status', 'active')->count();
+            if ($owners <= 1) {
+                throw DomainError::conflict('last_owner', 'Impossible de retirer le dernier propriétaire.');
+            }
+        }
+    }
+
+    // ---------------- S11 ----------------
+    public function audit(Request $r)
+    {
+        $q = AuditLog::query()
+            ->when($r->q, fn ($q, $s) => $q->where(fn ($w) => $w->where('action', 'like', "%$s%")->orWhere('object_id', 'like', "%$s%")->orWhere('actor_label', 'like', "%$s%")))
+            ->when($r->actor, fn ($q, $a) => $q->where('actor_label', 'like', "%$a%"))
+            ->when($r->object, fn ($q, $o) => $q->where('object_type', $o))
+            ->when($r->outcome, fn ($q, $o) => $q->where('outcome', $o))
+            ->when($r->from, fn ($q, $f) => $q->where('created_at', '>=', $f))
+            ->when($r->to, fn ($q, $t) => $q->where('created_at', '<=', \Carbon\Carbon::parse($t)->endOfDay()));
+        if ($r->query('format') === 'csv') {
+            abort_unless($r->user()->hasPlatformPermission('exports.create'), 403);
+            Platform::audit($r->user(), 'audit.exported', 'audit', null, after: $r->query());
+
+            return Platform::csv('journal.csv', ['Horodatage (UTC)', 'Acteur', 'Rôle', 'Action', 'Objet', 'ID objet', 'Résultat', 'Motif'],
+                $q->orderByDesc('id')->limit(50000)->cursor()->map(fn ($a) => [$a->created_at->toIso8601String(), $a->actor_label, $a->actor_role, $a->action, $a->object_type, $a->object_id, $a->outcome, $a->reason]));
+        }
+        $p = $q->orderByDesc('id')->paginate(Platform::perPage($r));
+
+        return response()->json(['objects' => AuditLog::distinct()->whereNotNull('object_type')->pluck('object_type'),
+            'data' => collect($p->items())->map(fn ($a) => ['id' => $a->public_id, 'at' => $a->created_at, 'actor' => $a->actor_label, 'role' => $a->actor_role, 'company_id' => $a->company_id,
+                'action' => $a->action, 'object_type' => $a->object_type, 'object_id' => $a->object_id, 'outcome' => $a->outcome, 'reason' => $a->reason, 'before' => $a->before, 'after' => $a->after, 'ip' => $a->ip ? preg_replace('/\.\d+$/', '.x', $a->ip) : null, 'correlation_id' => $a->correlation_id]),
+            'meta' => ['total' => $p->total(), 'page' => $p->currentPage(), 'last_page' => $p->lastPage()]]);
+    }
+
+    // ---------------- S12 ----------------
+    public function system(Request $r)
+    {
+        $latest = SystemHealthCheck::whereIn('id', SystemHealthCheck::select(DB::raw('max(id)'))->groupBy('service'))->get()->keyBy('service');
+        $since = $r->query('period', '24h') === '7d' ? now()->subDays(7) : now()->subDay();
+        $history = SystemHealthCheck::where('checked_at', '>=', $since)->orderBy('checked_at')->get(['service', 'status', 'latency_ms', 'checked_at'])->groupBy('service')
+            ->map(fn ($rows) => ['availability' => round($rows->where('status', 'ok')->count() / max(1, $rows->count()) * 100, 1), 'points' => $rows->map(fn ($x) => ['t' => $x->checked_at, 'ms' => $x->latency_ms, 's' => $x->status])->values()]);
+        $services = collect(Health::SERVICES)->map(fn ($label, $k) => ['key' => $k, 'label' => $label, 'status' => $latest[$k]->status ?? 'unknown', 'latency_ms' => $latest[$k]->latency_ms ?? null, 'detail' => $latest[$k]->detail ?? 'Jamais mesuré', 'checked_at' => $latest[$k]->checked_at ?? null])->values();
+        $overall = $services->contains('status', 'down') ? 'down' : ($services->contains('status', 'degraded') ? 'degraded' : ($services->every(fn ($s) => $s['status'] === 'ok') ? 'ok' : 'partial'));
+
+        return response()->json(['overall' => $overall, 'last_check' => $latest->max('checked_at'), 'services' => $services, 'history' => $history,
+            'incidents' => SystemIncident::orderByDesc('started_at')->limit(50)->get(['id', 'service', 'severity', 'title', 'detail', 'started_at', 'resolved_at'])]);
+    }
+
+    public function runHealth(Request $r)
+    {
+        Health::runAll();
+        Platform::audit($r->user(), 'system.health_run', 'system');
+
+        return $this->system($r);
+    }
+
+    // ---------------- S13 ----------------
+    public function settings(Request $r)
+    {
+        $sections = collect(Settings::DEFAULTS)->keys()->mapWithKeys(fn ($s) => [$s => ['value' => Settings::get($s), 'version' => Settings::version($s)]])->all();
+        $sections['identity']['value']['logo_url'] = Settings::get('identity')['logo_path'] ? url('/media/logo') : null;
+
+        return response()->json(['sections' => $sections, 'integrations' => $this->integrations()]);
+    }
+
+    public function updateSettings(Request $r, string $section)
+    {
+        abort_unless(array_key_exists($section, Settings::DEFAULTS), 404);
+        $rules = [
+            'identity' => ['brand_name' => 'required|string|max:60', 'support_email' => 'nullable|email', 'support_phone' => ['nullable', 'regex:/^\+225\d{10}$/']],
+            'localization' => ['language' => 'required|in:fr-CI', 'currency' => 'required|in:XOF', 'timezone' => 'required|in:Africa/Abidjan', 'phone_prefix' => 'required|in:+225', 'cities' => 'required|array|min:1', 'cities.*' => 'string|max:80'],
+            'finance' => ['default_commission_bps' => 'nullable|integer|min:0|max:5000', 'payout_min_xof' => 'required|integer|min:0', 'payout_requires_two_people' => 'required|accepted', 'invoice_due_days' => 'required|integer|min:1|max:120'],
+            'security' => ['session_idle_minutes' => 'required|integer|min:5|max:240', 'invitation_ttl_hours' => 'required|integer|min:1|max:336', 'mfa_required_platform' => 'required|accepted', 'password_min_length' => 'required|integer|min:12|max:64'],
+            'partners' => ['checklist' => 'required|array|min:1', 'checklist.*' => 'string|max:120', 'document_types' => 'required|array|min:1', 'document_types.*.label' => 'required|string|max:120', 'document_types.*.required' => 'boolean'],
+        ][$section];
+        $d = $r->validate($rules + ['version' => 'required|integer', 'confirm_sensitive' => 'nullable|boolean']);
+        if (in_array($section, ['finance', 'security'], true) && ! $r->boolean('confirm_sensitive')) {
+            throw DomainError::rule('confirmation_required', 'Ce changement sensible doit être confirmé.');
+        }
+        $value = collect($d)->except(['version', 'confirm_sensitive'])->all();
+        if ($section === 'identity') {
+            $value['logo_path'] = Settings::get('identity')['logo_path'];
+        }
+        DB::transaction(function () use ($section, $value, $d, $r) {
+            $row = PlatformSetting::lockForUpdate()->firstOrNew(['section' => $section]);
+            if ((int) ($row->version ?? 0) !== (int) $d['version']) {
+                throw DomainError::conflict('version_conflict', 'Ces paramètres ont été modifiés entre-temps. Rechargez.');
+            }
+            $before = $row->value;
+            $row->value = $value;
+            $row->version = (int) ($row->version ?? 0) + 1;
+            $row->updated_by = $r->user()->id;
+            $row->save();
+            Platform::audit($r->user(), 'settings.updated', 'settings', $section, $before, $value);
+        });
+
+        return $this->settings($r);
+    }
+
+    public function uploadLogo(Request $r)
+    {
+        $r->validate(['file' => 'required|image|mimes:png,jpg,jpeg|max:1024|dimensions:max_width=2000,max_height=2000']);
+        $path = $r->file('file')->storeAs('private/branding', 'logo-'.Str::random(8).'.'.$r->file('file')->extension(), 'local');
+        $row = PlatformSetting::firstOrNew(['section' => 'identity']);
+        $value = Settings::get('identity');
+        if ($value['logo_path']) {
+            Storage::disk('local')->delete($value['logo_path']);
+        }
+        $value['logo_path'] = $path;
+        $row->value = $value;
+        $row->version = (int) ($row->version ?? 0) + 1;
+        $row->updated_by = $r->user()->id;
+        $row->save();
+        Platform::audit($r->user(), 'settings.logo_uploaded', 'settings', 'identity');
+
+        return $this->settings($r);
+    }
+
+    public function updateIntegration(Request $r, string $key)
+    {
+        $int = IntegrationConfig::where('key', $key)->firstOrFail();
+        $d = $r->validate(['provider' => 'nullable|string|max:80', 'secret' => 'nullable|string|max:4000', 'action' => 'required|in:save,test,disable']);
+        if ($d['action'] === 'save') {
+            $int->provider = $d['provider'] ?? $int->provider;
+            if (! empty($d['secret'])) {
+                $int->secret = $d['secret'];
+                $int->secret_hint = '••••'.mb_substr($d['secret'], -4);
+            }
+            $int->status = $int->secret ? 'configured' : 'not_configured';
+        } elseif ($d['action'] === 'disable') {
+            $int->status = $int->secret ? 'configured' : 'not_configured';
+        } else {
+            [$ok, $msg] = Health::testIntegration($int);
+            $int->last_test_at = now();
+            $int->last_test_result = $msg;
+            if ($ok) {
+                $int->status = 'active';
+            }
+        }
+        $int->save();
+        Platform::audit($r->user(), 'integration.'.$d['action'], 'integration', $key, after: ['provider' => $int->provider, 'status' => $int->status]);
+
+        return response()->json(['integrations' => $this->integrations()]);
+    }
+
+    private function integrations(): array
+    {
+        return IntegrationConfig::orderBy('id')->get()->map(fn ($i) => ['key' => $i->key, 'label' => $i->label, 'provider' => $i->provider, 'secret_hint' => $i->secret_hint, 'status' => $i->status, 'last_test_at' => $i->last_test_at, 'last_test_result' => $i->last_test_result])->all();
+    }
+
+    // ---------------- S22 ----------------
+    public function templates()
+    {
+        return response()->json(['data' => ParcelTemplate::orderBy('sort')->orderBy('id')->get()->map(fn ($t) => $this->template($t))]);
+    }
+
+    public function saveTemplate(Request $r, ?ParcelTemplate $template = null)
+    {
+        $d = $r->validate([
+            'code' => ['required', 'alpha_dash', 'max:30', Rule::unique('parcel_templates', 'code')->ignore($template?->id)],
+            'name' => 'required|string|max:60', 'illustration' => 'required|in:envelope,small,medium,large',
+            'max_length_cm' => 'required|integer|min:1|max:500', 'max_width_cm' => 'required|integer|min:1|max:500', 'max_height_cm' => 'required|integer|min:1|max:500',
+            'max_weight_kg' => 'required|numeric|min:0.01|max:1000', 'surcharge_xof' => 'required|integer|min:0|max:1000000', 'active' => 'boolean', 'sort' => 'integer|min:0|max:999',
+        ]);
+        $data = collect($d)->except('max_weight_kg')->all() + ['max_weight_g' => (int) round($d['max_weight_kg'] * 1000)];
+        if ($template) {
+            $before = $this->template($template);
+            $template->fill($data);
+            if ($template->isDirty()) {
+                $template->version++;
+            }
+            $template->save();
+        } else {
+            $template = ParcelTemplate::create($data);
+            $before = null;
+        }
+        Platform::audit($r->user(), 'template.saved', 'parcel_template', $template->public_id, $before, $this->template($template));
+        Platform::emit('service.changed', 'parcel_template', $template->public_id);
+
+        return response()->json(['data' => $this->template($template)], $before ? 200 : 201);
+    }
+
+    private function template(ParcelTemplate $t): array
+    {
+        return ['id' => $t->public_id, 'code' => $t->code, 'name' => $t->name, 'illustration' => $t->illustration, 'max_length_cm' => $t->max_length_cm, 'max_width_cm' => $t->max_width_cm,
+            'max_height_cm' => $t->max_height_cm, 'max_weight_kg' => $t->max_weight_g / 1000, 'surcharge_xof' => $t->surcharge_xof, 'active' => $t->active, 'version' => $t->version, 'sort' => $t->sort];
+    }
+
+    // ---------------- S23 ----------------
+    public function promotions(Request $r)
+    {
+        $q = Promotion::with('company:id,public_id,trade_name')
+            ->when($r->status, fn ($q, $s) => $s === 'expired' ? $q->where('ends_at', '<', now()) : $q->where('status', $s)->where(fn ($w) => $w->whereNull('ends_at')->orWhere('ends_at', '>=', now())))
+            ->when($r->target, fn ($q, $t) => $t === 'all' ? $q->whereNull('company_id') : $q->whereHas('company', fn ($w) => $w->where('public_id', $t)))
+            ->when($r->q, fn ($q, $s) => $q->where('code', 'like', '%'.strtoupper($s).'%'));
+        if ($r->query('format') === 'csv') {
+            abort_unless($r->user()->hasPlatformPermission('exports.create'), 403);
+
+            return Platform::csv('promotions.csv', ['Code', 'Cible', 'Type', 'Valeur', 'Début', 'Fin', 'Plafond', 'Utilisations', 'État'],
+                $q->orderByDesc('id')->cursor()->map(fn ($p) => [$p->code, $p->company?->trade_name ?? 'Tous', $p->type, $p->type === 'percent' ? ($p->value / 100).' %' : $p->value, $p->starts_at->toDateString(), $p->ends_at?->toDateString(), $p->max_uses, $p->used_count, $this->promoState($p)]));
+        }
+        $p = $q->orderByDesc('id')->paginate(Platform::perPage($r));
+
+        return response()->json(['data' => collect($p->items())->map(fn ($x) => $this->promo($x)), 'meta' => ['total' => $p->total(), 'page' => $p->currentPage(), 'last_page' => $p->lastPage()]]);
+    }
+
+    public function savePromotion(Request $r, ?Promotion $promotion = null)
+    {
+        $d = $r->validate([
+            'code' => ['required', 'regex:/^[A-Z0-9\-]{3,40}$/', Rule::unique('promotions', 'code')->ignore($promotion?->id)],
+            'company_id' => 'nullable|string', 'type' => 'required|in:percent,fixed', 'value' => 'required|numeric|min:0.01',
+            'max_discount_xof' => 'nullable|integer|min:1', 'min_order_xof' => 'nullable|integer|min:0', 'starts_at' => 'required|date', 'ends_at' => 'nullable|date|after:starts_at',
+            'max_uses' => 'nullable|integer|min:1', 'per_user_limit' => 'nullable|integer|min:1', 'priority' => 'integer|min:1|max:1000',
+        ], ['code.regex' => 'Majuscules, chiffres et tirets, 3 à 40 caractères.']);
+        if ($d['type'] === 'percent' && $d['value'] > 100) {
+            throw ValidationHelper::fail('value', 'Un pourcentage ne peut dépasser 100.');
+        }
+        if ($promotion && $promotion->used_count > 0 && ($promotion->type !== $d['type'] || $promotion->code !== $d['code'])) {
+            throw DomainError::rule('already_used', 'Code déjà utilisé : type et code ne peuvent plus changer.');
+        }
+        $data = ['code' => $d['code'], 'company_id' => ! empty($d['company_id']) ? \App\Models\DeliveryCompany::where('public_id', $d['company_id'])->value('id') ?? throw ValidationHelper::fail('company_id', 'Partenaire inconnu.') : null,
+            'type' => $d['type'], 'value' => $d['type'] === 'percent' ? (int) round($d['value'] * 100) : (int) $d['value'], 'max_discount_xof' => $d['max_discount_xof'] ?? null,
+            'min_order_xof' => $d['min_order_xof'] ?? null, 'starts_at' => $d['starts_at'], 'ends_at' => $d['ends_at'] ?? null, 'max_uses' => $d['max_uses'] ?? null,
+            'per_user_limit' => $d['per_user_limit'] ?? null, 'priority' => $d['priority'] ?? 100];
+        $before = $promotion ? $this->promo($promotion) : null;
+        $promotion = $promotion ? tap($promotion)->update($data) : Promotion::create($data + ['status' => 'active', 'created_by' => $r->user()->id]);
+        Platform::audit($r->user(), 'promotion.saved', 'promotion', $promotion->public_id, $before, $this->promo($promotion->fresh('company')));
+
+        return response()->json(['data' => $this->promo($promotion->fresh('company'))], $before ? 200 : 201);
+    }
+
+    public function togglePromotion(Request $r, Promotion $promotion)
+    {
+        $r->validate(['active' => 'required|boolean', 'confirm' => 'accepted']);
+        $promotion->update(['status' => $r->boolean('active') ? 'active' : 'disabled']);
+        Platform::audit($r->user(), $r->boolean('active') ? 'promotion.enabled' : 'promotion.disabled', 'promotion', $promotion->public_id);
+
+        return response()->json(['data' => $this->promo($promotion->fresh('company'))]);
+    }
+
+    /** Aperçu de l'effet d'une promotion sur un montant de devis (sans la consommer). */
+    public static function discountFor(Promotion $p, int $amount): int
+    {
+        if ($p->min_order_xof && $amount < $p->min_order_xof) {
+            return 0;
+        }
+        $disc = $p->type === 'percent' ? intdiv($amount * $p->value, 10000) : $p->value;
+        if ($p->max_discount_xof) {
+            $disc = min($disc, $p->max_discount_xof);
+        }
+
+        return min($disc, $amount);
+    }
+
+    private function promoState(Promotion $p): string
+    {
+        if ($p->status === 'disabled') {
+            return 'disabled';
+        }
+        if ($p->ends_at && $p->ends_at->isPast()) {
+            return 'expired';
+        }
+        if ($p->starts_at->isFuture()) {
+            return 'scheduled';
+        }
+        if ($p->max_uses && $p->used_count >= $p->max_uses) {
+            return 'exhausted';
+        }
+
+        return 'active';
+    }
+
+    private function promo(Promotion $p): array
+    {
+        return ['id' => $p->public_id, 'code' => $p->code, 'target' => $p->company?->trade_name ?? 'Tous les partenaires', 'company_id' => $p->company?->public_id, 'type' => $p->type,
+            'value' => $p->type === 'percent' ? $p->value / 100 : $p->value, 'max_discount_xof' => $p->max_discount_xof, 'min_order_xof' => $p->min_order_xof,
+            'starts_at' => $p->starts_at, 'ends_at' => $p->ends_at, 'max_uses' => $p->max_uses, 'per_user_limit' => $p->per_user_limit, 'used_count' => $p->used_count,
+            'priority' => $p->priority, 'state' => $this->promoState($p), 'example_on_2500' => self::discountFor($p, 2500)];
+    }
+}

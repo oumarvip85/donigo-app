@@ -1,0 +1,31 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+
+class CourierProfile extends Model
+{
+    protected $guarded = ['id'];
+
+    protected static function booted(): void
+    {
+        static::creating(fn ($m) => $m->public_id ??= (string) \Illuminate\Support\Str::uuid());
+    }
+
+    public function getRouteKeyName(): string
+    {
+        return 'public_id';
+    }
+    protected function casts(): array { return ['available' => 'boolean', 'restricted_at' => 'datetime']; }
+
+    public function user(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    {
+        return $this->belongsTo(User::class);
+    }
+
+    public function company(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    {
+        return $this->belongsTo(DeliveryCompany::class, 'company_id');
+    }
+}

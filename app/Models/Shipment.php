@@ -1,0 +1,36 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+
+class Shipment extends Model
+{
+    protected $guarded = ['id'];
+
+    protected static function booted(): void
+    {
+        static::creating(fn ($m) => $m->public_id ??= (string) \Illuminate\Support\Str::uuid());
+    }
+
+    public function getRouteKeyName(): string
+    {
+        return 'public_id';
+    }
+    protected function casts(): array { return ['snapshot' => 'array']; }
+
+    public function company(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    {
+        return $this->belongsTo(DeliveryCompany::class, 'company_id');
+    }
+
+    public function courier(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    {
+        return $this->belongsTo(CourierProfile::class, 'courier_id');
+    }
+
+    public function events(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(ShipmentEvent::class)->orderBy('occurred_at');
+    }
+}

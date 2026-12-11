@@ -1,0 +1,177 @@
+id,titre,reference,route,role,composants,api,actions,tests,etat
+S01,Connexion super administrateur,S01.png (1896x1038),,,,,,,A_FAIRE
+S02,Vue générale plateforme,S02.png (1896x1080),,,,,,,A_FAIRE
+S03,Partenaires logistiques / flottes,S03.png (1896x1184),,,,,,,A_FAIRE
+S04,Approbation partenaire,S04.png (1896x1038),,,,,,,A_FAIRE
+S05,Offres et facturation,S05.png (1896x900),,,,,,,A_FAIRE
+S06,Reversements plateforme,S06.png (1896x1100),,,,,,,A_FAIRE
+S07,Litiges,S07.png (1896x1084),,,,,,,A_FAIRE
+S08,Support global,S08.png (1896x880),,,,,,,A_FAIRE
+S09,Diffusion de messages,S09.png (1896x1038),,,,,,,A_FAIRE
+S10,Équipe et autorisations globales,S10.png (1896x900),,,,,,,A_FAIRE
+S11,Journal global,S11.png (1896x884),,,,,,,A_FAIRE
+S12,État du système,S12.png (1896x1022),,,,,,,A_FAIRE
+S13,Paramètres plateforme,S13.png (1896x1038),,,,,,,A_FAIRE
+S14,Détail partenaire,S14.png (1896x1240),,,,,,,A_FAIRE
+S15,Livreurs tous partenaires,S15.png (1896x1084),,,,,,,A_FAIRE
+S16,Expéditeurs tous partenaires,S16.png (1896x884),,,,,,,A_FAIRE
+S17,Livraisons globales,S17.png (1896x1084),,,,,,,A_FAIRE
+S18,Détail litige,S18.png (1896x1038),,,,,,,A_FAIRE
+S19,Détail ticket,S19.png (1896x1038),,,,,,,A_FAIRE
+S20,Éditeur d'offre,S20.png (1896x1038),,,,,,,A_FAIRE
+S21,Détail lot de reversements,S21.png (1896x1184),,,,,,,A_FAIRE
+S22,Gabarits de colis,S22.png (1896x880),,,,,,,A_FAIRE
+S23,Promotions globales,S23.png (1896x880),,,,,,,A_FAIRE
+S24,Suspendre un partenaire,S24.png (1896x930),,,,,,,A_FAIRE
+D01,Connexion administration,D01.png (1896x1264),,,,,,,A_FAIRE
+D02,Vue d'ensemble,D02.png (1896x1264),,,,,,,A_FAIRE
+D03,Carte en direct,D03.png (1896x1264),,,,,,,A_FAIRE
+D04,Missions / commandes,D04.png (1896x1248),,,,,,,A_FAIRE
+D05,Détail d'une mission,D05.png (1896x1264),,,,,,,A_FAIRE
+D06,Attribution d'un livreur,D06.png (1896x1264),,,,,,,A_FAIRE
+D07,Incidents et exceptions,D07.png (1896x1264),,,,,,,A_FAIRE
+D08,Livreurs,D08.png (1896x1264),,,,,,,A_FAIRE
+D09,Fiche livreur,D09.png (1896x1264),,,,,,,A_FAIRE
+D10,Vérification livreur,D10.png (1896x1264),,,,,,,A_FAIRE
+D11,Zones et tarification,D11.png (1896x1264),,,,,,,A_FAIRE
+D12,Modifier les prix,D12.png (1896x1264),,,,,,,A_FAIRE
+D13,Niveaux de service,D13.png (1896x1264),,,,,,,A_FAIRE
+D14,Réclamations,D14.png (1896x1248),,,,,,,A_FAIRE
+D15,Détail réclamation,D15.png (1896x1264),,,,,,,A_FAIRE
+D16,Remboursements,D16.png (1896x1264),,,,,,,A_FAIRE
+D17,Détail / création remboursement,D17.png (1896x1368),,,,,,,A_FAIRE
+D18,Comptes professionnels,D18.png (1896x1264),,,,,,,A_FAIRE
+D19,Détail entreprise,D19.png (1896x1264),,,,,,,A_FAIRE
+D20,Expéditeurs particuliers,D20.png (1896x1248),,,,,,,A_FAIRE
+D21,Reversements livreurs,D21.png (1896x1368),,,,,,,A_FAIRE
+D22,Promotions,D22.png (1896x1264),,,,,,,A_FAIRE
+D23,Rapports,D23.png (1896x1264),,,,,,,A_FAIRE
+D24,Assistance,D24.png (1896x1264),,,,,,,A_FAIRE
+D25,Modèles de messages,D25.png (1896x1264),,,,,,,A_FAIRE
+D26,Équipe et rôles,D26.png (1896x1264),,,,,,,A_FAIRE
+D27,Journal d'activité,D27.png (1896x1248),,,,,,,A_FAIRE
+D28,Paramètres logistiques,D28.png (1896x1264),,,,,,,A_FAIRE
+D29,Retours à l'expéditeur,D29.png (1896x1264),,,,,,,A_FAIRE
+D30,Tournées,D30.png (1896x1264),,,,,,,A_FAIRE
+D31,Notes et avis,D31.png (1896x1248),,,,,,,A_FAIRE
+B01,Connexion professionnelle,B01.png (780x1604),,,,,,,A_FAIRE
+B02,Tableau de bord du jour,B02.png (780x1604),,,,,,,A_FAIRE
+B03,Nouveau lot,B03.png (780x1604),,,,,,,A_FAIRE
+B04,Vérification du lot,B04.png (780x1604),,,,,,,A_FAIRE
+B05,Corriger une ligne,B05.png (780x1870),,,,,,,A_FAIRE
+B06,Devis du lot,B06.png (780x1604),,,,,,,A_FAIRE
+B07,Lot réservé,B07.png (780x1604),,,,,,,A_FAIRE
+B08,Créneau de collecte,B08.png (780x1604),,,,,,,A_FAIRE
+B09,Suivi des lots,B09.png (780x1738),,,,,,,A_FAIRE
+B10,Détail colis du lot,B10.png (780x1604),,,,,,,A_FAIRE
+B11,Étiquettes d'expédition,B11.png (780x1604),,,,,,,A_FAIRE
+B12,Équipe de l'entreprise,B12.png (780x1604),,,,,,,A_FAIRE
+B13,Factures entreprise,B13.png (780x1604),,,,,,,A_FAIRE
+B14,Détail facture,B14.png (780x1604),,,,,,,A_FAIRE
+B15,Dépenses,B15.png (780x1604),,,,,,,A_FAIRE
+B16,Informations de facturation,B16.png (780x1736),,,,,,,A_FAIRE
+B17,Notifications pro,B17.png (780x1604),,,,,,,A_FAIRE
+B18,Paramètres et compte pro,B18.png (780x1604),,,,,,,A_FAIRE
+L01,Connexion livreur,L01.png (780x1604),,,,,,,A_FAIRE
+L02,Devenir livreur,L02.png (780x1696),,,,,,,A_FAIRE
+L03,Vérifier le téléphone,L03.png (780x1604),,,,,,,A_FAIRE
+L04,Véhicule et zone,L04.png (780x1604),,,,,,,A_FAIRE
+L05,Documents,L05.png (780x1604),,,,,,,A_FAIRE
+L06,En attente d'approbation,L06.png (780x1604),,,,,,,A_FAIRE
+L07,Passer en ligne,L07.png (780x1604),,,,,,,A_FAIRE
+L08,En ligne / accueil missions,L08.png (780x1604),,,,,,,A_FAIRE
+L09,Nouvelle offre,L09.png (780x2014),,,,,,,A_FAIRE
+L10,Tournée,L10.png (780x1604),,,,,,,A_FAIRE
+L11,Vers le point de collecte,L11.png (780x1604),,,,,,,A_FAIRE
+L12,Scanner à la collecte,L12.png (780x1604),,,,,,,A_FAIRE
+L13,Contrôle du colis,L13.png (780x1604),,,,,,,A_FAIRE
+L14,Vers le point de remise,L14.png (780x1604),,,,,,,A_FAIRE
+L15,Code de remise,L15.png (780x1604),,,,,,,A_FAIRE
+L16,Photo et signature,L16.png (780x1604),,,,,,,A_FAIRE
+L17,Tentative échouée,L17.png (780x1604),,,,,,,A_FAIRE
+L18,Livraison terminée,L18.png (780x1604),,,,,,,A_FAIRE
+L19,Chat avec l'expéditeur,L19.png (780x1604),,,,,,,A_FAIRE
+L20,Gains,L20.png (780x1604),,,,,,,A_FAIRE
+L21,Missions du jour,L21.png (780x1604),,,,,,,A_FAIRE
+L22,Reversements hebdomadaires,L22.png (780x1604),,,,,,,A_FAIRE
+L23,Compte de reversement,L23.png (780x1604),,,,,,,A_FAIRE
+L24,Notes et qualité,L24.png (780x1604),,,,,,,A_FAIRE
+L25,Véhicule et documents,L25.png (780x1604),,,,,,,A_FAIRE
+L26,Notifications livreur,L26.png (780x1604),,,,,,,A_FAIRE
+L27,Profil livreur,L27.png (780x1604),,,,,,,A_FAIRE
+L28,Paramètres livreur,L28.png (780x1604),,,,,,,A_FAIRE
+L29,Aide et sécurité,L29.png (780x1604),,,,,,,A_FAIRE
+L30,Aucune mission proche,L30.png (780x1604),,,,,,,A_FAIRE
+L31,Hors ligne / indisponible,L31.png (780x1604),,,,,,,A_FAIRE
+L32,Mot de passe oublié,L32.png (780x1604),,,,,,,A_FAIRE
+C01,Bienvenue,C01.png (780x1604),,,,,,,A_FAIRE
+C02,Connexion,C02.png (780x1604),,,,,,,A_FAIRE
+C03,Création de compte,C03.png (780x1696),,,,,,,A_FAIRE
+C04,Vérification du téléphone,C04.png (780x1604),,,,,,,A_FAIRE
+C05,Mot de passe oublié,C05.png (780x1604),,,,,,,A_FAIRE
+C06,Accueil,C06.png (780x1604),,,,,,,A_FAIRE
+C07,Adresse de collecte (1/6),C07.png (780x2226),,,,,,,A_FAIRE
+C08,Destination et destinataire (2/6),C08.png (780x1686),,,,,,,A_FAIRE
+C09,Taille et poids (3/6),C09.png (780x1604),,,,,,,A_FAIRE
+C10,Contenu du colis (4/6),C10.png (780x1604),,,,,,,A_FAIRE
+C11,Protection / assurance (5/6),C11.png (780x1604),,,,,,,A_FAIRE
+C12,Vitesse de livraison (6/6),C12.png (780x1604),,,,,,,A_FAIRE
+C13,Programmer un créneau,C13.png (780x1604),,,,,,,A_FAIRE
+C14,Devis,C14.png (780x1604),,,,,,,A_FAIRE
+C15,Paiement,C15.png (780x1604),,,,,,,A_FAIRE
+C16,Livraison réservée,C16.png (780x1604),,,,,,,A_FAIRE
+C17,Livreur attribué,C17.png (780x1604),,,,,,,A_FAIRE
+C18,Suivi en direct,C18.png (780x1976),,,,,,,A_FAIRE
+C19,Messagerie livreur,C19.png (780x1604),,,,,,,A_FAIRE
+C20,Détails de livraison,C20.png (780x1604),,,,,,,A_FAIRE
+C21,Colis livré / preuve de remise,C21.png (780x1604),,,,,,,A_FAIRE
+C22,Évaluer le livreur,C22.png (780x1604),,,,,,,A_FAIRE
+C23,Reçu,C23.png (780x1604),,,,,,,A_FAIRE
+C24,Mes livraisons,C24.png (780x1604),,,,,,,A_FAIRE
+C25,Livraison passée,C25.png (780x1604),,,,,,,A_FAIRE
+C26,Adresses enregistrées,C26.png (780x1604),,,,,,,A_FAIRE
+C27,Ajouter / modifier une adresse,C27.png (780x2308),,,,,,,A_FAIRE
+C28,Destinataires,C28.png (780x1604),,,,,,,A_FAIRE
+C29,Ajouter / modifier un destinataire,C29.png (780x1736),,,,,,,A_FAIRE
+C30,Compte professionnel,C30.png (780x1604),,,,,,,A_FAIRE
+C31,Factures,C31.png (780x1604),,,,,,,A_FAIRE
+C32,Codes promotionnels,C32.png (780x1604),,,,,,,A_FAIRE
+C33,Parrainage,C33.png (780x1604),,,,,,,A_FAIRE
+C34,Tentative de remise échouée,C34.png (780x1604),,,,,,,A_FAIRE
+C35,Réserver une relivraison,C35.png (780x1604),,,,,,,A_FAIRE
+C36,Relivraison confirmée,C36.png (780x1604),,,,,,,A_FAIRE
+C37,Ouvrir une réclamation,C37.png (780x1604),,,,,,,A_FAIRE
+C38,Suivi de réclamation,C38.png (780x1604),,,,,,,A_FAIRE
+C39,Retour à l'expéditeur,C39.png (780x1604),,,,,,,A_FAIRE
+C40,Notifications,C40.png (780x1604),,,,,,,A_FAIRE
+C41,Compte,C41.png (780x1604),,,,,,,A_FAIRE
+C42,Informations personnelles,C42.png (780x1604),,,,,,,A_FAIRE
+C43,Moyens de paiement,C43.png (780x1604),,,,,,,A_FAIRE
+C44,Ajouter une carte,C44.png (780x1630),,,,,,,A_FAIRE
+C45,Paramètres,C45.png (780x1604),,,,,,,A_FAIRE
+C46,Aide et FAQ,C46.png (780x1870),,,,,,,A_FAIRE
+C47,Chat assistance,C47.png (780x1604),,,,,,,A_FAIRE
+C48,Aucune livraison,C48.png (780x1604),,,,,,,A_FAIRE
+C49,Adresse non desservie,C49.png (780x1604),,,,,,,A_FAIRE
+C50,Hors connexion,C50.png (780x1604),,,,,,,A_FAIRE
+S25,"Facturation, commissions et rapprochement global",ABSENT (fiche textuelle seulement),,,,,,,A_FAIRE
+S26,Dossier et invitation d’une entreprise de livraison,ABSENT (fiche textuelle seulement),,,,,,,A_FAIRE
+D32,Encaissements à la livraison (COD),ABSENT (fiche textuelle seulement),,,,,,,A_FAIRE
+D33,Reversements aux commerçants,ABSENT (fiche textuelle seulement),,,,,,,A_FAIRE
+D34,Dossier d’un commerçant et conditions commerciales,ABSENT (fiche textuelle seulement),,,,,,,A_FAIRE
+B19,"Inscription, organisation et validation professionnelle",ABSENT (fiche textuelle seulement),,,,,,,A_FAIRE
+B20,Envoyer un colis unitaire (tunnel professionnel),ABSENT (fiche textuelle seulement),,,,,,,A_FAIRE
+B21,Paramétrer l’encaissement marchand,ABSENT (fiche textuelle seulement),,,,,,,A_FAIRE
+B22,Suivi des encaissements,ABSENT (fiche textuelle seulement),,,,,,,A_FAIRE
+B23,Fonds et reversements commerçant,ABSENT (fiche textuelle seulement),,,,,,,A_FAIRE
+B24,Assistance professionnelle et conversation mission,ABSENT (fiche textuelle seulement),,,,,,,A_FAIRE
+L33,Encaisser à la remise,ABSENT (fiche textuelle seulement),,,,,,,A_FAIRE
+L34,Retour de colis à l’expéditeur,ABSENT (fiche textuelle seulement),,,,,,,A_FAIRE
+W01,Accueil public,ABSENT (fiche textuelle seulement),,,,,,,A_FAIRE
+W02,Services et estimation,ABSENT (fiche textuelle seulement),,,,,,,A_FAIRE
+W03,Suivre un colis / destinataire,ABSENT (fiche textuelle seulement),,,,,,,A_FAIRE
+W04,Commerçants et entreprises expéditrices,ABSENT (fiche textuelle seulement),,,,,,,A_FAIRE
+W05,Devenir entreprise de livraison partenaire,ABSENT (fiche textuelle seulement),,,,,,,A_FAIRE
+W06,Devenir livreur,ABSENT (fiche textuelle seulement),,,,,,,A_FAIRE
+W07,Télécharger les applications et accéder aux espaces,ABSENT (fiche textuelle seulement),,,,,,,A_FAIRE
+W08,"Aide, contact, CGU et confidentialité",ABSENT (fiche textuelle seulement),,,,,,,A_FAIRE

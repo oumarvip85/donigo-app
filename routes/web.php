@@ -1,0 +1,36 @@
+<?php
+
+use App\Support\Settings;
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Storage;
+
+Route::get('/', fn () => response()->view('status'));
+
+Route::view('/admin/{any?}', 'console', ['space' => 'admin'])->where('any', '.*');
+Route::view('/invitation/{token}', 'console', ['space' => 'public'])->where('token', '[A-Za-z0-9]{20,80}');
+Route::view('/reinitialisation/{token}', 'console', ['space' => 'public'])->name('password.reset');
+
+Route::get('/media/logo', function () {
+    $p = Settings::get('identity')['logo_path'];
+    abort_unless($p && Storage::disk('local')->exists($p), 404);
+
+    return Storage::disk('local')->response($p, null, ['Cache-Control' => 'public, max-age=3600']);
+});
+
+// Maintenance déclenchée par le script de déploiement (jeton serveur obligatoire).
+Route::post('/_ops/{task}', function (string $task) {
+    $token = (string) config('donigo.deploy_token');
+    abort_unless($token !== '' && hash_equals($token, (string) request()->header('X-Deploy-Token')), 404);
+    $out = match ($task) {
+        'migrate' => Artisan::call('migrate', ['--force' => true]) === 0 ? Artisan::output() : abort(500, Artisan::output()),
+        'seed' => Artisan::call('db:seed', ['--force' => true]) === 0 ? Artisan::output() : abort(500),
+        'optimize' => Artisan::call('optimize') === 0 ? Artisan::output() : abort(500),
+        'clear' => Artisan::call('optimize:clear') === 0 ? Artisan::output() : abort(500),
+        'status' => Artisan::call('migrate:status') === 0 ? Artisan::output() : abort(500),
+        'health' => (function () { \App\Support\Health::runAll(); return 'ok'; })(),
+        default => abort(404),
+    };
+
+    return response($out, 200)->header('Content-Type', 'text/plain');
+})->withoutMiddleware(\Illuminate\Foundation\Http\Middleware\VerifyCsrfToken::class)->middleware('throttle:20,1');
