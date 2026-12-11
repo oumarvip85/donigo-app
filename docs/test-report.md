@@ -37,3 +37,9 @@ TenantGateTest : connexion tenant + choix d'entreprise, isolation deux entrepris
 ## Non testable à ce stade
 - Encaissements réels, SMS (OTP destinataire), push, carte routière : BLOQUÉ.
 - Missions réelles créées par expéditeurs (B/C) et livreurs (L) : simulées en test par les services de domaine que ces API exposeront.
+
+## Production phase D (11/12/2026)
+- Migration `2026_12_12_000100_create_dispatch_tables` appliquée (additive) ; version précédente conservée pour retour arrière (`donigo_app_prev_*`).
+- `/`, `/admin/connexion`, `/pro/connexion`, `/pro/missions` : 200 ; `/api/v1/tenant/me` sans session : 401.
+- Connexion `/pro` avec identifiants inconnus : refus générique affiché, aucune erreur JS.
+- `.env` : 403 ; installateur et archive : 404 après clôture.
