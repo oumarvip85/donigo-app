@@ -62,6 +62,7 @@ Route::middleware('tenant')->prefix('tenant')->group(function () {
     Route::get('couriers/{id}/documents/{doc}', [Flt::class, 'downloadDocument'])->middleware('tperm:couriers.verify');
     Route::post('couriers/{id}/documents/{doc}/review', [Flt::class, 'reviewDocument'])->middleware('tperm:couriers.verify');
     Route::post('couriers/{id}/decision', [Flt::class, 'decideCourier'])->middleware('tperm:couriers.verify');
+    Route::post('couriers/{id}/marketplace', [Flt::class, 'marketplace'])->middleware('tperm:couriers.verify');
     Route::get('areas', [Flt::class, 'areas'])->middleware('tperm:pricing.read');
     Route::post('areas', [Flt::class, 'saveArea'])->middleware('tperm:pricing.update');
     Route::put('areas/{id}', [Flt::class, 'saveArea'])->middleware('tperm:pricing.update');

@@ -1,0 +1,401 @@
+<?php
+
+namespace App\Domain;
+
+use App\Models\Assignment;
+use App\Models\CourierProfile;
+use App\Models\DeliveryCompany;
+use App\Models\DeliveryRequest;
+use App\Models\IntegrationConfig;
+use App\Models\RequestOffer;
+use App\Models\Shipment;
+use App\Models\User;
+use App\Support\DomainError;
+use App\Support\Ledger;
+use App\Support\Platform;
+use App\Support\Settings;
+use App\Support\Tenant;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
+
+/**
+ * Place de marché (D26) : l'expéditeur propose un prix, la demande est proposée par vagues aux livreurs
+ * éligibles les plus proches ; acceptation, refus ou contre-offre ; un seul gagnant (verrou + statut).
+ * Aucune adresse précise ni contact avant attribution.
+ */
+class Marketplace
+{
+    public const OPEN_OFFER = ['sent', 'countered'];
+
+    public static function cfg(): array
+    {
+        return Settings::get('marketplace');
+    }
+
+    public static function network(): ?DeliveryCompany
+    {
+        return DeliveryCompany::where('source', 'platform')->first();
+    }
+
+    /** Fonction disponible : activée par l'administration avec une commission renseignée (0 accepté). */
+    public static function assertOpen(): array
+    {
+        $cfg = self::cfg();
+        if (! $cfg['enabled'] || $cfg['commission_bps'] === null) {
+            throw new DomainError('marketplace_closed', 'Les demandes de livraison ne sont pas encore ouvertes sur la plateforme.', 409);
+        }
+
+        return $cfg;
+    }
+
+    public static function create(User $sender, string $ownerType, int $ownerId, array $d): DeliveryRequest
+    {
+        $cfg = self::assertOpen();
+        if ($d['payment_mode'] === 'prepaid' && ! IntegrationConfig::where('key', 'payments.aggregator')->where('status', 'active')->exists()) {
+            throw DomainError::rule('payment_unavailable', 'Le paiement avant expédition n\'est pas encore disponible : choisissez un paiement en espèces.');
+        }
+        if ($cfg['min_price_xof'] && $d['proposed_price_xof'] < $cfg['min_price_xof']) {
+            throw DomainError::rule('price_too_low', 'Prix minimum : '.number_format($cfg['min_price_xof'], 0, ',', ' ').' F CFA.');
+        }
+        $scheduled = ($d['scheduled_at'] ?? null) ? \Carbon\Carbon::parse($d['scheduled_at']) : null;
+        if ($scheduled && $scheduled->lt(now()->addMinutes((int) $cfg['booking_min_minutes']))) {
+            throw DomainError::rule('too_soon', 'Une livraison programmée doit être prévue au moins '.$cfg['booking_min_minutes'].' minutes à l\'avance.');
+        }
+        $req = DB::transaction(function () use ($sender, $ownerType, $ownerId, $d, $cfg, $scheduled) {
+            $r = DeliveryRequest::create($d + [
+                'reference' => Platform::reference('DEM', 'delivery_requests'),
+                'sender_user_id' => $sender->id, 'owner_type' => $ownerType, 'owner_id' => $ownerId,
+                'status' => 'searching', 'mode' => $scheduled ? 'scheduled' : 'now', 'scheduled_at' => $scheduled,
+                'next_wave_at' => now(),
+                // programmée : recherche jusqu'à 30 min avant l'heure ; immédiate : durée de recherche configurée
+                'expires_at' => $scheduled ? $scheduled->copy()->subMinutes(30) : now()->addMinutes((int) $cfg['search_minutes']),
+            ]);
+            Platform::audit($sender, 'request.created', 'delivery_request', $r->public_id, after: ['mode' => $r->mode, 'price' => $r->proposed_price_xof, 'payment' => $r->payment_mode], role: '—');
+            Platform::emit('request.created', 'delivery_request', $r->public_id);
+
+            return $r;
+        });
+
+        return self::advance($req);
+    }
+
+    /** Fait progresser une demande : expirations, nouvelle vague si due. Idempotent. */
+    public static function advance(DeliveryRequest $req): DeliveryRequest
+    {
+        return DB::transaction(function () use ($req) {
+            $r = DeliveryRequest::lockForUpdate()->find($req->id);
+            if ($r->status !== 'searching') {
+                return $r;
+            }
+            RequestOffer::where('request_id', $r->id)->whereIn('status', self::OPEN_OFFER)->where('expires_at', '<=', now())->update(['status' => 'expired']);
+            if ($r->expires_at && $r->expires_at->lte(now())) {
+                $r->update(['status' => 'expired', 'version' => $r->version + 1]);
+                RequestOffer::where('request_id', $r->id)->whereIn('status', self::OPEN_OFFER)->update(['status' => 'withdrawn']);
+                Tenant::notifyUser($r->sender, 'request', 'Aucun livreur trouvé pour '.$r->reference, null, 'Vous pouvez relancer la demande, éventuellement avec un autre prix.');
+                Platform::emit('request.expired', 'delivery_request', $r->public_id);
+
+                return $r;
+            }
+            if ($r->next_wave_at && $r->next_wave_at->gt(now())) {
+                return $r;
+            }
+            $cfg = self::cfg();
+            $radius = min((float) $cfg['radius_km'] + $r->wave * (float) $cfg['radius_step_km'], (float) $cfg['max_radius_km']) * 1000;
+            $picked = collect(self::eligible($r, $cfg))->filter(fn ($c) => $c['distance_m'] === null ? $c['zone_match'] : $c['distance_m'] <= $radius)
+                ->take((int) $cfg['wave_size']);
+            foreach ($picked as $c) {
+                RequestOffer::create(['request_id' => $r->id, 'courier_id' => $c['courier']->id, 'wave' => $r->wave + 1, 'distance_m' => $c['distance_m'], 'status' => 'sent',
+                    'expires_at' => now()->addSeconds((int) ($r->mode === 'scheduled' ? max((int) $cfg['offer_ttl_seconds'], 600) : $cfg['offer_ttl_seconds']))]);
+                if ($c['courier']->user) {
+                    Tenant::notifyUser($c['courier']->user, 'offer', ($r->mode === 'scheduled' ? 'Réservation proposée : ' : 'Nouvelle demande : ').$r->pickup_commune.' → '.$r->dropoff_commune,
+                        null, number_format($r->proposed_price_xof, 0, ',', ' ').' F CFA');
+                }
+            }
+            $r->update(['wave' => $r->wave + 1, 'next_wave_at' => now()->addSeconds((int) $cfg['wave_seconds'])]);
+
+            return $r->fresh();
+        });
+    }
+
+    /**
+     * Livreurs éligibles non encore sollicités, du plus proche au plus éloigné du point de collecte.
+     * Immédiate : en ligne, position récente, sans mission en cours au-delà du plafond. Programmée : accepte les réservations.
+     */
+    public static function eligible(DeliveryRequest $r, array $cfg): array
+    {
+        $already = RequestOffer::where('request_id', $r->id)->pluck('courier_id');
+        $q = CourierProfile::query()->where('status', 'approved')->where('marketplace', true)->whereNull('restricted_at')->whereNull('suspended_at')
+            ->whereNotIn('id', $already)->whereHas('company', fn ($w) => $w->where('status', 'approved'))->with('user:id,name');
+        if ($r->owner_type === 'customer') {
+            $q->whereHas('user', fn ($w) => $w->where('id', '!=', $r->sender_user_id)); // pas d'auto-attribution
+        }
+        $r->mode === 'now' ? $q->where('available', true) : $q->where('accepts_bookings', true);
+        $loads = Assignment::whereNotNull('active_shipment_id')->selectRaw('courier_id, count(*) n')->groupBy('courier_id')->pluck('n', 'courier_id');
+        $out = [];
+        foreach ($q->get() as $c) {
+            if ($r->mode === 'now' && (int) ($loads[$c->id] ?? 0) >= (int) $cfg['max_active_missions']) {
+                continue;
+            }
+            $pos = Dispatch::lastPosition($c->id);
+            $fresh = $pos && $pos->recorded_at->gte(now()->subMinutes((int) $cfg['gps_stale_minutes']));
+            if ($r->mode === 'now' && ! $fresh) {
+                continue; // jamais de localisation inventée : sans position récente, pas d'offre immédiate
+            }
+            $dist = ($pos && $r->pickup_lat !== null) ? Dispatch::haversine((float) $pos->lat, (float) $pos->lng, (float) $r->pickup_lat, (float) $r->pickup_lng) : null;
+            $out[] = ['courier' => $c, 'distance_m' => $dist, 'zone_match' => $c->zone && mb_strtolower(trim($c->zone)) === mb_strtolower(trim($r->pickup_commune))];
+        }
+        usort($out, fn ($a, $b) => ($a['distance_m'] ?? PHP_INT_MAX) <=> ($b['distance_m'] ?? PHP_INT_MAX));
+
+        return $out;
+    }
+
+    /** Progression des demandes en recherche et rappels (cron chaque minute + lectures, limité à toutes les 5 s). */
+    public static function tick(bool $force = false): void
+    {
+        if (! $force && ! Cache::add('marketplace:tick', 1, 5)) {
+            return;
+        }
+        DeliveryRequest::where('status', 'searching')->where(fn ($w) => $w->where('next_wave_at', '<=', now())->orWhere('expires_at', '<=', now()))
+            ->orderBy('id')->limit(100)->get()->each(fn ($r) => self::advance($r));
+        RequestOffer::where('status', 'countered')->where('expires_at', '<=', now())->update(['status' => 'expired']);
+        self::reminders();
+    }
+
+    // ---------- livreur ----------
+
+    public static function respond(RequestOffer $offer, CourierProfile $c, string $action, ?int $price = null): DeliveryRequest
+    {
+        if ($offer->courier_id !== $c->id) {
+            throw DomainError::forbidden('not_your_offer', 'Offre non destinée à ce livreur.');
+        }
+
+        return DB::transaction(function () use ($offer, $c, $action, $price) {
+            $r = DeliveryRequest::lockForUpdate()->find($offer->request_id);
+            $o = RequestOffer::lockForUpdate()->find($offer->id);
+            if ($r->status !== 'searching') {
+                throw DomainError::conflict('request_closed', $r->status === 'matched' ? 'Un autre livreur a déjà pris cette demande.' : 'Demande clôturée.');
+            }
+            if ($o->status !== 'sent' || $o->expires_at->lte(now())) {
+                throw DomainError::conflict('offer_expired', 'Cette offre n\'est plus disponible.');
+            }
+            if ($action === 'decline') {
+                $o->update(['status' => 'declined', 'responded_at' => now()]);
+
+                return $r;
+            }
+            self::assertCourierCanTake($c, $r);
+            if ($action === 'counter') {
+                if (! $price || $price <= $r->proposed_price_xof) {
+                    throw DomainError::rule('counter_too_low', 'La contre-offre doit être supérieure au prix proposé.');
+                }
+                $o->update(['status' => 'countered', 'counter_price_xof' => $price, 'responded_at' => now(), 'expires_at' => now()->addSeconds((int) self::cfg()['counter_ttl_seconds'])]);
+                Tenant::notifyUser($r->sender, 'request', 'Contre-offre pour '.$r->reference, null, number_format($price, 0, ',', ' ').' F CFA proposés par un livreur');
+                Platform::emit('request.countered', 'delivery_request', $r->public_id);
+
+                return $r;
+            }
+
+            return self::match($r, $o, $c, (int) $r->proposed_price_xof);
+        });
+    }
+
+    private static function assertCourierCanTake(CourierProfile $c, DeliveryRequest $r): void
+    {
+        $c->refresh();
+        if ($c->status !== 'approved' || ! $c->marketplace || $c->restricted_at || $c->suspended_at) {
+            throw DomainError::forbidden('courier_not_allowed', 'Votre compte ne peut pas prendre de demande actuellement.');
+        }
+        if ($r->mode === 'now') {
+            if (! $c->available) {
+                throw DomainError::rule('offline', 'Passez en ligne pour accepter une demande.');
+            }
+            if (Assignment::where('courier_id', $c->id)->whereNotNull('active_shipment_id')->count() >= (int) self::cfg()['max_active_missions']) {
+                throw DomainError::rule('busy', 'Terminez votre mission en cours avant d\'en accepter une autre.');
+            }
+        }
+    }
+
+    // ---------- expéditeur ----------
+
+    public static function acceptCounter(DeliveryRequest $req, RequestOffer $offer, User $by): DeliveryRequest
+    {
+        return DB::transaction(function () use ($req, $offer, $by) {
+            $r = DeliveryRequest::lockForUpdate()->find($req->id);
+            $o = RequestOffer::lockForUpdate()->find($offer->id);
+            if ($o->request_id !== $r->id) {
+                throw DomainError::forbidden('not_your_offer', 'Contre-offre inconnue.');
+            }
+            if ($r->status !== 'searching') {
+                throw DomainError::conflict('request_closed', 'Demande déjà attribuée ou clôturée.');
+            }
+            if ($o->status !== 'countered' || $o->expires_at->lte(now())) {
+                throw DomainError::conflict('offer_expired', 'Cette contre-offre a expiré.');
+            }
+            $c = CourierProfile::findOrFail($o->courier_id);
+            try {
+                self::assertCourierCanTake($c, $r);
+            } catch (DomainError $e) {
+                $o->update(['status' => 'withdrawn']);
+                throw DomainError::conflict('courier_unavailable', 'Ce livreur n\'est plus disponible.');
+            }
+            Platform::audit($by, 'request.counter_accepted', 'delivery_request', $r->public_id, after: ['price' => $o->counter_price_xof], role: '—');
+
+            return self::match($r, $o, $c, (int) $o->counter_price_xof);
+        });
+    }
+
+    public static function raise(DeliveryRequest $req, int $price, User $by): DeliveryRequest
+    {
+        $r = DB::transaction(function () use ($req, $price, $by) {
+            $r = DeliveryRequest::lockForUpdate()->find($req->id);
+            if (! in_array($r->status, ['searching', 'expired'], true)) {
+                throw DomainError::conflict('request_closed', 'Demande déjà attribuée ou annulée.');
+            }
+            if ($price <= $r->proposed_price_xof && $r->status === 'searching') {
+                throw DomainError::rule('price_not_higher', 'Le nouveau prix doit être supérieur au prix actuel.');
+            }
+            $before = $r->proposed_price_xof;
+            $cfg = self::cfg();
+            $extra = [];
+            if ($r->status === 'expired') { // relance : nouvelle recherche complète
+                if ($r->mode === 'scheduled' && $r->scheduled_at->lt(now()->addMinutes((int) $cfg['booking_min_minutes']))) {
+                    throw DomainError::rule('too_soon', 'Heure programmée trop proche : créez une nouvelle demande.');
+                }
+                RequestOffer::where('request_id', $r->id)->whereIn('status', ['declined', 'expired', 'withdrawn'])->delete();
+                $extra = ['status' => 'searching', 'wave' => 0, 'expires_at' => $r->mode === 'scheduled' ? $r->scheduled_at->copy()->subMinutes(30) : now()->addMinutes((int) $cfg['search_minutes'])];
+            } else {
+                // les livreurs ayant refusé ou laissé expirer peuvent être sollicités de nouveau au nouveau prix
+                RequestOffer::where('request_id', $r->id)->whereIn('status', ['declined', 'expired'])->delete();
+            }
+            $r->update($extra + ['proposed_price_xof' => $price, 'next_wave_at' => now(), 'version' => $r->version + 1]);
+            Platform::audit($by, 'request.price_raised', 'delivery_request', $r->public_id, ['price' => $before], ['price' => $price], role: '—');
+
+            return $r;
+        });
+
+        return self::advance($r);
+    }
+
+    public static function cancel(DeliveryRequest $req, User $by, string $reason): DeliveryRequest
+    {
+        $r = DB::transaction(function () use ($req, $by, $reason) {
+            $r = DeliveryRequest::lockForUpdate()->find($req->id);
+            if (! in_array($r->status, ['searching', 'expired', 'matched'], true)) {
+                throw DomainError::conflict('request_closed', 'Demande déjà annulée.');
+            }
+            if ($r->status === 'matched') {
+                $s = Shipment::findOrFail($r->shipment_id);
+                if (! in_array($s->status, ['ASSIGNED', 'EN_ROUTE_PICKUP', 'ARRIVED_PICKUP'], true)) {
+                    throw DomainError::conflict('too_late', 'Le colis est déjà collecté : annulation impossible, contactez l\'assistance.');
+                }
+                ShipmentFlow::cancel($s, $by, $reason);
+                if ($c = CourierProfile::find($r->matched_courier_id)) {
+                    $c->user && Tenant::notifyUser($c->user, 'mission', 'Course '.$s->reference.' annulée par l\'expéditeur', null, $reason);
+                }
+            }
+            RequestOffer::where('request_id', $r->id)->whereIn('status', self::OPEN_OFFER)->update(['status' => 'withdrawn']);
+            $r->update(['status' => 'cancelled', 'cancel_reason' => $reason, 'version' => $r->version + 1]);
+            Platform::audit($by, 'request.cancelled', 'delivery_request', $r->public_id, reason: $reason, role: '—');
+
+            return $r;
+        });
+
+        return $r;
+    }
+
+    // ---------- attribution ----------
+
+    /** Crée la mission dans l'entreprise du livreur (réseau plateforme pour un indépendant). Appelé sous verrou. */
+    private static function match(DeliveryRequest $r, RequestOffer $o, CourierProfile $c, int $price): DeliveryRequest
+    {
+        $cfg = self::cfg();
+        $s = Shipment::create([
+            'reference' => Platform::reference('LIV', 'shipments'),
+            'owner_type' => $r->owner_type, 'owner_id' => $r->owner_id, 'company_id' => $c->company_id, 'courier_id' => $c->id,
+            'status' => 'ASSIGNED', 'service' => $r->mode === 'scheduled' ? 'scheduled' : 'on_demand',
+            'origin_label' => $r->pickup_label, 'destination_label' => $r->dropoff_label,
+            'origin_commune' => $r->pickup_commune, 'destination_commune' => $r->dropoff_commune, 'zone' => $r->pickup_commune,
+            'origin_lat' => $r->pickup_lat, 'origin_lng' => $r->pickup_lng, 'dest_lat' => $r->dropoff_lat, 'dest_lng' => $r->dropoff_lng,
+            'sender_name' => $r->pickup_contact, 'sender_phone' => $r->pickup_phone, 'recipient_name' => $r->recipient_name, 'recipient_phone' => $r->recipient_phone,
+            'weight_g' => $r->weight_g, 'price_xof' => $price, 'payment_status' => $r->payment_mode === 'prepaid' ? 'awaiting' : 'cash_due',
+            'content_label' => $r->parcel_description,
+            'due_at' => $r->scheduled_at,
+            'snapshot' => ['marketplace' => true, 'request' => $r->public_id, 'payment_mode' => $r->payment_mode, 'commission_bps' => (int) $cfg['commission_bps'],
+                'parcel' => ['size' => $r->parcel_size, 'fragile' => $r->fragile, 'description' => $r->parcel_description],
+                'pickup_notes' => $r->pickup_notes, 'dropoff_notes' => $r->dropoff_notes, 'proof_policy' => ['photo'], 'scheduled_at' => $r->scheduled_at?->toIso8601String()],
+        ]);
+        ShipmentFlow::event($s, 'created', null, 'ASSIGNED', 'courier', $c->id, 'Demande '.$r->reference.' acceptée à '.$price.' F CFA');
+        Assignment::create(['shipment_id' => $s->id, 'company_id' => $c->company_id, 'courier_id' => $c->id, 'kind' => 'delivery', 'status' => 'active', 'active_shipment_id' => $s->id,
+            'reason' => 'Demande ouverte '.$r->reference]);
+        $o->update(['status' => 'accepted', 'responded_at' => now()]);
+        RequestOffer::where('request_id', $r->id)->where('id', '!=', $o->id)->whereIn('status', self::OPEN_OFFER)->update(['status' => 'withdrawn']);
+        $r->update(['status' => 'matched', 'agreed_price_xof' => $price, 'shipment_id' => $s->id, 'matched_courier_id' => $c->id, 'version' => $r->version + 1]);
+        Tenant::notifyUser($r->sender, 'request', 'Livreur trouvé pour '.$r->reference, null, ($c->user?->name ?? 'Un livreur').' — '.number_format($price, 0, ',', ' ').' F CFA');
+        Tenant::notify($c->company_id, 'missions.read', 'shipment', 'Course acceptée par '.($c->user?->name ?? 'un livreur').' : '.$s->reference, '/pro/missions/'.$s->public_id, 'mk:'.$s->id);
+        Platform::emit('request.matched', 'delivery_request', $r->public_id, $c->company_id, ['shipment' => $s->public_id]);
+        if ($r->mode === 'scheduled') {
+            self::mail($r->sender, 'Réservation confirmée '.$r->reference, 'Votre livraison programmée le '.$r->scheduled_at->timezone('Africa/Abidjan')->format('d/m/Y à H:i').' est confirmée avec '.($c->user?->name ?? 'un livreur').' pour '.number_format($price, 0, ',', ' ').' F CFA.');
+            $c->user && self::mail($c->user, 'Réservation confirmée '.$s->reference, 'Collecte prévue le '.$r->scheduled_at->timezone('Africa/Abidjan')->format('d/m/Y à H:i').' à '.$r->pickup_commune.'.');
+        }
+
+        return $r->fresh();
+    }
+
+    /** Commission plateforme : dû du livreur lorsqu'il encaisse en espèces (D28). Une seule fois par mission. */
+    public static function settle(Shipment $s, CourierProfile $c): void
+    {
+        $bps = (int) ($s->snapshot['commission_bps'] ?? 0);
+        $commission = intdiv((int) $s->price_xof * $bps, 10000);
+        if ($commission <= 0) {
+            return;
+        }
+        Ledger::post('marketplace_commission', $s->reference, 'mk_commission:'.$s->id, [
+            [Ledger::account("courier:{$c->id}:commission_due", 'receivable', 'courier', $c->id), $commission],
+            [Ledger::account('platform:marketplace_commission', 'revenue'), -$commission],
+        ], $s->company_id, null, 'Commission plateforme, course '.$s->reference);
+    }
+
+    /** Rappels des livraisons programmées (in-app + e-mail), une fois par palier. */
+    public static function reminders(): void
+    {
+        $steps = collect(self::cfg()['reminder_minutes'])->map(fn ($m) => (int) $m)->sortDesc()->values();
+        if ($steps->isEmpty()) {
+            return;
+        }
+        DeliveryRequest::where('status', 'matched')->where('mode', 'scheduled')->whereBetween('scheduled_at', [now(), now()->addMinutes($steps->first())])->with('shipment')->get()
+            ->each(function (DeliveryRequest $r) use ($steps) {
+                if (! $r->shipment || $r->shipment->status !== 'ASSIGNED') {
+                    return;
+                }
+                $left = now()->diffInMinutes($r->scheduled_at, false);
+                $due = $steps->filter(fn ($m) => $left <= $m)->min();
+                $sent = $r->reminders_sent ?? [];
+                if ($due === null || in_array($due, $sent, true)) {
+                    return;
+                }
+                $r->update(['reminders_sent' => array_merge($sent, [$due])]);
+                $when = $r->scheduled_at->timezone('Africa/Abidjan')->format('H:i');
+                Tenant::notifyUser($r->sender, 'request', 'Rappel : collecte de '.$r->reference.' à '.$when, null);
+                self::mail($r->sender, 'Rappel : livraison programmée à '.$when, 'Le livreur passera récupérer le colis '.$r->reference.' à '.$when.'.');
+                if ($c = CourierProfile::with('user')->find($r->matched_courier_id)) {
+                    if ($c->user) {
+                        Tenant::notifyUser($c->user, 'mission', 'Rappel : collecte '.$r->shipment->reference.' à '.$when, null, $r->pickup_commune);
+                        self::mail($c->user, 'Rappel : collecte à '.$when, 'Collecte '.$r->shipment->reference.' à '.$when.', '.$r->pickup_commune.'.');
+                    }
+                }
+            });
+    }
+
+    private static function mail(User $u, string $subject, string $body): void
+    {
+        if (in_array(config('mail.default'), ['log', 'array'], true) && ! app()->runningUnitTests()) {
+            return;
+        }
+        try {
+            Mail::raw("Bonjour,\n\n{$body}\n\n".config('donigo.brand_name'), fn ($m) => $m->to($u->email)->subject($subject.' — '.config('donigo.brand_name')));
+        } catch (\Throwable $e) {
+            report($e);
+        }
+    }
+}

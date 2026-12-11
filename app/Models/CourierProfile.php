@@ -17,7 +17,10 @@ class CourierProfile extends Model
     {
         return 'public_id';
     }
-    protected function casts(): array { return ['available' => 'boolean', 'restricted_at' => 'datetime', 'suspended_at' => 'datetime', 'approved_at' => 'datetime']; }
+    protected function casts(): array
+    {
+        return ['available' => 'boolean', 'independent' => 'boolean', 'marketplace' => 'boolean', 'accepts_bookings' => 'boolean', 'restricted_at' => 'datetime', 'suspended_at' => 'datetime', 'approved_at' => 'datetime', 'marketplace_at' => 'datetime'];
+    }
 
     public function user(): \Illuminate\Database\Eloquent\Relations\BelongsTo
     {

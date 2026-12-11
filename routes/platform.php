@@ -98,6 +98,8 @@ Route::middleware('platform')->prefix('platform')->group(function () {
     Route::get('system', [Cfg::class, 'system'])->middleware('perm:system.read');
     Route::post('system/run', [Cfg::class, 'runHealth'])->middleware(['perm:system.run', 'throttle:6,1']);
     Route::get('settings', [Cfg::class, 'settings'])->middleware('perm:settings.read');
+    Route::get('marketplace', [\App\Http\Controllers\Api\Platform\MarketplaceController::class, 'show'])->middleware('perm:shipments.read');
+    Route::post('marketplace/network', [\App\Http\Controllers\Api\Platform\MarketplaceController::class, 'createNetwork'])->middleware('perm:partners.approve');
     Route::put('settings/{section}', [Cfg::class, 'updateSettings'])->middleware('perm:settings.update');
     Route::post('settings/logo', [Cfg::class, 'uploadLogo'])->middleware('perm:settings.update');
     Route::post('integrations/{key}', [Cfg::class, 'updateIntegration'])->middleware('perm:settings.update');

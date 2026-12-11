@@ -73,7 +73,7 @@ class MerchantGateTest extends TenantTestCase
         $r = $this->bt(null)->postJson('/api/v1/merchant/register', ['name' => 'Awa Commerce', 'email' => $email, 'phone' => '+2250101010101', 'password' => 'Merchant-Passw0rd!',
             'password_confirmation' => 'Merchant-Passw0rd!', 'accept_terms' => true])->assertCreated()->assertJsonPath('step', 'verify');
         $tok = $r->json('token.value');
-        $this->bt($tok)->postJson('/api/v1/merchant/onboarding/verify', ['code' => $this->lastCode()])->assertOk()->assertJsonPath('step', 'organization');
+        $this->bt($tok)->postJson('/api/v1/merchant/onboarding/verify', ['code' => $this->lastCode()])->assertOk()->assertJsonPath('step', 'personal');
         $org = $this->bt($tok)->postJson('/api/v1/merchant/onboarding/organization', ['name' => 'Boutique '.uniqid(), 'activity' => 'Mode', 'city' => 'Abidjan', 'address' => 'Cocody Riviera 2',
             'contact_name' => 'Awa', 'contact_email' => $email, 'contact_phone' => '+2250101010101', 'carriers' => [$c->public_id]])->assertCreated();
         $tok = $org->json('token.value');
@@ -134,7 +134,8 @@ class MerchantGateTest extends TenantTestCase
         $this->bt($tok)->postJson('/api/v1/merchant/onboarding/verify', ['code' => $bad])->assertStatus(422)->assertJsonPath('error.code', 'code_invalid');
         $this->bt($tok)->postJson('/api/v1/merchant/onboarding/verify', ['code' => $good])->assertOk();
         // connexion : étape organisation
-        $this->bt(null)->postJson('/api/v1/merchant/auth/login', ['email' => $email, 'password' => 'Merchant-Passw0rd!'])->assertOk()->assertJsonPath('step', 'organization');
+        $this->bt(null)->postJson('/api/v1/merchant/auth/login', ['email' => $email, 'password' => 'Merchant-Passw0rd!'])->assertOk()->assertJsonPath('step', 'personal');
+        // D25 : compte personnel utilisable sans organisation (demandes ouvertes)
 
         // parcours complet : compte en attente puis approuvé
         [$tok2, $m, $rel, $u] = $this->onboard($c, $admin);

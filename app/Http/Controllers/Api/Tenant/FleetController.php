@@ -31,7 +31,7 @@ use Illuminate\Support\Str;
 /** D08–D10 flotte et dossiers ; D11–D13 zones, tarifs versionnés et niveaux de service. */
 class FleetController extends TenantController
 {
-    public const DOC_TYPES = ['identity' => 'Pièce d\'identité', 'license' => 'Permis de conduire', 'insurance' => 'Assurance', 'vehicle' => 'Carte grise / véhicule'];
+    public const DOC_TYPES = ['identity' => 'Pièce d\'identité', 'license' => 'Permis de conduire', 'insurance' => 'Assurance', 'vehicle' => 'Carte grise / véhicule', 'selfie' => 'Photo du visage'];
 
     private function courier(Request $r, string $id): CourierProfile
     {
@@ -52,7 +52,8 @@ class FleetController extends TenantController
         return ['id' => $c->public_id, 'name' => $c->user?->name, 'phone' => Platform::mask($c->user?->phone), 'vehicle' => $c->vehicle, 'zone' => $c->zone,
             'status' => $c->status, 'documents_status' => $c->documents_status, 'available' => $c->available,
             'online' => $c->available && $p && $p->recorded_at->gte(now()->subMinutes($stale)), 'missions' => $c->missions_count,
-            'rating' => $c->rating_x100 ? round($c->rating_x100 / 100, 2) : null, 'last_seen' => $p?->recorded_at, 'restricted' => (bool) $c->restricted_at];
+            'rating' => $c->rating_x100 ? round($c->rating_x100 / 100, 2) : null, 'last_seen' => $p?->recorded_at, 'restricted' => (bool) $c->restricted_at,
+            'independent' => (bool) $c->independent, 'marketplace' => (bool) $c->marketplace];
     }
 
     // ---------- D08 ----------
@@ -104,6 +105,28 @@ class FleetController extends TenantController
         return response()->json(['data' => ['mailed' => $mailed, 'link' => $link, 'expires_at' => $inv->expires_at]], 201);
     }
 
+    /** D27 — autoriser un livreur salarié à recevoir les demandes ouvertes (particuliers et commerçants). */
+    public function marketplace(Request $r, string $id)
+    {
+        $this->requirePerm($r, 'couriers.verify');
+        $d = $r->validate(['allowed' => 'required|boolean']);
+        $c = $this->courier($r, $id);
+        if ($d['allowed'] && $c->status !== 'approved') {
+            throw DomainError::rule('not_approved', 'Validez d\'abord le dossier du livreur.');
+        }
+        $before = ['marketplace' => $c->marketplace];
+        $c->update(['marketplace' => $d['allowed'], 'marketplace_by' => $r->user()->id, 'marketplace_at' => now()] + ($d['allowed'] ? [] : ['available' => $c->available]));
+        if (! $d['allowed']) {
+            \App\Models\RequestOffer::where('courier_id', $c->id)->whereIn('status', \App\Domain\Marketplace::OPEN_OFFER)->update(['status' => 'withdrawn']);
+        }
+        Tenant::audit($r, $d['allowed'] ? 'courier.marketplace_allowed' : 'courier.marketplace_revoked', 'courier', $c->public_id, $before, ['marketplace' => $d['allowed']]);
+        if ($c->user) {
+            Tenant::notifyUser($c->user, 'courier', $d['allowed'] ? 'Vous pouvez recevoir les demandes ouvertes' : 'Demandes ouvertes désactivées par votre entreprise');
+        }
+
+        return $this->courierShow($r, $id);
+    }
+
     // ---------- D09 ----------
     public function courierShow(Request $r, string $id)
     {
@@ -118,7 +141,7 @@ class FleetController extends TenantController
 
         return response()->json(['data' => $this->courierRow($c, $stale) + [
             'email' => Platform::mask($c->user?->email), 'joined_at' => $c->created_at, 'approved_at' => $c->approved_at,
-            'suspended_at' => $c->suspended_at, 'suspension_reason' => $c->suspension_reason,
+            'suspended_at' => $c->suspended_at, 'suspension_reason' => $c->suspension_reason, 'independent' => $c->independent, 'marketplace' => $c->marketplace, 'marketplace_at' => $c->marketplace_at,
             'required_documents' => $this->requiredDocs($cid, $c->vehicle), 'doc_types' => self::DOC_TYPES,
             'documents' => CourierDocument::where('courier_id', $c->id)->latest('id')->get()->map(fn ($x) => $this->docRow($x)),
             'decisions' => CourierDecision::where('courier_id', $c->id)->latest('id')->limit(30)->get()->map(fn ($x) => ['decision' => $x->decision, 'reason' => $x->reason, 'actor' => User::whereKey($x->actor_id)->value('name'), 'at' => $x->created_at]),
@@ -240,6 +263,9 @@ class FleetController extends TenantController
                 throw DomainError::rule('documents_incomplete', 'Pièces non validées : '.$missing->map(fn ($t) => self::DOC_TYPES[$t])->implode(', ').'.');
             }
             $c->fill(['status' => 'approved', 'documents_status' => 'approved', 'approved_at' => now()]);
+            if ($c->independent) { // D27 : un indépendant validé reçoit les demandes ouvertes
+                $c->fill(['marketplace' => true, 'marketplace_by' => $r->user()->id, 'marketplace_at' => now()]);
+            }
         } elseif ($d['decision'] === 'reject') {
             $c->fill(['status' => 'rejected', 'documents_status' => 'correction', 'available' => false]);
         } else {
@@ -253,7 +279,7 @@ class FleetController extends TenantController
         Platform::emit('courier.'.$d['decision'], 'courier', $c->public_id, $c->company_id);
         Tenant::audit($r, 'courier.'.$d['decision'], 'courier', $c->public_id, after: ['status' => $c->status], reason: $d['reason'] ?? null);
 
-        return response()->json(['data' => ['status' => $c->status, 'documents_status' => $c->documents_status]]);
+        return response()->json(['data' => ['status' => $c->status, 'documents_status' => $c->documents_status, 'marketplace' => (bool) $c->marketplace]]);
     }
 
     // ---------- D11 zones ----------

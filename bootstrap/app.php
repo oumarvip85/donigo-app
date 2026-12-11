@@ -23,6 +23,7 @@ return Application::configure(basePath: dirname(__DIR__))
             Route::middleware(['web', 'idempotency'])->prefix('api/v1')->group(base_path('routes/platform.php'));
             Route::middleware(['web', 'idempotency'])->prefix('api/v1')->group(base_path('routes/tenant.php'));
             Route::middleware(['api', 'idempotency'])->prefix('api/v1')->group(base_path('routes/merchant.php'));
+            Route::middleware(['api', 'idempotency'])->prefix('api/v1')->group(base_path('routes/marketplace.php'));
         },
     )
     ->withMiddleware(function (Middleware $middleware): void {
@@ -35,6 +36,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'tperm' => \App\Http\Middleware\RequireTenantPermission::class,
             'merchant' => \App\Http\Middleware\MerchantSession::class,
             'mperm' => \App\Http\Middleware\RequireMerchantPermission::class,
+            'token' => \App\Http\Middleware\TokenSession::class,
         ]);
         $middleware->trustProxies(at: '*');
     })

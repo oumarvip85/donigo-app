@@ -225,10 +225,15 @@ class ConfigController extends Controller
             'localization' => ['language' => 'required|in:fr-CI', 'currency' => 'required|in:XOF', 'timezone' => 'required|in:Africa/Abidjan', 'phone_prefix' => 'required|in:+225', 'cities' => 'required|array|min:1', 'cities.*' => 'string|max:80'],
             'finance' => ['default_commission_bps' => 'nullable|integer|min:0|max:5000', 'payout_min_xof' => 'required|integer|min:0', 'payout_requires_two_people' => 'required|accepted', 'invoice_due_days' => 'required|integer|min:1|max:120'],
             'security' => ['session_idle_minutes' => 'required|integer|min:5|max:240', 'invitation_ttl_hours' => 'required|integer|min:1|max:336', 'mfa_required_platform' => 'required|accepted', 'password_min_length' => 'required|integer|min:12|max:64'],
+            'marketplace' => ['enabled' => 'required|boolean', 'commission_bps' => 'required_if:enabled,true|nullable|integer|min:0|max:5000', 'min_price_xof' => 'nullable|integer|min:0|max:1000000',
+                'wave_size' => 'required|integer|min:1|max:50', 'wave_seconds' => 'required|integer|min:10|max:600', 'radius_km' => 'required|numeric|min:0.5|max:50', 'radius_step_km' => 'required|numeric|min:0|max:50',
+                'max_radius_km' => 'required|numeric|min:1|max:200', 'offer_ttl_seconds' => 'required|integer|min:15|max:900', 'counter_ttl_seconds' => 'required|integer|min:30|max:3600',
+                'gps_stale_minutes' => 'required|integer|min:1|max:60', 'search_minutes' => 'required|integer|min:2|max:240', 'booking_min_minutes' => 'required|integer|min:15|max:10080',
+                'reminder_minutes' => 'array|max:5', 'reminder_minutes.*' => 'integer|min:5|max:1440', 'max_active_missions' => 'required|integer|min:1|max:10'],
             'partners' => ['checklist' => 'required|array|min:1', 'checklist.*' => 'string|max:120', 'document_types' => 'required|array|min:1', 'document_types.*.label' => 'required|string|max:120', 'document_types.*.required' => 'boolean'],
         ][$section];
         $d = $r->validate($rules + ['version' => 'required|integer', 'confirm_sensitive' => 'nullable|boolean']);
-        if (in_array($section, ['finance', 'security'], true) && ! $r->boolean('confirm_sensitive')) {
+        if (in_array($section, ['finance', 'security', 'marketplace'], true) && ! $r->boolean('confirm_sensitive')) {
             throw DomainError::rule('confirmation_required', 'Ce changement sensible doit être confirmé.');
         }
         $value = collect($d)->except(['version', 'confirm_sensitive'])->all();

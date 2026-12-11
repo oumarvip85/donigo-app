@@ -79,7 +79,7 @@ class AuthController extends Controller
             return ['step' => 'verify', 'token' => $this->issue($user, ['onboarding'], $device)];
         }
         if ($orgs->isEmpty()) {
-            return ['step' => 'organization', 'token' => $this->issue($user, ['onboarding'], $device)];
+            return ['step' => 'personal', 'token' => $this->issue($user, ['onboarding', 'sender'], $device), 'me' => $this->personal($user)];
         }
         $org = $prefer ?? ($orgs->count() === 1 ? $orgs->first()[1] : null);
         if (! $org) {
@@ -87,7 +87,13 @@ class AuthController extends Controller
                 'organizations' => $orgs->map(fn ($x) => ['id' => $x[1]->public_id, 'name' => $x[1]->name, 'status' => $x[1]->status, 'role' => $x[0]->role?->name])->values()];
         }
 
-        return ['step' => $org->status === 'pending' ? 'pending' : 'ok', 'token' => $this->issue($user, ['merchant:'.$org->id], $device), 'me' => $this->me($user, $org)];
+        return ['step' => $org->status === 'pending' ? 'pending' : 'ok', 'token' => $this->issue($user, ['merchant:'.$org->id, 'sender'], $device), 'me' => $this->me($user, $org)];
+    }
+
+    /** Compte personnel (sans organisation) : profil minimal pour l'application Expéditeur. */
+    private function personal(User $u): array
+    {
+        return ['id' => $u->public_id, 'name' => $u->name, 'first_name' => $u->first_name, 'email' => $u->email, 'phone' => $u->phone, 'organization' => null, 'permissions' => []];
     }
 
     private function orgs(User $u)
@@ -226,7 +232,8 @@ class AuthController extends Controller
     public function register(Request $r)
     {
         $d = $r->validate([
-            'name' => 'required|string|max:120', 'email' => 'required|email|max:190', 'phone' => ['required', 'regex:/^\+225\d{10}$/'],
+            'first_name' => 'required_without:name|nullable|string|max:80', 'last_name' => 'required_without:name|nullable|string|max:80',
+            'name' => 'required_without:first_name|nullable|string|max:120', 'email' => 'required|email|max:190', 'phone' => ['required', 'regex:/^\+225\d{10}$/'],
             'password' => ['required', 'confirmed', PasswordRule::min(12)->mixedCase()->numbers()], 'accept_terms' => 'accepted', 'device' => 'nullable|string|max:80',
         ], ['phone.regex' => 'Format attendu : +225 suivi de 10 chiffres.', 'accept_terms.accepted' => 'Acceptez les conditions d\'utilisation.']);
         $key = 'mreg:'.$r->ip();
@@ -237,8 +244,10 @@ class AuthController extends Controller
         if (User::where('email', mb_strtolower($d['email']))->exists()) {
             return Platform::error('email_taken', 'Un compte existe déjà avec cette adresse : connectez-vous ou réinitialisez le mot de passe.', 409, ['fields' => ['email' => ['Adresse déjà utilisée.']]]);
         }
-        $user = User::create(['name' => $d['name'], 'email' => mb_strtolower($d['email']), 'phone' => $d['phone'], 'password' => $d['password'], 'status' => 'active',
-            'preferences' => ['onboarding' => 'merchant', 'terms_accepted_at' => now()->toIso8601String()]]);
+        $name = trim(($d['first_name'] ?? '').' '.($d['last_name'] ?? '')) ?: $d['name'];
+        // D25 : compte expéditeur personnel ; l'organisation professionnelle reste facultative
+        $user = User::create(['name' => $name, 'first_name' => $d['first_name'] ?? null, 'last_name' => $d['last_name'] ?? null, 'email' => mb_strtolower($d['email']), 'phone' => $d['phone'], 'password' => $d['password'], 'status' => 'active',
+            'preferences' => ['onboarding' => 'sender', 'terms_accepted_at' => now()->toIso8601String()]]);
         Platform::audit($user, 'merchant.registered', 'user', $user->public_id, role: '—');
         $sent = Otp::send($user, 'register');
 
@@ -265,7 +274,12 @@ class AuthController extends Controller
             Platform::audit($u, 'merchant.email_verified', 'user', $u->public_id, role: '—');
         }
 
-        return response()->json(['step' => $this->orgs($u)->isEmpty() ? 'organization' : 'pending']);
+        if ($this->orgs($u)->isEmpty()) {
+            // compte personnel prêt : nouveau jeton avec la capacité « sender » (D25)
+            return response()->json(['step' => 'personal', 'token' => $this->issue($u, ['onboarding', 'sender'], 'app'), 'me' => $this->personal($u)]);
+        }
+
+        return response()->json(['step' => 'pending']);
     }
 
     /** Transporteurs approuvés auprès desquels demander une relation commerciale. */

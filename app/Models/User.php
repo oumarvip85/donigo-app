@@ -65,4 +65,9 @@ class User extends Authenticatable
 
         return mb_substr($a, 0, 2).'***@'.$d;
     }
+
+    public function courierProfile(): \Illuminate\Database\Eloquent\Relations\HasOne
+    {
+        return $this->hasOne(CourierProfile::class);
+    }
 }

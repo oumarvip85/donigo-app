@@ -42,3 +42,6 @@ Artisan::command('merchants:invoice {--month= : AAAA-MM, mois écoulé par défa
     $this->info(MerchantBilling::issueMonth($m).' facture(s) émise(s) pour '.$m->format('m/Y'));
 })->purpose('Émettre les factures commerçants du mois');
 Schedule::command('merchants:invoice')->monthlyOn(1, '02:13')->name('merchant-invoices')->withoutOverlapping(60);
+
+// Place de marché (D26) : vagues d'offres, expirations, rappels des livraisons programmées.
+Schedule::call(fn () => \App\Domain\Marketplace::tick(true))->name('marketplace')->everyMinute()->withoutOverlapping(5);

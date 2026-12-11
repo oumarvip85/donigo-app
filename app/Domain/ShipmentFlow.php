@@ -235,6 +235,10 @@ class ShipmentFlow
                 $note = $d['reason'];
                 self::openIncident($s, 'failed_attempt', 'high', $d['reason'], 'courier', $c->id);
             }
+            $mode = $s->snapshot['payment_mode'] ?? null;
+            if (($action === 'collect' && $mode === 'cash_pickup') || ($action === 'deliver' && $mode === 'cash_delivery')) {
+                $extra += ['payment_status' => 'paid', 'paid_xof' => $s->price_xof]; // espèces remises au livreur
+            }
             $s = self::move($s, $to, $action, 'courier', $c->id, $note, $extra);
             if ($action === 'deliver') {
                 Platform::emit('shipment.delivered', 'shipment', $s->public_id, $s->company_id);
@@ -290,6 +294,11 @@ class ShipmentFlow
     /** Gains livreur selon la règle configurée en D28 (aucune écriture si non configurée). Une seule fois par mission. */
     public static function postCourierEarning(Shipment $s, CourierProfile $c): void
     {
+        if ($s->snapshot['marketplace'] ?? false) {
+            Marketplace::settle($s, $c); // course négociée : le livreur encaisse, la commission devient son dû
+
+            return;
+        }
         $rule = Tenant::settings($s->company_id)['courier_pay'];
         $amt = match ($rule['mode']) {
             'fixed' => (int) $rule['value'],

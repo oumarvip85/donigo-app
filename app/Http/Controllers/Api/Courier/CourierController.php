@@ -1,0 +1,429 @@
+<?php
+
+namespace App\Http\Controllers\Api\Courier;
+
+use App\Domain\Dispatch;
+use App\Domain\Marketplace;
+use App\Domain\ShipmentFlow;
+use App\Http\Controllers\Controller;
+use App\Models\Assignment;
+use App\Models\CourierDecision;
+use App\Models\CourierDocument;
+use App\Models\CourierPosition;
+use App\Models\CourierProfile;
+use App\Models\DeliveryRequest;
+use App\Models\InboxNotification;
+use App\Models\LedgerAccount;
+use App\Models\RequestOffer;
+use App\Models\Shipment;
+use App\Models\ShipmentEvent;
+use App\Models\User;
+use App\Support\DomainError;
+use App\Support\Otp;
+use App\Support\Platform;
+use App\Support\Tenant;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\Password as PasswordRule;
+
+/** Application Livreur (L) : inscription indépendant, dossier, disponibilité, offres, missions, gains. */
+class CourierController extends Controller
+{
+    public const DOC_TYPES = ['identity' => 'Pièce d\'identité', 'license' => 'Permis de conduire', 'insurance' => 'Assurance', 'vehicle' => 'Carte grise / véhicule', 'selfie' => 'Photo du visage'];
+
+    public const VEHICLES = ['foot' => 'À pied', 'bike' => 'Vélo', 'moto' => 'Moto', 'car' => 'Voiture', 'van' => 'Camionnette'];
+
+    private const TTL_HOURS = 72;
+
+    private function c(Request $r): CourierProfile
+    {
+        return $r->attributes->get('courier')->fresh();
+    }
+
+    private function token(User $u, string $device): array
+    {
+        $t = $u->createToken('l:'.mb_substr($device, 0, 60), ['courier'], now()->addHours(self::TTL_HOURS));
+
+        return ['value' => $t->plainTextToken, 'expires_at' => $t->accessToken->expires_at];
+    }
+
+    // ---------- L02 inscription, L01 connexion ----------
+
+    public function register(Request $r)
+    {
+        $d = $r->validate([
+            'first_name' => 'required|string|max:80', 'last_name' => 'required|string|max:80', 'email' => 'required|email|max:190',
+            'phone' => ['required', 'regex:/^\+225\s?\d{2}\s?\d{2}\s?\d{2}\s?\d{2}\s?\d{2}$/'],
+            'password' => ['required', 'confirmed', PasswordRule::min(12)->mixedCase()->numbers()], 'accept_terms' => 'accepted', 'device' => 'nullable|string|max:80',
+        ], ['phone.regex' => 'Format attendu : +225 suivi de 10 chiffres.', 'accept_terms.accepted' => 'Acceptez les conditions d\'utilisation.']);
+        $net = Marketplace::network();
+        if (! $net || $net->status !== 'approved') {
+            return Platform::error('network_closed', 'Les inscriptions de livreurs indépendants ne sont pas encore ouvertes.', 409);
+        }
+        $key = 'creg:'.$r->ip();
+        if (RateLimiter::tooManyAttempts($key, 10)) {
+            return Platform::error('rate_limited', 'Trop de demandes, réessayez plus tard.', 429);
+        }
+        RateLimiter::hit($key, 3600);
+        $email = mb_strtolower($d['email']);
+        $phone = '+225'.preg_replace('/\D/', '', substr($d['phone'], 4));
+        if (User::where('email', $email)->exists()) {
+            return Platform::error('email_taken', 'Un compte existe déjà avec cette adresse : connectez-vous.', 422, ['fields' => ['email' => ['Adresse déjà utilisée : connectez-vous.']]]);
+        }
+        if (User::where('phone', $phone)->whereHas('courierProfile')->exists()) {
+            return Platform::error('phone_taken', 'Ce numéro est déjà utilisé par un livreur.', 422, ['fields' => ['phone' => ['Numéro déjà utilisé.']]]);
+        }
+        $user = DB::transaction(function () use ($d, $email, $phone, $net) {
+            $u = User::create(['name' => trim($d['first_name'].' '.$d['last_name']), 'first_name' => $d['first_name'], 'last_name' => $d['last_name'], 'email' => $email, 'phone' => $phone,
+                'password' => $d['password'], 'status' => 'active', 'preferences' => ['onboarding' => 'courier', 'terms_accepted_at' => now()->toIso8601String()]]);
+            $c = CourierProfile::create(['user_id' => $u->id, 'company_id' => $net->id, 'independent' => true, 'status' => 'pending', 'documents_status' => 'missing']);
+            CourierDecision::create(['courier_id' => $c->id, 'decision' => 'registered', 'actor_id' => $u->id]);
+            Platform::audit($u, 'courier.registered', 'courier', $c->public_id, companyId: $net->id, role: '—');
+
+            return $u;
+        });
+        try {
+            $code = Otp::send($user, 'register');
+        } catch (DomainError $e) {
+            $code = null;
+        }
+
+        return response()->json(['token' => $this->token($user, $d['device'] ?? 'app'), 'code' => $code, 'me' => $this->me($user->courierProfile()->first())], 201);
+    }
+
+    public function login(Request $r)
+    {
+        $d = $r->validate(['email' => 'required|email|max:190', 'password' => 'required|string|max:200', 'device' => 'nullable|string|max:80']);
+        $key = 'clogin:'.$r->ip();
+        if (RateLimiter::tooManyAttempts($key, 20)) {
+            return Platform::error('rate_limited', 'Trop de tentatives, réessayez dans quelques minutes.', 429);
+        }
+        RateLimiter::hit($key, 600);
+        $u = User::where('email', mb_strtolower($d['email']))->first();
+        if ($u && $u->locked_until && $u->locked_until->isFuture()) {
+            return Platform::error('account_locked', 'Compte temporairement verrouillé. Réessayez plus tard.', 423);
+        }
+        if (! $u || ! Hash::check($d['password'], $u->password)) {
+            if ($u) {
+                $u->failed_logins++;
+                if ($u->failed_logins >= 5) {
+                    $u->locked_until = now()->addMinutes(15);
+                    $u->failed_logins = 0;
+                }
+                $u->save();
+            }
+
+            return Platform::error('invalid_credentials', 'Identifiants incorrects ou compte non livreur.', 422);
+        }
+        $c = CourierProfile::where('user_id', $u->id)->first();
+        if ($u->status !== 'active' || ! $c) {
+            return Platform::error('invalid_credentials', 'Identifiants incorrects ou compte non livreur.', 422);
+        }
+        $u->update(['failed_logins' => 0, 'last_login_at' => now()]);
+        Platform::audit($u, 'courier.login', 'courier', $c->public_id, companyId: $c->company_id, role: '—');
+
+        return response()->json(['token' => $this->token($u, $d['device'] ?? 'app'), 'me' => $this->me($c)]);
+    }
+
+    public function logout(Request $r)
+    {
+        $c = $this->c($r);
+        if ($c->available) {
+            $c->update(['available' => false]);
+        }
+        $r->user()->currentAccessToken()->delete();
+
+        return response()->json(['ok' => true]);
+    }
+
+    public function show(Request $r)
+    {
+        return response()->json(['me' => $this->me($this->c($r))]);
+    }
+
+    public function verify(Request $r)
+    {
+        $d = $r->validate(['code' => 'required|digits:6']);
+        $u = $r->user();
+        if (! $u->email_verified_at) {
+            Otp::check($u, 'register', $d['code']);
+            $u->update(['email_verified_at' => now()]);
+        }
+
+        return response()->json(['me' => $this->me($this->c($r))]);
+    }
+
+    public function resend(Request $r)
+    {
+        if ($r->user()->email_verified_at) {
+            throw DomainError::conflict('already_verified', 'Adresse déjà vérifiée.');
+        }
+
+        return response()->json(['code' => Otp::send($r->user(), 'register')]);
+    }
+
+    // ---------- L04 véhicule et zone, L05 documents ----------
+
+    public function updateProfile(Request $r)
+    {
+        $c = $this->c($r);
+        $d = $r->validate(['vehicle' => ['required', Rule::in(array_keys(self::VEHICLES))], 'zone' => 'required|string|max:80', 'accepts_bookings' => 'boolean']);
+        if ($c->status === 'approved' && $d['vehicle'] !== $c->vehicle) {
+            throw DomainError::rule('vehicle_locked', 'Changement de véhicule : contactez votre gestionnaire (nouvelle vérification).');
+        }
+        $c->update($d);
+
+        return response()->json(['me' => $this->me($c->fresh())]);
+    }
+
+    public function uploadDocument(Request $r)
+    {
+        $c = $this->c($r);
+        $this->verified($r->user());
+        $r->validate(['type' => ['required', Rule::in(array_keys(self::DOC_TYPES))],
+            'file' => 'required|file|max:'.config('donigo.documents_max_kb').'|mimes:'.implode(',', config('donigo.documents_mimes'))]);
+        if ($c->status === 'approved') {
+            throw DomainError::rule('not_editable', 'Dossier déjà validé.');
+        }
+        $f = $r->file('file');
+        if (! in_array($f->getMimeType(), ['application/pdf', 'image/jpeg', 'image/png'], true)) {
+            throw DomainError::rule('invalid_file', 'Type de fichier refusé.');
+        }
+        $path = $f->storeAs('private/couriers/'.$c->public_id, Str::uuid().'.'.$f->extension(), 'local');
+        $doc = CourierDocument::create(['courier_id' => $c->id, 'type' => $r->type, 'original_name' => mb_substr($f->getClientOriginalName(), 0, 180), 'path' => $path, 'mime' => $f->getMimeType(),
+            'size' => $f->getSize(), 'sha256' => hash_file('sha256', $f->getRealPath()), 'status' => 'pending', 'source' => 'courier', 'uploaded_by' => $r->user()->id]);
+        $c->update(['documents_status' => 'submitted']);
+        Platform::audit($r->user(), 'courier.document_added', 'courier_document', $doc->public_id, after: ['type' => $doc->type], companyId: $c->company_id, role: '—');
+        Tenant::notify($c->company_id, 'couriers.verify', 'courier', 'Pièce déposée par '.$r->user()->name, '/pro/livreurs/'.$c->public_id.'/verification', 'cdoc:'.$c->id.':'.$doc->id);
+
+        return response()->json(['me' => $this->me($c->fresh())], 201);
+    }
+
+    private function verified(User $u): void
+    {
+        if (! $u->email_verified_at) {
+            throw DomainError::rule('email_unverified', 'Vérifiez d\'abord votre adresse e-mail avec le code reçu.');
+        }
+    }
+
+    // ---------- L07 disponibilité, position ----------
+
+    public function availability(Request $r)
+    {
+        $c = $this->c($r);
+        $d = $r->validate(['available' => 'required|boolean', 'lat' => 'required_if:available,true|nullable|numeric|between:-90,90', 'lng' => 'required_if:available,true|nullable|numeric|between:-180,180', 'accuracy_m' => 'nullable|integer|min:0|max:100000'],
+            ['lat.required_if' => 'Position GPS requise pour passer en ligne.', 'lng.required_if' => 'Position GPS requise pour passer en ligne.']);
+        if ($d['available']) {
+            if ($c->status !== 'approved' || $c->suspended_at || $c->restricted_at) {
+                throw DomainError::rule('not_approved', $c->status === 'approved' ? 'Compte suspendu : impossible de passer en ligne.' : 'Votre dossier doit être validé avant de recevoir des demandes.');
+            }
+            if (! $c->marketplace) {
+                throw DomainError::rule('marketplace_not_allowed', 'Votre entreprise ne vous a pas autorisé à recevoir les demandes ouvertes.');
+            }
+            CourierPosition::create(['courier_id' => $c->id, 'lat' => $d['lat'], 'lng' => $d['lng'], 'accuracy_m' => $d['accuracy_m'] ?? null, 'recorded_at' => now()]);
+        } elseif (Assignment::where('courier_id', $c->id)->whereNotNull('active_shipment_id')->exists()) {
+            $c->update(['available' => false]); // reste joignable pour la mission en cours, sans nouvelle offre
+
+            return response()->json(['me' => $this->me($c->fresh()), 'notice' => 'Hors ligne pour les nouvelles demandes ; terminez votre mission en cours.']);
+        }
+        $c->update(['available' => $d['available']]);
+        Platform::audit($r->user(), $d['available'] ? 'courier.online' : 'courier.offline', 'courier', $c->public_id, companyId: $c->company_id, role: '—');
+
+        return response()->json(['me' => $this->me($c->fresh())]);
+    }
+
+    public function position(Request $r)
+    {
+        $c = $this->c($r);
+        $d = $r->validate(['lat' => 'required|numeric|between:-90,90', 'lng' => 'required|numeric|between:-180,180', 'accuracy_m' => 'nullable|integer|min:0|max:100000']);
+        $onMission = Assignment::where('courier_id', $c->id)->whereNotNull('active_shipment_id')->exists();
+        if (! $c->available && ! $onMission) {
+            throw DomainError::rule('not_tracking', 'Position transmise seulement en ligne ou en mission.');
+        }
+        $last = Dispatch::lastPosition($c->id);
+        if (! $last || $last->recorded_at->lt(now()->subSeconds(10))) {
+            CourierPosition::create(['courier_id' => $c->id, 'lat' => $d['lat'], 'lng' => $d['lng'], 'accuracy_m' => $d['accuracy_m'] ?? null, 'recorded_at' => now()]);
+        }
+
+        return response()->json(['ok' => true]);
+    }
+
+    // ---------- L08/L09 offres ----------
+
+    public function offers(Request $r)
+    {
+        $c = $this->c($r);
+        Marketplace::tick();
+        $rows = RequestOffer::where('courier_id', $c->id)->whereIn('status', Marketplace::OPEN_OFFER)->where('expires_at', '>', now())
+            ->whereHas('request', fn ($q) => $q->where('status', 'searching'))->with('request')->latest('id')->limit(20)->get();
+        $pos = Dispatch::lastPosition($c->id);
+
+        return response()->json(['data' => $rows->map(fn ($o) => $this->offer($o, $pos)), 'server_time' => now()]);
+    }
+
+    private function offer(RequestOffer $o, $pos): array
+    {
+        $q = $o->request;
+        $trip = ($q->pickup_lat !== null && $q->dropoff_lat !== null) ? Dispatch::haversine((float) $q->pickup_lat, (float) $q->pickup_lng, (float) $q->dropoff_lat, (float) $q->dropoff_lng) : null;
+        $bps = (int) (Marketplace::cfg()['commission_bps'] ?? 0);
+
+        return [
+            'id' => $o->public_id, 'status' => $o->status, 'expires_at' => $o->expires_at, 'counter_price_xof' => $o->counter_price_xof,
+            'mode' => $q->mode, 'scheduled_at' => $q->scheduled_at, 'reference' => $q->reference,
+            // localisation approximative uniquement avant attribution
+            'pickup_commune' => $q->pickup_commune, 'dropoff_commune' => $q->dropoff_commune,
+            'distance_to_pickup_m' => $pos && $q->pickup_lat !== null ? Dispatch::haversine((float) $pos->lat, (float) $pos->lng, (float) $q->pickup_lat, (float) $q->pickup_lng) : $o->distance_m,
+            'trip_distance_m' => $trip,
+            'parcel' => ['size' => $q->parcel_size, 'description' => $q->parcel_description, 'weight_g' => $q->weight_g, 'fragile' => $q->fragile],
+            'price_xof' => $q->proposed_price_xof, 'commission_pct' => $bps / 100, 'net_xof' => $q->proposed_price_xof - intdiv($q->proposed_price_xof * $bps, 10000),
+            'payment_mode' => $q->payment_mode,
+        ];
+    }
+
+    public function respond(Request $r, string $id)
+    {
+        $c = $this->c($r);
+        $d = $r->validate(['action' => 'required|in:accept,decline,counter', 'price_xof' => 'required_if:action,counter|nullable|integer|min:1|max:10000000']);
+        $o = RequestOffer::where(['public_id' => $id, 'courier_id' => $c->id])->firstOrFail();
+        $req = Marketplace::respond($o, $c, $d['action'], $d['price_xof'] ?? null);
+        Platform::audit($r->user(), 'offer.'.$d['action'], 'request_offer', $o->public_id, after: ['price' => $d['price_xof'] ?? null], companyId: $c->company_id, role: '—');
+        $out = ['status' => $req->status];
+        if ($d['action'] === 'accept') {
+            $out['mission'] = Shipment::find($req->shipment_id)?->public_id;
+        }
+
+        return response()->json($out);
+    }
+
+    // ---------- L10–L18 missions ----------
+
+    public function missions(Request $r)
+    {
+        $c = $this->c($r);
+        $scope = $r->query('scope', 'active');
+        $q = Shipment::where('courier_id', $c->id);
+        $scope === 'history' ? $q->whereIn('status', ['DELIVERED', 'CANCELLED', 'RETURNED', 'FAILED_ATTEMPT']) : $q->whereIn('status', ShipmentFlow::ACTIVE);
+        $page = $q->orderByDesc($scope === 'history' ? 'updated_at' : 'due_at')->orderByDesc('id')->paginate(20);
+
+        return response()->json(['data' => collect($page->items())->map(fn ($s) => [
+            'id' => $s->public_id, 'reference' => $s->reference, 'status' => $s->status, 'service' => $s->service, 'scheduled_at' => $s->snapshot['scheduled_at'] ?? null,
+            'pickup_commune' => $s->origin_commune, 'dropoff_commune' => $s->destination_commune, 'price_xof' => $s->price_xof, 'updated_at' => $s->updated_at,
+        ]), 'meta' => ['page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total()]]);
+    }
+
+    private function mine(Request $r, string $id): Shipment
+    {
+        return Shipment::where(['public_id' => $id, 'courier_id' => $this->c($r)->id])->firstOrFail();
+    }
+
+    public function mission(Request $r, string $id)
+    {
+        $s = $this->mine($r, $id);
+        $active = Assignment::where(['active_shipment_id' => $s->id, 'courier_id' => $this->c($r)->id])->exists();
+        $nav = fn ($lat, $lng, $label) => $lat !== null ? 'https://www.google.com/maps/dir/?api=1&destination='.$lat.','.$lng : 'https://www.google.com/maps/search/?api=1&query='.rawurlencode($label);
+        $bps = (int) ($s->snapshot['commission_bps'] ?? 0);
+        $next = $active ? collect(ShipmentFlow::COURIER)->filter(fn ($x) => in_array($s->status, $x[0], true))->keys()->values() : collect();
+
+        return response()->json(['data' => [
+            'id' => $s->public_id, 'reference' => $s->reference, 'status' => $s->status, 'active' => $active, 'actions' => $next,
+            'marketplace' => (bool) ($s->snapshot['marketplace'] ?? false), 'scheduled_at' => $s->snapshot['scheduled_at'] ?? null,
+            // contacts et adresses complètes : seulement pour le livreur attribué
+            'pickup' => ['label' => $s->origin_label, 'commune' => $s->origin_commune, 'lat' => $s->origin_lat, 'lng' => $s->origin_lng, 'contact' => $active ? $s->sender_name : null,
+                'phone' => $active ? $s->sender_phone : null, 'notes' => $s->snapshot['pickup_notes'] ?? null, 'navigation_url' => $nav($s->origin_lat, $s->origin_lng, $s->origin_label.', '.$s->origin_commune)],
+            'dropoff' => ['label' => $s->destination_label, 'commune' => $s->destination_commune, 'lat' => $s->dest_lat, 'lng' => $s->dest_lng, 'contact' => $active ? $s->recipient_name : null,
+                'phone' => $active ? $s->recipient_phone : null, 'notes' => $s->snapshot['dropoff_notes'] ?? null, 'navigation_url' => $nav($s->dest_lat, $s->dest_lng, $s->destination_label.', '.$s->destination_commune)],
+            'parcel' => $s->snapshot['parcel'] ?? ['description' => $s->content_label],
+            'price_xof' => $s->price_xof, 'commission_xof' => intdiv($s->price_xof * $bps, 10000), 'payment_mode' => $s->snapshot['payment_mode'] ?? null, 'payment_status' => $s->payment_status,
+            'cod_amount_xof' => $s->cod_amount_xof, 'proof_policy' => $s->snapshot['proof_policy'] ?? ['photo'],
+            'events' => ShipmentEvent::where('shipment_id', $s->id)->orderBy('occurred_at')->get(['type', 'to_status', 'note', 'occurred_at']),
+        ]]);
+    }
+
+    public function action(Request $r, string $id)
+    {
+        $c = $this->c($r);
+        $s = $this->mine($r, $id);
+        $d = $r->validate(['action' => ['required', Rule::in(array_keys(ShipmentFlow::COURIER))], 'code' => 'nullable|string|max:40', 'reason' => 'nullable|string|max:500',
+            'photo' => 'nullable|file|max:8192|mimes:jpg,jpeg,png', 'cod_collected_xof' => 'nullable|integer|min:0', 'cod_method' => 'nullable|in:cash,mobile_money']);
+        $payload = $d;
+        if ($r->hasFile('photo')) {
+            $payload['photo'] = $r->file('photo');
+        }
+        if (isset($payload['cod_collected_xof'])) {
+            $payload['cod_collected_xof'] = (int) $payload['cod_collected_xof'];
+        }
+        $s = ShipmentFlow::courierAction($s, $c, $d['action'], $payload);
+        Platform::audit($r->user(), 'mission.'.$d['action'], 'shipment', $s->public_id, companyId: $s->company_id, role: '—');
+        if ($s->owner_type === 'customer' && ($u = User::find($s->owner_id))) {
+            $label = ['start_pickup' => 'Le livreur est en route vers le point de collecte', 'arrive_pickup' => 'Le livreur est arrivé au point de collecte', 'collect' => 'Colis collecté',
+                'start_dropoff' => 'Colis en route vers la destination', 'arrive_dropoff' => 'Le livreur est arrivé à destination', 'deliver' => 'Colis livré', 'fail_attempt' => 'Tentative de livraison échouée'][$d['action']] ?? null;
+            $label && Tenant::notifyUser($u, 'shipment', $label.' — '.$s->reference);
+        }
+
+        return $this->mission($r, $id);
+    }
+
+    // ---------- L22 gains ----------
+
+    public function earnings(Request $r)
+    {
+        $c = $this->c($r);
+        $base = Shipment::where('courier_id', $c->id)->where('status', 'DELIVERED');
+        $sum = function ($from) use ($base) {
+            $rows = (clone $base)->where('delivered_at', '>=', $from)->get(['price_xof', 'snapshot']);
+            $gross = (int) $rows->sum('price_xof');
+            $com = (int) $rows->sum(fn ($s) => intdiv($s->price_xof * (int) ($s->snapshot['commission_bps'] ?? 0), 10000));
+
+            return ['missions' => $rows->count(), 'gross_xof' => $gross, 'commission_xof' => $com, 'net_xof' => $gross - $com];
+        };
+        $due = LedgerAccount::where('code', "courier:{$c->id}:commission_due")->first();
+        $recent = (clone $base)->latest('delivered_at')->limit(30)->get()->map(fn ($s) => ['id' => $s->public_id, 'reference' => $s->reference, 'delivered_at' => $s->delivered_at,
+            'route' => $s->origin_commune.' → '.$s->destination_commune, 'price_xof' => $s->price_xof, 'commission_xof' => intdiv($s->price_xof * (int) ($s->snapshot['commission_bps'] ?? 0), 10000)]);
+
+        return response()->json(['data' => [
+            'today' => $sum(now()->startOfDay()), 'week' => $sum(now()->startOfWeek()), 'month' => $sum(now()->startOfMonth()),
+            'commission_due_xof' => $due ? (int) \App\Models\LedgerPosting::where('account_id', $due->id)->sum('amount') : 0,
+            'recent' => $recent,
+        ]]);
+    }
+
+    public function notifications(Request $r)
+    {
+        $q = InboxNotification::where('user_id', $r->user()->id);
+
+        return response()->json(['unread' => (clone $q)->whereNull('read_at')->count(), 'data' => $q->latest('id')->limit(30)->get(['id', 'type', 'title', 'body', 'read_at', 'created_at'])]);
+    }
+
+    public function readNotifications(Request $r)
+    {
+        InboxNotification::where('user_id', $r->user()->id)->whereNull('read_at')->update(['read_at' => now()]);
+
+        return response()->json(['ok' => true]);
+    }
+
+    private function me(CourierProfile $c): array
+    {
+        $u = $c->user;
+        $req = $c->vehicle ? (Tenant::settings($c->company_id)['courier_requirements'][$c->vehicle] ?? ['identity']) : ['identity'];
+        $docs = CourierDocument::where('courier_id', $c->id)->latest('id')->get();
+        $last = CourierDecision::where('courier_id', $c->id)->whereIn('decision', ['rejected', 'hold', 'reject', 'correction'])->latest('id')->first();
+        $active = Assignment::where('courier_id', $c->id)->whereNotNull('active_shipment_id')->with('shipment:id,public_id,reference,status')->first();
+
+        return [
+            'id' => $c->public_id, 'name' => $u->name, 'first_name' => $u->first_name, 'email' => $u->email, 'phone' => $u->phone, 'email_verified' => (bool) $u->email_verified_at,
+            'status' => $c->status, 'independent' => $c->independent, 'company' => $c->independent ? null : $c->company?->trade_name,
+            'marketplace' => $c->marketplace, 'available' => $c->available, 'accepts_bookings' => $c->accepts_bookings, 'vehicle' => $c->vehicle, 'zone' => $c->zone,
+            'suspended' => (bool) ($c->suspended_at || $c->restricted_at), 'rating' => $c->rating_x100 ? round($c->rating_x100 / 100, 2) : null, 'missions_count' => $c->missions_count,
+            'vehicles' => self::VEHICLES, 'doc_types' => self::DOC_TYPES, 'required_documents' => $req,
+            'documents' => $docs->map(fn ($x) => ['id' => $x->public_id, 'type' => $x->type, 'name' => $x->original_name, 'status' => $x->status, 'note' => $x->note, 'at' => $x->created_at]),
+            'missing_documents' => collect($req)->reject(fn ($t) => $docs->where('type', $t)->whereIn('status', ['pending', 'approved'])->isNotEmpty())->values(),
+            'last_decision_reason' => $c->status !== 'approved' ? $last?->reason : null,
+            'active_mission' => $active?->shipment ? ['id' => $active->shipment->public_id, 'reference' => $active->shipment->reference, 'status' => $active->shipment->status] : null,
+        ];
+    }
+}

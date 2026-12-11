@@ -81,6 +81,6 @@ class Merchant
 
     public static function isMerchantUser(User $u): bool
     {
-        return Membership::where(['user_id' => $u->id, 'scope' => 'merchant'])->whereIn('status', ['active'])->exists() || ($u->preferences['onboarding'] ?? null) === 'merchant';
+        return Membership::where(['user_id' => $u->id, 'scope' => 'merchant'])->whereIn('status', ['active'])->exists() || in_array($u->preferences['onboarding'] ?? null, ['merchant', 'sender'], true);
     }
 }

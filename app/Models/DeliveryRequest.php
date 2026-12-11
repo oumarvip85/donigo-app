@@ -1,0 +1,37 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Str;
+
+/** Demande ouverte d'un expéditeur (place de marché, D26). */
+class DeliveryRequest extends Model
+{
+    protected $guarded = ['id'];
+
+    protected static function booted(): void
+    {
+        static::creating(fn ($m) => $m->public_id ??= (string) Str::uuid());
+    }
+
+    protected function casts(): array
+    {
+        return ['scheduled_at' => 'datetime', 'next_wave_at' => 'datetime', 'expires_at' => 'datetime', 'fragile' => 'boolean', 'reminders_sent' => 'array'];
+    }
+
+    public function offers(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(RequestOffer::class, 'request_id');
+    }
+
+    public function shipment(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    {
+        return $this->belongsTo(Shipment::class);
+    }
+
+    public function sender(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    {
+        return $this->belongsTo(User::class, 'sender_user_id');
+    }
+}
