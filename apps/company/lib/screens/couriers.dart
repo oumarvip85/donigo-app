@@ -1,6 +1,7 @@
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../core/api.dart';
 import '../core/session.dart';
 import '../core/theme.dart';
 import '../core/ui.dart';
@@ -8,9 +9,9 @@ import '../router.dart';
 import 'common.dart';
 
 const vehicles = {'foot': 'À pied', 'bike': 'Vélo', 'moto': 'Moto', 'car': 'Voiture', 'van': 'Camionnette'};
-const courierStatus = {'approved': 'Actif', 'pending': 'À valider', 'suspended': 'Suspendu', 'rejected': 'Refusé'};
+const courierStatus = {'approved': 'Actif', 'pending': 'En vérification', 'suspended': 'Suspendu par la plateforme', 'rejected': 'Refusé'};
 
-/// Flotte : en ligne / hors ligne / à valider / suspendus.
+/// Flotte : livreurs approuvés par la plateforme et ajoutés avec leur accord (D43).
 class CouriersScreen extends StatefulWidget {
   const CouriersScreen({super.key});
   @override
@@ -25,7 +26,12 @@ class _CouriersScreenState extends State<CouriersScreen> {
   Widget build(BuildContext context) {
     final s = SessionScope.of(context);
     return Scaffold(
-      appBar: AppBar(title: const Text('Livreurs')),
+      appBar: AppBar(
+        title: const Text('Livreurs'),
+        actions: [
+          if (s.can('couriers.invite')) IconButton(tooltip: 'Ajouter un livreur', icon: const Icon(Icons.person_add_alt_1), onPressed: () => _invite(context)),
+        ],
+      ),
       body: Loader(
         key: key,
         refreshPath: '/livreurs',
@@ -39,10 +45,7 @@ class _CouriersScreenState extends State<CouriersScreen> {
               KpiGrid([
                 Kpi('En ligne', '${k['online']}'),
                 Kpi('Hors ligne', '${k['offline']}'),
-                Kpi('À valider', '${k['pending']}', onTap: () {
-                  setState(() => filter = 'pending');
-                  reload();
-                }),
+                Kpi('Invitations', '${((d['invitations'] as List?) ?? const []).length}'),
                 Kpi('Suspendus', '${k['suspended']}', onTap: () {
                   setState(() => filter = 'suspended');
                   reload();
@@ -52,7 +55,7 @@ class _CouriersScreenState extends State<CouriersScreen> {
               Wrap(
                 spacing: 8,
                 children: [
-                  for (final e in {'approved': 'Actifs', 'pending': 'À valider', 'suspended': 'Suspendus'}.entries)
+                  for (final e in {'approved': 'Actifs', 'suspended': 'Suspendus'}.entries)
                     ChoiceChip(
                       label: Text(e.value),
                       selected: filter == e.key,
@@ -65,8 +68,37 @@ class _CouriersScreenState extends State<CouriersScreen> {
                 ],
               ),
               const SizedBox(height: 8),
+              for (final i in (d['invitations'] as List?) ?? const [])
+                Box(
+                  color: C.primarySoft,
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('${i['name']}', style: const TextStyle(fontWeight: FontWeight.w700)),
+                            Text('Invitation en attente · expire le ${Fmt.date(i['expires_at'])}', style: const TextStyle(color: C.muted, fontSize: 12)),
+                          ],
+                        ),
+                      ),
+                      if (s.can('couriers.invite'))
+                        TextButton(
+                          onPressed: () async {
+                            final r = await act(context, () => s.api.delete(Session.t('/couriers/invitations/${i['id']}')), success: 'Invitation annulée.');
+                            if (r != null) reload();
+                          },
+                          child: const Text('Annuler'),
+                        ),
+                    ],
+                  ),
+                ),
               if (rows.isEmpty)
-                const Empty(title: 'Aucun livreur', text: 'Invitez vos livreurs depuis l’espace web : ils se connectent ensuite dans l’application Livreur.', icon: Icons.groups_outlined),
+                const Empty(
+                  title: 'Aucun livreur',
+                  text: 'Ajoutez un livreur avec son e-mail ou son numéro. Il doit être inscrit dans l’application Donigo Livreur et approuvé par la plateforme ; il accepte ensuite votre invitation.',
+                  icon: Icons.groups_outlined,
+                ),
               for (final c in rows)
                 Box(
                   onTap: () => context.push('/livreurs/${c['id']}'),
@@ -104,9 +136,62 @@ class _CouriersScreenState extends State<CouriersScreen> {
       ),
     );
   }
+
+  Future<void> _invite(BuildContext context) async {
+    final s = context.session;
+    final c = TextEditingController();
+    final sent = await showDialog<bool>(
+      context: context,
+      builder: (d) {
+        String? err;
+        bool busy = false;
+        return StatefulBuilder(
+          builder: (d, set) => AlertDialog(
+            title: const Text('Ajouter un livreur'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Field('E-mail ou numéro', controller: c, hint: '+225 07 00 00 00 00', error: err, keyboard: TextInputType.emailAddress),
+                const SizedBox(height: 8),
+                const Text('Le livreur doit être approuvé par la plateforme et sans autre entreprise. Il accepte dans son application.', style: TextStyle(color: C.muted, fontSize: 12)),
+              ],
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(d), child: const Text('Annuler')),
+              FilledButton(
+                onPressed: busy
+                    ? null
+                    : () async {
+                        set(() {
+                          busy = true;
+                          err = null;
+                        });
+                        try {
+                          await s.api.post(Session.t('/couriers/invitations'), {'contact': c.text.trim()});
+                          if (d.mounted) Navigator.pop(d, true);
+                        } on ApiError catch (e) {
+                          set(() {
+                            busy = false;
+                            err = e.fields['contact'] ?? e.message;
+                          });
+                        }
+                      },
+                child: const Text('Inviter'),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+    if (sent == true && context.mounted) {
+      toast(context, 'Invitation envoyée : le livreur doit l’accepter dans son application.');
+      key.currentState?.reload();
+    }
+  }
 }
 
-/// Fiche livreur : état, indicateurs, missions en cours, suspension / réactivation.
+/// Fiche livreur : état, indicateurs, missions en cours, colis des particuliers, retrait de la flotte.
 class CourierScreen extends StatelessWidget {
   const CourierScreen({super.key, required this.id});
   final String id;
@@ -154,18 +239,31 @@ class CourierScreen extends StatelessWidget {
                   ],
                 ),
               ),
-              if (c['status'] == 'pending')
-                const Alert('Dossier à valider : la vérification des pièces se fait dans l’espace web des entreprises.', tone: Tone.info),
+              if (c['status'] == 'suspended') const Alert('Suspendu par la plateforme : aucune nouvelle mission.', tone: Tone.error),
+              Box(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Colis des particuliers'),
+                      subtitle: Text(c['marketplace_opt_in'] == true ? 'Accord du livreur : activé' : 'Accord du livreur : pas encore activé dans son application'),
+                      value: c['marketplace'] == true,
+                      onChanged: s.can('couriers.verify') && (c['status'] == 'approved' || c['marketplace'] == true)
+                          ? (v) async {
+                              final r = await act(context, () => s.api.post(Session.t('/couriers/$id/marketplace'), {'allowed': v}), success: v ? 'Autorisé.' : 'Désactivé.');
+                              if (r != null) reload();
+                            }
+                          : null,
+                    ),
+                  ],
+                ),
+              ),
               H('Missions en cours (${missions.length})'),
               if (missions.isEmpty) const Text('Aucune mission en cours.', style: TextStyle(color: C.muted)),
               for (final m in missions) MissionTile(m as Map),
               const SizedBox(height: 12),
-              if (s.can('couriers.suspend') && (c['status'] == 'approved' || c['status'] == 'suspended'))
-                Btn(
-                  c['status'] == 'approved' ? 'Suspendre le livreur' : 'Réactiver le livreur',
-                  kind: c['status'] == 'approved' ? K.r : K.o,
-                  onPressed: () => _suspend(context, c['status'] == 'approved' ? 'suspend' : 'reactivate', reload),
-                ),
+              if (s.can('couriers.suspend')) Btn('Retirer de la flotte', kind: K.r, onPressed: () => _release(context)),
             ],
           );
         },
@@ -173,22 +271,28 @@ class CourierScreen extends StatelessWidget {
     );
   }
 
-  Future<void> _suspend(BuildContext context, String action, Future<void> Function() reload) async {
+  Future<void> _release(BuildContext context) async {
     final c = TextEditingController();
     final why = await showDialog<String>(
       context: context,
       builder: (d) => AlertDialog(
-        title: Text(action == 'suspend' ? 'Suspendre le livreur' : 'Réactiver le livreur'),
-        content: Field('Motif', controller: c, lines: 3, help: '10 caractères minimum'),
+        title: const Text('Retirer de la flotte'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text('Le livreur redevient indépendant sur la plateforme ; son compte n’est pas supprimé.', style: TextStyle(color: C.muted)),
+            const SizedBox(height: 8),
+            Field('Motif', controller: c, lines: 3, help: '10 caractères minimum'),
+          ],
+        ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(d), child: const Text('Retour')),
-          FilledButton(onPressed: () => Navigator.pop(d, c.text.trim()), child: const Text('Confirmer')),
+          FilledButton(style: FilledButton.styleFrom(backgroundColor: C.error), onPressed: () => Navigator.pop(d, c.text.trim()), child: const Text('Retirer')),
         ],
       ),
     );
     if (why == null || why.isEmpty || !context.mounted) return;
-    final r = await act(context, () => context.session.api.post(Session.t('/couriers/$id/suspension'), {'action': action, 'reason': why}),
-        success: action == 'suspend' ? 'Livreur suspendu.' : 'Livreur réactivé.');
-    if (r != null) reload();
+    final r = await act(context, () => context.session.api.post(Session.t('/couriers/$id/release'), {'reason': why}), success: 'Livreur retiré de la flotte.');
+    if (r != null && context.mounted) context.go('/livreurs');
   }
 }

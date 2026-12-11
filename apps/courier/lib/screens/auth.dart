@@ -125,15 +125,15 @@ class _LoginScreenState extends State<LoginScreen> {
           Btn('Mot de passe oublié', kind: K.t, onPressed: forgot),
           const Divider(height: 32),
           const Text(
-            'Livreur indépendant ? Créez votre compte, déposez vos pièces : la plateforme vérifie votre dossier avant vos premières courses.',
+            'Nouveau livreur ? Créez votre compte et déposez vos pièces : la plateforme vérifie votre dossier. Ensuite, travaillez en indépendant ou rejoignez une entreprise qui vous invite.',
             textAlign: TextAlign.center,
             style: TextStyle(color: C.muted),
           ),
           const SizedBox(height: 8),
-          Btn('Devenir livreur indépendant', kind: K.o, onPressed: () => context.go('/inscription')),
+          Btn('Devenir livreur', kind: K.o, onPressed: () => context.go('/inscription')),
           const SizedBox(height: 8),
           const Text(
-            'Livreur salarié : utilisez l’e-mail et le mot de passe créés avec l’invitation de votre entreprise.',
+            'Votre entreprise vous a invité ? Créez d’abord votre compte ici : l’invitation apparaîtra dans l’application après validation.',
             textAlign: TextAlign.center,
             style: TextStyle(color: C.muted, fontSize: 12),
           ),

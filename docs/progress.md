@@ -14,6 +14,7 @@
 | B — Expéditeur particulier | Inscription simple, espace personnel, demande, suivi, code de collecte (`/expediteur/expedier`) | FAIT (en production 2026-12-11) |
 | C — Clients (expéditeurs) | C01–C50 dans l'app `/expediteur` : suivi, messagerie, preuves, avis, reçus, relivraison/retour, réclamations, carnets, notifications, compte, aide ; portail `/` à 3 espaces (entreprises, particuliers/commerçants, livreurs) | FAIT sauf C11, C32, C33, C43, C44 BLOQUÉ (assurance, promotions, parrainage, paiement en ligne) ; détail : screen-map.csv |
 | Mobile — 3 applications | Expéditeur, Livreur, Entreprise (Flutter) : APK Android construits par GitHub Actions et publiés sur `/` (téléchargement) ; accès web retiré pour particuliers/commerçants et livreurs | FAIT (Android, APK de test signés clé de débogage) ; Google Play : clé de publication à fournir ; iOS : BLOQUÉ (compte Apple Developer) |
+| Livreurs — gouvernance (D43–D44) | Vérification et approbation dans /admin ; ajout par invitation acceptée dans l'app, retrait, double accord colis particuliers (/pro, apps Livreur et Entreprise) | FAIT (tests API + parcours navigateur /admin et /pro) |
 | W — Site public | W01–W08 | A_FAIRE |
 
 Détail écran par écran : docs/screen-map.csv.

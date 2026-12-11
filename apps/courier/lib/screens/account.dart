@@ -6,6 +6,7 @@ import '../core/api.dart';
 import '../core/theme.dart';
 import '../core/ui.dart';
 import '../router.dart';
+import 'company.dart';
 
 const docStatus = {'pending': ('En vérification', Tone.info), 'approved': ('Validée', Tone.success), 'rejected': ('Refusée', Tone.error), 'correction': ('À refaire', Tone.warn)};
 
@@ -32,7 +33,7 @@ class AccountScreen extends StatelessWidget {
                   spacing: 6,
                   runSpacing: 6,
                   children: [
-                    Pill(me['independent'] == true ? 'Indépendant' : 'Salarié · ${me['company'] ?? ''}', tone: Tone.primary),
+                    Pill(me['independent'] == true ? 'Indépendant' : '${me['company'] ?? ''}', tone: Tone.primary),
                     Pill(
                       me['status'] == 'approved' ? 'Dossier validé' : 'Dossier en cours',
                       tone: me['status'] == 'approved' ? Tone.success : Tone.warn,
@@ -43,6 +44,8 @@ class AccountScreen extends StatelessWidget {
               ],
             ),
           ),
+          const InvitationsBox(),
+          const CompanyBox(),
           Box(
             onTap: () => context.push('/dossier'),
             child: const ListTile(

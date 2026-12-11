@@ -8,6 +8,7 @@ import '../core/api.dart';
 import '../core/theme.dart';
 import '../core/ui.dart';
 import '../router.dart';
+import 'company.dart';
 
 const payLabels = {
   'cash_pickup': 'Espèces à la collecte',
@@ -164,7 +165,8 @@ class _HomeScreenState extends State<HomeScreen> {
     final s = SessionScope.of(context);
     final me = s.me;
     final mission = s.activeMission;
-    final ready = s.approved && me['marketplace'] == true && me['suspended'] != true;
+    final ready = s.approved && me['suspended'] != true;
+    final requests = me['receives_requests'] == true;
     return Scaffold(
       appBar: AppBar(
         title: Text('Bonjour ${me['first_name'] ?? me['name'] ?? ''}'),
@@ -178,6 +180,7 @@ class _HomeScreenState extends State<HomeScreen> {
         child: PageBody(
           children: [
             if (pollError != null) Alert(pollError!, tone: Tone.warn),
+            const InvitationsBox(),
             ..._status(s.me),
             Box(
               color: s.online ? C.successSoft : C.surface,
@@ -192,7 +195,9 @@ class _HomeScreenState extends State<HomeScreen> {
                           children: [
                             Text(s.online ? 'En ligne' : 'Hors ligne', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
                             Text(
-                              s.online ? 'Vous recevez les demandes proches de votre position.' : 'Passez en ligne pour recevoir des demandes.',
+                              s.online
+                                  ? (requests ? 'Vous recevez les missions et les demandes proches de vous.' : 'Vous pouvez recevoir les missions de votre entreprise.')
+                                  : 'Passez en ligne pour recevoir des missions.',
                               style: const TextStyle(color: C.muted),
                             ),
                           ],
@@ -239,7 +244,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   ],
                 ),
               ),
-            if (s.online) ...[
+            if (s.online && requests) ...[
               H('Demandes reçues', trailing: Text('${offers.length}', style: const TextStyle(color: C.muted))),
               if (offers.isEmpty)
                 const Empty(
@@ -258,7 +263,7 @@ class _HomeScreenState extends State<HomeScreen> {
   List<Widget> _status(Map me) {
     final out = <Widget>[];
     if (me['suspended'] == true) {
-      out.add(const Alert('Compte suspendu : contactez votre gestionnaire.', tone: Tone.error));
+      out.add(const Alert('Compte suspendu par la plateforme : contactez le support Donigo.', tone: Tone.error));
     } else if (me['status'] != 'approved') {
       final missing = (me['missing_documents'] as List?) ?? [];
       final noVehicle = me['vehicle'] == null;
@@ -270,7 +275,7 @@ class _HomeScreenState extends State<HomeScreen> {
               ? 'Étape 2 : déposez les pièces manquantes (${missing.map((t) => (me['doc_types'] as Map?)?[t] ?? t).join(', ')}).'
               : me['last_decision_reason'] != null
               ? 'Dossier à compléter : ${me['last_decision_reason']}'
-              : 'Dossier en cours de vérification. Vous serez notifié dès sa validation.',
+              : 'Dossier en cours de vérification par la plateforme. Vous serez notifié dès sa validation.',
           tone: Tone.warn,
           action: noVehicle || missing.isNotEmpty || me['last_decision_reason'] != null
               ? Padding(
@@ -280,13 +285,19 @@ class _HomeScreenState extends State<HomeScreen> {
               : null,
         ),
       );
-    } else if (me['marketplace'] != true) {
+    } else if (me['receives_requests'] != true) {
       out.add(
         Alert(
-          me['independent'] == true
-              ? 'Demandes ouvertes non activées sur votre compte : contactez le support.'
-              : 'Votre entreprise ${me['company'] ?? ''} ne vous a pas encore autorisé à recevoir les demandes des particuliers et commerçants.',
+          me['marketplace'] != true
+              ? 'Colis des particuliers : votre entreprise ${me['company'] ?? ''} ne vous les a pas encore autorisés.'
+              : 'Colis des particuliers désactivés : activez-les dans Compte pour recevoir les demandes proches.',
           tone: Tone.info,
+          action: me['marketplace'] == true
+              ? Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Btn('Ouvrir Compte', small: true, full: false, onPressed: () => context.go('/compte')),
+                )
+              : null,
         ),
       );
     }

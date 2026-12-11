@@ -3,7 +3,7 @@
   <div v-else-if="!c" class="skel" style="height:300px"></div>
   <template v-else>
     <div class="head-row">
-      <div class="row"><h2 style="margin:0">{{ c.name }}</h2><Badge :s="c.status" /><Badge :s="c.documents_status" /><span v-if="c.restricted" class="badge b-error">Restreint</span></div>
+      <div class="row"><h2 style="margin:0">{{ c.name }}</h2><Badge :s="c.status" /><Badge :s="c.documents_status" :label="c.documents_status === 'approved' ? 'Pièces validées' : DOCS[c.documents_status]" /><span v-if="c.restricted" class="badge b-error">Restreint</span></div>
       <div class="page-actions">
         <Btn v-if="can('couriers.suspend') && c.status === 'approved'" kind="o" style="color:var(--error)" @click="susp = 'suspend'; reason = ''">Suspendre</Btn>
         <Btn v-if="can('couriers.suspend') && c.status === 'suspended'" kind="g" @click="susp = 'reactivate'; reason = ''">Réactiver</Btn>
@@ -30,7 +30,7 @@
         <h2 style="margin:0">Pièces déposées</h2>
         <div v-if="!c.documents.length" class="muted">Aucune pièce déposée. Le livreur les envoie depuis l'application Donigo Livreur.</div>
         <div v-for="x in c.documents" :key="x.id" :class="['pick', { sel: prev?.id === x.id }]" @click="prev = x">
-          <div class="row between"><strong>{{ x.label }}</strong><Badge :s="x.status" /></div>
+          <div class="row between"><strong>{{ x.label }}</strong><Badge :s="x.status" :label="DOCS[x.status]" /></div>
           <div class="small muted">{{ x.name }} · {{ fmt.size(x.size) }} · {{ fmt.dt(x.at) }}</div>
           <div v-if="x.note" class="small">Note : {{ x.note }}</div>
           <div v-if="x.status === 'pending'" class="row" style="margin-top:8px"><Btn kind="g" sm :loading="busy" @click.stop="review(x, 'approved')">Valider</Btn><Btn kind="o" sm @click.stop="corr = x; note = ''">Demander correction</Btn></div>
@@ -82,6 +82,7 @@ import { get, post, fmt } from '../api.js';
 import { can, Btn, Badge, Field, Modal, Confirm, statusLabel, useLoad, useAction } from '../ui.js';
 
 const route = useRoute();
+const DOCS = { approved: 'Validée', pending: 'À vérifier', correction: 'Correction demandée', submitted: 'Pièces déposées', missing: 'Pièces manquantes', on_hold: 'En attente' };
 const DEC = { registered: 'Inscription', approved: 'Approuvé', rejected: 'Refusé', on_hold: 'Mis en attente', suspended: 'Suspendu', reactivated: 'Réactivé', document_approved: 'Pièce validée', document_correction: 'Correction demandée', joined: 'A rejoint', left: 'A quitté', removed: 'Retiré par l’entreprise' };
 const { data, error, load } = useLoad(() => get('/platform/couriers/' + route.params.id));
 const c = computed(() => data.value?.data);

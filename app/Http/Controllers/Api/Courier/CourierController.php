@@ -175,7 +175,7 @@ class CourierController extends Controller
         $c = $this->c($r);
         $d = $r->validate(['vehicle' => ['required', Rule::in(array_keys(self::VEHICLES))], 'zone' => 'required|string|max:80', 'accepts_bookings' => 'boolean']);
         if ($c->status === 'approved' && $d['vehicle'] !== $c->vehicle) {
-            throw DomainError::rule('vehicle_locked', 'Changement de véhicule : contactez votre gestionnaire (nouvelle vérification).');
+            throw DomainError::rule('vehicle_locked', 'Changement de véhicule : contactez le support Donigo (nouvelle vérification).');
         }
         $c->update($d);
 
