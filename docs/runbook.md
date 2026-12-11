@@ -23,6 +23,9 @@ SECRETS=... WORK=... deploy/deploy.sh finish    # supprime installateur + transi
 ```
 Migrations : additives uniquement ; toute migration destructive exige accord écrit + sauvegarde testée.
 
+## Changer un secret serveur (.env)
+`ENV_FILE=<fichier privé> deploy/deploy.sh upload` puis `deploy/deploy.sh env` (remplace le .env, sauvegarde `.env.bak`, reconstruit le cache, teste le SMTP) puis `finish`.
+
 ## Retour arrière
 Avant `finish` : `deploy/deploy.sh rollback` restaure `donigo_app_prev_*` (code + build public), stockage conservé.
 Après `finish` : re-téléverser l'installateur (`upload` sans nouvelle archive) puis `rollback`.

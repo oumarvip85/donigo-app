@@ -23,7 +23,7 @@
 ## Dépendances externes — BLOQUÉ
 | Service | État | Effet |
 |---|---|---|
-| E-mail (SMTP) | BLOQUÉ, non fourni | Invitations et réinitialisations : lien affiché à l'administrateur ; « mot de passe oublié » ne peut pas envoyer d'e-mail. |
+| E-mail (SMTP) | CONFIGURÉ (11/12/2026) : smtp.hostinger.com:465 SMTPS, expéditeur infos@prix2gros.fr, nom « Donigo » ; authentification vérifiée depuis le serveur ; identifiants uniquement dans le .env serveur | Invitations et réinitialisations envoyées par e-mail. Canal « E-mail » des diffusions activé après « Tester » dans S13 > Intégrations. |
 | Paiements (Orange Money, MTN MoMo, Moov, Wave, carte) | BLOQUÉ, non configurés | Aucun encaissement ni versement automatique ; reversements confirmés manuellement avec preuve. |
 | SMS, push | BLOQUÉ | Diffusion limitée au canal in-app. |
 | Cartographie | BLOQUÉ | Pas de géocodage ni de suivi carte. |
