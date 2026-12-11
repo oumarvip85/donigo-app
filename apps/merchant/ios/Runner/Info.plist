@@ -2,12 +2,18 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>NSCameraUsageDescription</key>
+	<string>Prenez une photo à joindre à une réclamation.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Ajoutez des photos à une réclamation ou à une demande d’assistance.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Votre position sert à proposer le point de collecte et à trouver les livreurs les plus proches.</string>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Donigo Pro</string>
+	<string>Donigo Expéditeur</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
