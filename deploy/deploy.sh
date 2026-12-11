@@ -16,7 +16,7 @@ up() { local SIZE; SIZE=$(stat -c%s "$1")
 upc() { local SIZE OFF=0 N=16777216; SIZE=$(stat -c%s "$1")
   curl -sf -o /dev/null -X POST "$URL/$2?override=true" -H "X-Auth: $AK" -H "X-Auth-Rest: $RK" -H "Tus-Resumable: 1.0.0" -H "Upload-Length: $SIZE" -H "Upload-Offset: 0"
   while [ "$OFF" -lt "$SIZE" ]; do
-    tail -c +$((OFF + 1)) "$1" | head -c "$N" > "$WORK/chunk"
+    dd if="$1" of="$WORK/chunk" bs="$N" skip=$((OFF / N)) count=1 status=none
     curl -sf -o /dev/null -X PATCH "$URL/$2?override=true" -H "X-Auth: $AK" -H "X-Auth-Rest: $RK" -H "Tus-Resumable: 1.0.0" -H "Content-Type: application/offset+octet-stream" -H "Upload-Offset: $OFF" --data-binary "@$WORK/chunk"
     OFF=$((OFF + $(stat -c%s "$WORK/chunk")))
   done; rm -f "$WORK/chunk"; echo "envoyé $2 ($SIZE octets)"; }
