@@ -1,0 +1,9 @@
+# Applications Android publiées (APK) : type MIME, téléchargement direct, pas d'exécution de script.
+AddType application/vnd.android.package-archive .apk
+<IfModule mod_headers.c>
+  <FilesMatch "\.apk$">
+    Header set Content-Disposition "attachment"
+    Header set X-Content-Type-Options "nosniff"
+  </FilesMatch>
+</IfModule>
+Options -Indexes

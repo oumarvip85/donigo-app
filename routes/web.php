@@ -9,19 +9,9 @@ Route::get('/', fn () => response()->view('portal'));
 
 Route::view('/admin/{any?}', 'console', ['space' => 'admin'])->where('any', '.*');
 Route::view('/pro/{any?}', 'console', ['space' => 'pro'])->where('any', '.*');
-// Ancienne adresse de l'application Expéditeur : redirection permanente.
-Route::get('/entreprise/{any?}', fn (?string $any = null) => redirect('/expediteur/'.($any ?? ''), 301))->where('any', '.*');
-// Applications Flutter web : Expéditeur (particuliers et commerçants) dans public/expediteur, Livreur dans public/livreur ; les fichiers existants sont servis directement, le reste retombe sur index.html.
-foreach (['expediteur', 'livreur'] as $app) {
-    Route::get('/'.$app.'/{any?}', function () use ($app) {
-        $f = public_path($app.'/index.html');
-        abort_unless(is_file($f), 404);
-
-        return response()->file($f, ['Content-Type' => 'text/html; charset=UTF-8', 'Cache-Control' => 'no-cache', 'X-Frame-Options' => 'DENY', 'Referrer-Policy' => 'same-origin',
-            'Permissions-Policy' => $app === 'livreur' ? 'geolocation=(self), camera=(self), microphone=()' : 'geolocation=(self), camera=(), microphone=()',
-            'Content-Security-Policy' => "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'".($app === 'livreur' ? ' blob:' : '')."; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"]);
-    })->where('any', '.*');
-}
+// Particuliers/commerçants et livreurs : applications mobiles Android et iOS uniquement (plus d'accès web).
+// Les anciennes adresses web renvoient vers la page de téléchargement.
+Route::get('/{space}/{any?}', fn () => redirect('/#applications', 302))->where('space', 'expediteur|livreur|entreprise')->where('any', '.*');
 Route::view('/invitation/{token}', 'console', ['space' => 'public'])->where('token', '[A-Za-z0-9]{20,80}');
 Route::view('/installation', 'console', ['space' => 'public']);
 Route::view('/reinitialisation/{token}', 'console', ['space' => 'public'])->name('password.reset');

@@ -24,7 +24,7 @@
           <Btn kind="t" @click="forgot = true">Mot de passe oublié</Btn>
           <p class="small muted" style="margin:8px 0 0">Votre entreprise n'est pas encore partenaire ?</p>
           <Btn kind="o" to="/pro/inscription">Déposer une candidature</Btn>
-          <p class="small muted" style="margin:16px 0 0;text-align:center;line-height:1.8">Particulier ou petit commerçant&nbsp;? <a href="/expediteur/connexion" style="color:var(--primary-dark)">Espace expéditeurs</a><br>Livreur&nbsp;? <a href="/livreur/connexion" style="color:var(--primary-dark)">Espace livreurs</a></p>
+          <p class="small muted" style="margin:16px 0 0;text-align:center;line-height:1.8">Particulier, commerçant ou livreur&nbsp;? <a href="/#applications" style="color:var(--primary-dark)">Téléchargez l'application mobile</a></p>
         </template>
         <template v-else>
           <p class="muted">Votre compte a accès à plusieurs entreprises. Choisissez celle à ouvrir.</p>

@@ -1,4 +1,5 @@
 @php($brand = \App\Support\Settings::get('identity')['brand_name'])
+@php($dl = ['sender' => \App\Support\Downloads::android('sender'), 'courier' => \App\Support\Downloads::android('courier'), 'company' => \App\Support\Downloads::android('company')])
 <!doctype html>
 <html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{{ $brand }} — Livraison de colis en Côte d'Ivoire</title>
@@ -13,25 +14,37 @@ section{background:#fff;border:1px solid #E1E4EC;border-radius:14px;padding:24px
 h2{margin:0 0 6px;font-size:19px}p.d{color:#626777;margin:0 0 16px;line-height:1.5;flex:1}ul{margin:0 0 18px;padding-left:18px;color:#3b3f4d;line-height:1.6}
 a.b{display:block;text-align:center;text-decoration:none;font-weight:700;border-radius:10px;padding:12px;margin-top:8px}
 a.p{background:#D10AA4;color:#fff}a.o{border:1.5px solid #D10AA4;color:#A1087F}a.b:focus-visible{outline:3px solid #191B26;outline-offset:2px}
+a.b small{display:block;font-weight:400;font-size:12px;opacity:.85;margin-top:2px}.soon{margin-top:8px;padding:10px;border-radius:10px;background:#F5F6FA;color:#626777;font-size:13px;text-align:center}
+.note{max-width:1040px;margin:0 auto 24px;padding:0 16px;color:#626777;font-size:13px;line-height:1.6}code{font-size:11px;word-break:break-all}
 footer{text-align:center;color:#626777;font-size:13px;padding:0 16px 32px}
 </style></head><body>
-<header><h1>{{ $brand }}</h1><p>Livraison de colis à la demande en Côte d'Ivoire. Choisissez votre espace&nbsp;: chacun a sa propre inscription et sa propre connexion.</p></header>
-<main>
+<header><h1>{{ $brand }}</h1><p>Livraison de colis à la demande en Côte d'Ivoire. Choisissez votre espace&nbsp;: particuliers, commerçants et livreurs utilisent l'application mobile, les entreprises de livraison l'application ou l'espace web.</p></header>
+<main id="applications">
 <section aria-labelledby="exp">
 <div class="ico" aria-hidden="true">📦</div>
 <h2 id="exp">Particuliers et petits commerçants</h2>
 <p class="d">Envoyez un colis quand vous en avez besoin&nbsp;: proposez votre prix, un livreur proche accepte et vous suivez la course.</p>
 <ul><li>Inscription simple&nbsp;: nom, téléphone, e-mail</li><li>Aucun document demandé</li><li>Vous proposez le prix et choisissez le mode de paiement</li></ul>
-<a class="b p" href="/expediteur/inscription">Créer un compte expéditeur</a>
-<a class="b o" href="/expediteur/connexion">Se connecter</a>
+@if($dl['sender'])
+<a class="b p" href="{{ $dl['sender']['url'] }}" download>Télécharger pour Android<small>Donigo Expéditeur · {{ $dl['sender']['size_mb'] }} Mo · mise à jour du {{ $dl['sender']['updated'] }}</small></a>
+@else
+<p class="soon">Application Android en cours de publication.</p>
+@endif
+<p class="soon">iPhone&nbsp;: application en préparation (publication App Store à venir).</p>
+<p class="soon">Inscription et connexion dans l'application.</p>
 </section>
 <section aria-labelledby="liv">
 <div class="ico" aria-hidden="true">🛵</div>
 <h2 id="liv">Livreurs</h2>
 <p class="d">Livreur indépendant&nbsp;: recevez les courses proches de vous, acceptez ou proposez votre prix. Livreur salarié&nbsp;: connectez-vous avec l'invitation de votre entreprise.</p>
 <ul><li>Pièces d'identité et du véhicule vérifiées</li><li>Vous choisissez quand être disponible</li><li>Suivi de vos gains</li></ul>
-<a class="b p" href="/livreur/inscription">Devenir livreur</a>
-<a class="b o" href="/livreur/connexion">Se connecter</a>
+@if($dl['courier'])
+<a class="b p" href="{{ $dl['courier']['url'] }}" download>Télécharger pour Android<small>Donigo Livreur · {{ $dl['courier']['size_mb'] }} Mo · mise à jour du {{ $dl['courier']['updated'] }}</small></a>
+@else
+<p class="soon">Application Android en cours de publication.</p>
+@endif
+<p class="soon">iPhone&nbsp;: application en préparation (publication App Store à venir).</p>
+<p class="soon">Inscription et connexion dans l'application.</p>
 </section>
 <section aria-labelledby="pro">
 <div class="ico" aria-hidden="true">🏢</div>
@@ -39,8 +52,16 @@ footer{text-align:center;color:#626777;font-size:13px;padding:0 16px 32px}
 <p class="d">Gérez votre flotte&nbsp;: missions, livreurs, zones et tarifs, réclamations et encaissements. Candidature en ligne examinée par la plateforme.</p>
 <ul><li>Dossier société examiné avant activation</li><li>Console web pour votre équipe</li><li>Vos livreurs dans l'application Livreur</li></ul>
 <a class="b p" href="/pro/inscription">Inscrire mon entreprise</a>
-<a class="b o" href="/pro/connexion">Se connecter</a>
+<a class="b o" href="/pro/connexion">Se connecter à l'espace web</a>
+@if($dl['company'])
+<a class="b o" href="{{ $dl['company']['url'] }}" download>Application Android (terrain)<small>Donigo Entreprise · {{ $dl['company']['size_mb'] }} Mo</small></a>
+@endif
 </section>
 </main>
+@if($dl['sender'] || $dl['courier'] || $dl['company'])
+<div class="note"><strong>Installer l'application Android&nbsp;:</strong> ouvrez le fichier téléchargé sur votre téléphone ; si Android le demande, autorisez l'installation depuis votre navigateur. Empreintes SHA-256 pour vérifier les fichiers&nbsp;:
+@foreach($dl as $k => $d) @if($d && $d['sha256'])<br>{{ \App\Support\Downloads::APPS[$k]['file'] }}&nbsp;: <code>{{ $d['sha256'] }}</code>@endif @endforeach
+</div>
+@endif
 <footer>{{ $brand }} · Côte d'Ivoire</footer>
 </body></html>

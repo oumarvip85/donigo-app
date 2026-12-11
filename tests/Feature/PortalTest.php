@@ -12,15 +12,35 @@ class PortalTest extends TestCase
     public function test_home_lists_three_distinct_portals(): void
     {
         $r = $this->get('/')->assertOk();
-        foreach (['/expediteur/inscription', '/expediteur/connexion', '/livreur/inscription', '/livreur/connexion', '/pro/inscription', '/pro/connexion'] as $href) {
+        foreach (['/pro/inscription', '/pro/connexion'] as $href) {
             $r->assertSee('href="'.$href.'"', false);
         }
-        $r->assertSee('Aucun document demandé');
+        // pas d'accès web pour particuliers/commerçants et livreurs ; sans APK publié, aucun lien de téléchargement mort
+        $r->assertDontSee('href="/expediteur', false)->assertDontSee('href="/livreur', false)->assertDontSee('.apk', false);
+        $r->assertSee('Aucun document demandé')->assertSee('Application Android en cours de publication');
     }
 
-    public function test_old_sender_path_redirects(): void
+    public function test_mobile_only_spaces_redirect_to_downloads(): void
     {
-        $this->get('/entreprise/demandes/abc')->assertStatus(301)->assertRedirect('/expediteur/demandes/abc');
-        $this->get('/entreprise')->assertStatus(301)->assertRedirect('/expediteur/');
+        foreach (['/expediteur/', '/expediteur/connexion', '/livreur/inscription', '/entreprise/demandes/abc'] as $u) {
+            $this->get($u)->assertRedirect('/#applications');
+        }
+        // l'API des applications reste disponible
+        $this->getJson('/api/v1/sender/config')->assertStatus(401);
+    }
+
+    public function test_download_buttons_appear_when_apk_published(): void
+    {
+        $dir = public_path('telechargement');
+        @mkdir($dir, 0755, true);
+        file_put_contents($dir.'/donigo-livreur.apk', str_repeat('x', 2048));
+        file_put_contents($dir.'/SHA256SUMS', hash('sha256', str_repeat('x', 2048)).'  donigo-livreur.apk'."\n");
+        try {
+            $this->get('/')->assertOk()->assertSee('href="/telechargement/donigo-livreur.apk"', false)
+                ->assertSee(hash('sha256', str_repeat('x', 2048)))->assertDontSee('href="/telechargement/donigo-expediteur.apk"', false);
+        } finally {
+            @unlink($dir.'/donigo-livreur.apk');
+            @unlink($dir.'/SHA256SUMS');
+        }
     }
 }

@@ -9,7 +9,7 @@
         <div class="alert alert-success">Compte activé.</div>
         <a v-if="done === 'platform'" class="btn btn-p" href="/admin/connexion">Se connecter à l'administration</a>
         <a v-else-if="done === 'tenant'" class="btn btn-p" href="/pro/connexion">Se connecter à la gestion logistique</a>
-        <p v-else class="muted">Compte livreur créé. Votre dossier sera complété et vérifié depuis l'application livreur dès son ouverture. Conservez vos identifiants.</p>
+        <p v-else class="muted">Compte livreur créé. Installez l'application Donigo Livreur sur votre téléphone (<a href="/#applications">téléchargement</a>) puis connectez-vous avec cet e-mail et ce mot de passe.</p>
       </div>
       <template v-else>
         <p class="muted">Vous êtes invité(e) en tant que <strong>{{ inv.role }}</strong> ({{ inv.email }}). Lien valable jusqu'au {{ fmt.dt(inv.expires_at) }}.</p>
