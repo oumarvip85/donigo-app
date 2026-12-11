@@ -20,7 +20,10 @@ SECRETS=... WORK=... deploy/deploy.sh build
 SECRETS=... WORK=... deploy/deploy.sh upload
 SECRETS=... WORK=... deploy/deploy.sh install   # extrait, migre, initialise, optimise, vérifie
 SECRETS=... WORK=... deploy/deploy.sh finish    # supprime installateur + transit, garde 1 version de retour
+SECRETS=... WORK=... deploy/deploy.sh public    # (si besoin) republie public/build et public/entreprise de la version en place
 ```
+Après `finish` : vider le cache CDN de donigo.prix2gros.fr uniquement (hPanel ou API Hostinger `hosting_cache_clear`, scope `cdn`), puis vérifier `/entreprise/`, `/pro/connexion`, `/admin/connexion` (200). Le CDN peut garder une redirection 301 servie pendant la copie des fichiers.
+
 Migrations : additives uniquement ; toute migration destructive exige accord écrit + sauvegarde testée.
 
 ## Changer un secret serveur (.env)

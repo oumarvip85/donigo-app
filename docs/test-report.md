@@ -86,3 +86,4 @@ Page `/admin/integrations` (Playwright) : refus avec mauvais mot de passe, enreg
 - Régression trouvée et corrigée : session invalide juste après l'inscription (version de session non relue en base) ; le test échoue sans le correctif.
 - Navigateur (Playwright, local) : 11 étapes de l'inscription à l'accès `/pro/vue-ensemble`, aucune erreur console.
 - Suite complète : 52 tests.
+- Production : `/pro/inscription`, `/pro/candidature`, `/pro/connexion` : 200 ; envoi vide → 8 erreurs de champ affichées, aucune donnée créée ; `/pro/candidature` sans session → `/pro/connexion` ; `/api/v1/partner-application` sans session : 401. Cache CDN purgé (redirection 301 périmée sur `/entreprise/`), puis 200.
