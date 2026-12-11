@@ -1,28 +1,28 @@
 id,titre,reference,route,role,composants,api,actions,tests,etat
-S01,Connexion super administrateur,S01.png (1896x1038),,,,,,,A_FAIRE
-S02,Vue générale plateforme,S02.png (1896x1080),,,,,,,A_FAIRE
-S03,Partenaires logistiques / flottes,S03.png (1896x1184),,,,,,,A_FAIRE
-S04,Approbation partenaire,S04.png (1896x1038),,,,,,,A_FAIRE
-S05,Offres et facturation,S05.png (1896x900),,,,,,,A_FAIRE
-S06,Reversements plateforme,S06.png (1896x1100),,,,,,,A_FAIRE
-S07,Litiges,S07.png (1896x1084),,,,,,,A_FAIRE
-S08,Support global,S08.png (1896x880),,,,,,,A_FAIRE
-S09,Diffusion de messages,S09.png (1896x1038),,,,,,,A_FAIRE
-S10,Équipe et autorisations globales,S10.png (1896x900),,,,,,,A_FAIRE
-S11,Journal global,S11.png (1896x884),,,,,,,A_FAIRE
-S12,État du système,S12.png (1896x1022),,,,,,,A_FAIRE
-S13,Paramètres plateforme,S13.png (1896x1038),,,,,,,A_FAIRE
-S14,Détail partenaire,S14.png (1896x1240),,,,,,,A_FAIRE
-S15,Livreurs tous partenaires,S15.png (1896x1084),,,,,,,A_FAIRE
-S16,Expéditeurs tous partenaires,S16.png (1896x884),,,,,,,A_FAIRE
-S17,Livraisons globales,S17.png (1896x1084),,,,,,,A_FAIRE
-S18,Détail litige,S18.png (1896x1038),,,,,,,A_FAIRE
-S19,Détail ticket,S19.png (1896x1038),,,,,,,A_FAIRE
-S20,Éditeur d'offre,S20.png (1896x1038),,,,,,,A_FAIRE
-S21,Détail lot de reversements,S21.png (1896x1184),,,,,,,A_FAIRE
-S22,Gabarits de colis,S22.png (1896x880),,,,,,,A_FAIRE
-S23,Promotions globales,S23.png (1896x880),,,,,,,A_FAIRE
-S24,Suspendre un partenaire,S24.png (1896x930),,,,,,,A_FAIRE
+S01,Connexion super administrateur,S01.png (1896x1038),/admin/connexion,plateforme (RBAC par permission),Login.vue,"/api/v1/auth/platform/login, auth/platform/mfa, auth/password/*",,PlatformGateTest + E2E Playwright,FAIT
+S02,Vue générale plateforme,S02.png (1896x1080),/admin/vue-ensemble,plateforme (RBAC par permission),Dashboard.vue,"/api/v1/platform/dashboard, dashboard/export",,PlatformGateTest + E2E Playwright,FAIT
+S03,Partenaires logistiques / flottes,S03.png (1896x1184),/admin/partenaires,plateforme (RBAC par permission),Partners.vue,/api/v1/platform/partners,,PlatformGateTest + E2E Playwright,FAIT
+S04,Approbation partenaire,S04.png (1896x1038),/admin/partenaires/:id/approbation,plateforme (RBAC par permission),PartnerReview.vue,/api/v1/partners/{id}/decision,,PlatformGateTest + E2E Playwright,FAIT
+S05,Offres et facturation,S05.png (1896x900),/admin/offres,plateforme (RBAC par permission),Plans.vue,"/api/v1/platform/plans, invoices",,PlatformGateTest + E2E Playwright,FAIT
+S06,Reversements plateforme,S06.png (1896x1100),/admin/reversements,plateforme (RBAC par permission),Payouts.vue,/api/v1/platform/payouts,,PlatformGateTest + E2E Playwright,FAIT
+S07,Litiges,S07.png (1896x1084),/admin/litiges,plateforme (RBAC par permission),Disputes.vue,/api/v1/platform/disputes,,PlatformGateTest + E2E Playwright,FAIT
+S08,Support global,S08.png (1896x880),/admin/tickets,plateforme (RBAC par permission),Tickets.vue,/api/v1/platform/tickets,,PlatformGateTest + E2E Playwright,FAIT
+S09,Diffusion de messages,S09.png (1896x1038),/admin/diffusion,plateforme (RBAC par permission),Broadcasts.vue,"/api/v1/platform/broadcasts, broadcasts/estimate",,PlatformGateTest + E2E Playwright,FAIT
+S10,Équipe et autorisations globales,S10.png (1896x900),/admin/equipe,plateforme (RBAC par permission),Team.vue,"/api/v1/platform/team, team/*",,PlatformGateTest + E2E Playwright,FAIT
+S11,Journal global,S11.png (1896x884),/admin/journal,plateforme (RBAC par permission),Audit.vue,/api/v1/platform/audit,,PlatformGateTest + E2E Playwright,FAIT
+S12,État du système,S12.png (1896x1022),/admin/systeme,plateforme (RBAC par permission),System.vue,"/api/v1/platform/system, system/run",,PlatformGateTest + E2E Playwright,FAIT
+S13,Paramètres plateforme,S13.png (1896x1038),/admin/parametres,plateforme (RBAC par permission),Settings.vue,"/api/v1/platform/settings, settings/*, integrations/*",,PlatformGateTest + E2E Playwright,FAIT
+S14,Détail partenaire,S14.png (1896x1240),/admin/partenaires/:id,plateforme (RBAC par permission),PartnerDetail.vue,"/api/v1/partners/{id}, invite, reactivate",,PlatformGateTest + E2E Playwright,FAIT
+S15,Livreurs tous partenaires,S15.png (1896x1084),/admin/livreurs,plateforme (RBAC par permission),Couriers.vue,"/api/v1/platform/couriers, couriers/{id}/restriction",,PlatformGateTest + E2E Playwright,FAIT
+S16,Expéditeurs tous partenaires,S16.png (1896x884),/admin/expediteurs,plateforme (RBAC par permission),Shippers.vue,"/api/v1/platform/shippers, shippers/{type}/{id}/suspension",,PlatformGateTest + E2E Playwright,FAIT
+S17,Livraisons globales,S17.png (1896x1084),/admin/livraisons,plateforme (RBAC par permission),Shipments.vue,"/api/v1/platform/shipments, shipments/{id}",,PlatformGateTest + E2E Playwright,FAIT
+S18,Détail litige,S18.png (1896x1038),/admin/litiges/:id,plateforme (RBAC par permission),DisputeDetail.vue,"/api/v1/disputes/{id}, disputes/{id}/actions",,PlatformGateTest + E2E Playwright,FAIT
+S19,Détail ticket,S19.png (1896x1038),/admin/tickets/:id,plateforme (RBAC par permission),TicketDetail.vue,"/api/v1/tickets/{id}, messages, actions",,PlatformGateTest + E2E Playwright,FAIT
+S20,Éditeur d'offre,S20.png (1896x1038),"/admin/offres/nouvelle, /admin/offres/:id",plateforme (RBAC par permission),PlanEditor.vue,"/api/v1/plans (POST/PUT), plans/{id}",,PlatformGateTest + E2E Playwright,FAIT
+S21,Détail lot de reversements,S21.png (1896x1184),/admin/reversements/:id,plateforme (RBAC par permission),PayoutDetail.vue,"/api/v1/payouts/{id}, approve, confirm, cancel, export",,PlatformGateTest + E2E Playwright,FAIT
+S22,Gabarits de colis,S22.png (1896x880),/admin/gabarits,plateforme (RBAC par permission),Templates.vue,/api/v1/platform/templates,,PlatformGateTest + E2E Playwright,FAIT
+S23,Promotions globales,S23.png (1896x880),/admin/promotions,plateforme (RBAC par permission),Promotions.vue,"/api/v1/platform/promotions, toggle",,PlatformGateTest + E2E Playwright,FAIT
+S24,Suspendre un partenaire,S24.png (1896x930),/admin/partenaires/:id/suspension,plateforme (RBAC par permission),PartnerSuspend.vue,/api/v1/partners/{id}/suspend,,PlatformGateTest + E2E Playwright,FAIT
 D01,Connexion administration,D01.png (1896x1264),,,,,,,A_FAIRE
 D02,Vue d'ensemble,D02.png (1896x1264),,,,,,,A_FAIRE
 D03,Carte en direct,D03.png (1896x1264),,,,,,,A_FAIRE
@@ -154,8 +154,8 @@ C47,Chat assistance,C47.png (780x1604),,,,,,,A_FAIRE
 C48,Aucune livraison,C48.png (780x1604),,,,,,,A_FAIRE
 C49,Adresse non desservie,C49.png (780x1604),,,,,,,A_FAIRE
 C50,Hors connexion,C50.png (780x1604),,,,,,,A_FAIRE
-S25,"Facturation, commissions et rapprochement global",ABSENT (fiche textuelle seulement),,,,,,,A_FAIRE
-S26,Dossier et invitation d’une entreprise de livraison,ABSENT (fiche textuelle seulement),,,,,,,A_FAIRE
+S25,"Facturation, commissions et rapprochement global",ABSENT (fiche textuelle seulement),/admin/rapprochement,plateforme (RBAC par permission),Reconciliation.vue,"/api/v1/platform/reconciliation, reconcile, flag",,PlatformGateTest + E2E Playwright,FAIT
+S26,Dossier et invitation d’une entreprise de livraison,ABSENT (fiche textuelle seulement),"/admin/partenaires/nouveau, /admin/partenaires/:id/dossier",plateforme (RBAC par permission),PartnerForm.vue,"/api/v1/partners (POST/PUT), documents, submit",,PlatformGateTest + E2E Playwright,FAIT
 D32,Encaissements à la livraison (COD),ABSENT (fiche textuelle seulement),,,,,,,A_FAIRE
 D33,Reversements aux commerçants,ABSENT (fiche textuelle seulement),,,,,,,A_FAIRE
 D34,Dossier d’un commerçant et conditions commerciales,ABSENT (fiche textuelle seulement),,,,,,,A_FAIRE

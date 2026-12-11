@@ -1,0 +1,949 @@
+openapi: 3.0.3
+info:
+  title: Donigo API plateforme
+  version: '1.0.0'
+  description: 'API de la console super administration. Session cookie + CSRF (XSRF-TOKEN), en-tête Idempotency-Key sur les écritures. Erreurs : {error: {code, message, fields?}}. Montants en F CFA entiers (XOF).'
+servers:
+  - url: https://donigo.prix2gros.fr
+paths:
+  /api/user:
+    get:
+      summary: 'Closure'
+      description: 'Public (limité en débit)'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/auth/csrf:
+    get:
+      summary: 'AuthController@csrf'
+      description: 'Public (limité en débit)'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/auth/password/forgot:
+    post:
+      summary: 'AuthController@forgot'
+      description: 'Public (limité en débit)'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/auth/password/reset:
+    post:
+      summary: 'AuthController@reset'
+      description: 'Public (limité en débit)'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/auth/platform/login:
+    post:
+      summary: 'AuthController@login'
+      description: 'Public (limité en débit)'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/auth/platform/mfa:
+    post:
+      summary: 'AuthController@verifyMfa'
+      description: 'Public (limité en débit)'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/invitations/{token}:
+    get:
+      summary: 'AuthController@invitation'
+      description: 'Public (limité en débit)'
+      parameters:
+        - {name: token, in: path, required: true, schema: {type: string}}
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/invitations/{token}/accept:
+    post:
+      summary: 'AuthController@acceptInvitation'
+      description: 'Public (limité en débit)'
+      parameters:
+        - {name: token, in: path, required: true, schema: {type: string}}
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/platform/audit:
+    get:
+      summary: 'ConfigController@audit'
+      description: 'Session plateforme + MFA requise'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/platform/broadcasts:
+    get:
+      summary: 'SupportController@broadcasts'
+      description: 'Session plateforme + MFA requise'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+    post:
+      summary: 'SupportController@saveBroadcast'
+      description: 'Session plateforme + MFA requise'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/platform/broadcasts/estimate:
+    post:
+      summary: 'SupportController@estimate'
+      description: 'Session plateforme + MFA requise'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/platform/broadcasts/{broadcast}:
+    put:
+      summary: 'SupportController@saveBroadcast'
+      description: 'Session plateforme + MFA requise'
+      parameters:
+        - {name: broadcast, in: path, required: true, schema: {type: string}}
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/platform/broadcasts/{broadcast}/cancel:
+    post:
+      summary: 'SupportController@cancelBroadcast'
+      description: 'Session plateforme + MFA requise'
+      parameters:
+        - {name: broadcast, in: path, required: true, schema: {type: string}}
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/platform/broadcasts/{broadcast}/send:
+    post:
+      summary: 'SupportController@sendBroadcast'
+      description: 'Session plateforme + MFA requise'
+      parameters:
+        - {name: broadcast, in: path, required: true, schema: {type: string}}
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/platform/couriers:
+    get:
+      summary: 'NetworkController@couriers'
+      description: 'Session plateforme + MFA requise'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/platform/couriers/{courier}/restriction:
+    post:
+      summary: 'NetworkController@restrictCourier'
+      description: 'Session plateforme + MFA requise'
+      parameters:
+        - {name: courier, in: path, required: true, schema: {type: string}}
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/platform/dashboard:
+    get:
+      summary: 'NetworkController@dashboard'
+      description: 'Session plateforme + MFA requise'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/platform/dashboard/export:
+    get:
+      summary: 'NetworkController@dashboardCsv'
+      description: 'Session plateforme + MFA requise'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/platform/disputes:
+    get:
+      summary: 'SupportController@disputes'
+      description: 'Session plateforme + MFA requise'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/platform/disputes/{dispute}:
+    get:
+      summary: 'SupportController@showDispute'
+      description: 'Session plateforme + MFA requise'
+      parameters:
+        - {name: dispute, in: path, required: true, schema: {type: string}}
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/platform/disputes/{dispute}/actions:
+    post:
+      summary: 'SupportController@disputeAction'
+      description: 'Session plateforme + MFA requise'
+      parameters:
+        - {name: dispute, in: path, required: true, schema: {type: string}}
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/platform/integrations/{key}:
+    post:
+      summary: 'ConfigController@updateIntegration'
+      description: 'Session plateforme + MFA requise'
+      parameters:
+        - {name: key, in: path, required: true, schema: {type: string}}
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/platform/invoices:
+    get:
+      summary: 'FinanceController@invoices'
+      description: 'Session plateforme + MFA requise'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/platform/logout:
+    post:
+      summary: 'AuthController@logout'
+      description: 'Session plateforme + MFA requise'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/platform/me:
+    get:
+      summary: 'AuthController@show'
+      description: 'Session plateforme + MFA requise'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/platform/notifications:
+    get:
+      summary: 'NetworkController@notifications'
+      description: 'Session plateforme + MFA requise'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/platform/notifications/read:
+    post:
+      summary: 'NetworkController@readNotifications'
+      description: 'Session plateforme + MFA requise'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/platform/partners:
+    get:
+      summary: 'PartnerController@index'
+      description: 'Session plateforme + MFA requise'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+    post:
+      summary: 'PartnerController@store'
+      description: 'Session plateforme + MFA requise'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/platform/partners/{company}:
+    get:
+      summary: 'PartnerController@show'
+      description: 'Session plateforme + MFA requise'
+      parameters:
+        - {name: company, in: path, required: true, schema: {type: string}}
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+    put:
+      summary: 'PartnerController@update'
+      description: 'Session plateforme + MFA requise'
+      parameters:
+        - {name: company, in: path, required: true, schema: {type: string}}
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/platform/partners/{company}/decision:
+    post:
+      summary: 'PartnerController@decide'
+      description: 'Session plateforme + MFA requise'
+      parameters:
+        - {name: company, in: path, required: true, schema: {type: string}}
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/platform/partners/{company}/documents:
+    post:
+      summary: 'PartnerController@uploadDocument'
+      description: 'Session plateforme + MFA requise'
+      parameters:
+        - {name: company, in: path, required: true, schema: {type: string}}
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/platform/partners/{company}/documents/{document}:
+    delete:
+      summary: 'PartnerController@deleteDocument'
+      description: 'Session plateforme + MFA requise'
+      parameters:
+        - {name: company, in: path, required: true, schema: {type: string}}
+        - {name: document, in: path, required: true, schema: {type: string}}
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+    get:
+      summary: 'PartnerController@downloadDocument'
+      description: 'Session plateforme + MFA requise'
+      parameters:
+        - {name: company, in: path, required: true, schema: {type: string}}
+        - {name: document, in: path, required: true, schema: {type: string}}
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/platform/partners/{company}/invite:
+    post:
+      summary: 'PartnerController@invite'
+      description: 'Session plateforme + MFA requise'
+      parameters:
+        - {name: company, in: path, required: true, schema: {type: string}}
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/platform/partners/{company}/reactivate:
+    post:
+      summary: 'PartnerController@reactivate'
+      description: 'Session plateforme + MFA requise'
+      parameters:
+        - {name: company, in: path, required: true, schema: {type: string}}
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/platform/partners/{company}/submit:
+    post:
+      summary: 'PartnerController@submit'
+      description: 'Session plateforme + MFA requise'
+      parameters:
+        - {name: company, in: path, required: true, schema: {type: string}}
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/platform/partners/{company}/suspend:
+    post:
+      summary: 'PartnerController@suspend'
+      description: 'Session plateforme + MFA requise'
+      parameters:
+        - {name: company, in: path, required: true, schema: {type: string}}
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/platform/payouts:
+    get:
+      summary: 'FinanceController@payouts'
+      description: 'Session plateforme + MFA requise'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+    post:
+      summary: 'FinanceController@preparePayout'
+      description: 'Session plateforme + MFA requise'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/platform/payouts/{batch}:
+    get:
+      summary: 'FinanceController@showPayout'
+      description: 'Session plateforme + MFA requise'
+      parameters:
+        - {name: batch, in: path, required: true, schema: {type: string}}
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/platform/payouts/{batch}/approve:
+    post:
+      summary: 'FinanceController@approvePayout'
+      description: 'Session plateforme + MFA requise'
+      parameters:
+        - {name: batch, in: path, required: true, schema: {type: string}}
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/platform/payouts/{batch}/cancel:
+    post:
+      summary: 'FinanceController@cancelPayout'
+      description: 'Session plateforme + MFA requise'
+      parameters:
+        - {name: batch, in: path, required: true, schema: {type: string}}
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/platform/payouts/{batch}/confirm:
+    post:
+      summary: 'FinanceController@confirmPayout'
+      description: 'Session plateforme + MFA requise'
+      parameters:
+        - {name: batch, in: path, required: true, schema: {type: string}}
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/platform/payouts/{batch}/export:
+    get:
+      summary: 'FinanceController@payoutCsv'
+      description: 'Session plateforme + MFA requise'
+      parameters:
+        - {name: batch, in: path, required: true, schema: {type: string}}
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/platform/plans:
+    get:
+      summary: 'FinanceController@plans'
+      description: 'Session plateforme + MFA requise'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+    post:
+      summary: 'FinanceController@savePlan'
+      description: 'Session plateforme + MFA requise'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/platform/plans/{plan}:
+    get:
+      summary: 'FinanceController@showPlan'
+      description: 'Session plateforme + MFA requise'
+      parameters:
+        - {name: plan, in: path, required: true, schema: {type: string}}
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+    put:
+      summary: 'FinanceController@savePlan'
+      description: 'Session plateforme + MFA requise'
+      parameters:
+        - {name: plan, in: path, required: true, schema: {type: string}}
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/platform/plans/{plan}/archive:
+    post:
+      summary: 'FinanceController@archivePlan'
+      description: 'Session plateforme + MFA requise'
+      parameters:
+        - {name: plan, in: path, required: true, schema: {type: string}}
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/platform/promotions:
+    get:
+      summary: 'ConfigController@promotions'
+      description: 'Session plateforme + MFA requise'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+    post:
+      summary: 'ConfigController@savePromotion'
+      description: 'Session plateforme + MFA requise'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/platform/promotions/{promotion}:
+    put:
+      summary: 'ConfigController@savePromotion'
+      description: 'Session plateforme + MFA requise'
+      parameters:
+        - {name: promotion, in: path, required: true, schema: {type: string}}
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/platform/promotions/{promotion}/toggle:
+    post:
+      summary: 'ConfigController@togglePromotion'
+      description: 'Session plateforme + MFA requise'
+      parameters:
+        - {name: promotion, in: path, required: true, schema: {type: string}}
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/platform/reconciliation:
+    get:
+      summary: 'FinanceController@reconciliation'
+      description: 'Session plateforme + MFA requise'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/platform/reconciliation/{record}:
+    get:
+      summary: 'FinanceController@showReconciliation'
+      description: 'Session plateforme + MFA requise'
+      parameters:
+        - {name: record, in: path, required: true, schema: {type: string}}
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/platform/reconciliation/{record}/flag:
+    post:
+      summary: 'FinanceController@flag'
+      description: 'Session plateforme + MFA requise'
+      parameters:
+        - {name: record, in: path, required: true, schema: {type: string}}
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/platform/reconciliation/{record}/reconcile:
+    post:
+      summary: 'FinanceController@reconcile'
+      description: 'Session plateforme + MFA requise'
+      parameters:
+        - {name: record, in: path, required: true, schema: {type: string}}
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/platform/search:
+    get:
+      summary: 'NetworkController@search'
+      description: 'Session plateforme + MFA requise'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/platform/settings:
+    get:
+      summary: 'ConfigController@settings'
+      description: 'Session plateforme + MFA requise'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/platform/settings/logo:
+    post:
+      summary: 'ConfigController@uploadLogo'
+      description: 'Session plateforme + MFA requise'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/platform/settings/{section}:
+    put:
+      summary: 'ConfigController@updateSettings'
+      description: 'Session plateforme + MFA requise'
+      parameters:
+        - {name: section, in: path, required: true, schema: {type: string}}
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/platform/shipments:
+    get:
+      summary: 'NetworkController@shipments'
+      description: 'Session plateforme + MFA requise'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/platform/shipments/{shipment}:
+    get:
+      summary: 'NetworkController@showShipment'
+      description: 'Session plateforme + MFA requise'
+      parameters:
+        - {name: shipment, in: path, required: true, schema: {type: string}}
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/platform/shippers:
+    get:
+      summary: 'NetworkController@shippers'
+      description: 'Session plateforme + MFA requise'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/platform/shippers/{type}/{id}/suspension:
+    post:
+      summary: 'NetworkController@suspendShipper'
+      description: 'Session plateforme + MFA requise'
+      parameters:
+        - {name: type, in: path, required: true, schema: {type: string}}
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/platform/system:
+    get:
+      summary: 'ConfigController@system'
+      description: 'Session plateforme + MFA requise'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/platform/system/run:
+    post:
+      summary: 'ConfigController@runHealth'
+      description: 'Session plateforme + MFA requise'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/platform/team:
+    get:
+      summary: 'ConfigController@team'
+      description: 'Session plateforme + MFA requise'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/platform/team/invitations:
+    post:
+      summary: 'ConfigController@invite'
+      description: 'Session plateforme + MFA requise'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/platform/team/invitations/{invitation}:
+    delete:
+      summary: 'ConfigController@revokeInvitation'
+      description: 'Session plateforme + MFA requise'
+      parameters:
+        - {name: invitation, in: path, required: true, schema: {type: string}}
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/platform/team/members/{membership}:
+    put:
+      summary: 'ConfigController@updateMember'
+      description: 'Session plateforme + MFA requise'
+      parameters:
+        - {name: membership, in: path, required: true, schema: {type: string}}
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/platform/team/roles:
+    post:
+      summary: 'ConfigController@saveRole'
+      description: 'Session plateforme + MFA requise'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/platform/team/roles/{role}:
+    put:
+      summary: 'ConfigController@saveRole'
+      description: 'Session plateforme + MFA requise'
+      parameters:
+        - {name: role, in: path, required: true, schema: {type: string}}
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/platform/templates:
+    get:
+      summary: 'ConfigController@templates'
+      description: 'Session plateforme + MFA requise'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+    post:
+      summary: 'ConfigController@saveTemplate'
+      description: 'Session plateforme + MFA requise'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/platform/templates/{template}:
+    put:
+      summary: 'ConfigController@saveTemplate'
+      description: 'Session plateforme + MFA requise'
+      parameters:
+        - {name: template, in: path, required: true, schema: {type: string}}
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/platform/tickets:
+    get:
+      summary: 'SupportController@tickets'
+      description: 'Session plateforme + MFA requise'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+    post:
+      summary: 'SupportController@createTicket'
+      description: 'Session plateforme + MFA requise'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/platform/tickets/{ticket}:
+    get:
+      summary: 'SupportController@showTicket'
+      description: 'Session plateforme + MFA requise'
+      parameters:
+        - {name: ticket, in: path, required: true, schema: {type: string}}
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/platform/tickets/{ticket}/actions:
+    post:
+      summary: 'SupportController@ticketAction'
+      description: 'Session plateforme + MFA requise'
+      parameters:
+        - {name: ticket, in: path, required: true, schema: {type: string}}
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/platform/tickets/{ticket}/messages:
+    post:
+      summary: 'SupportController@ticketMessage'
+      description: 'Session plateforme + MFA requise'
+      parameters:
+        - {name: ticket, in: path, required: true, schema: {type: string}}
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/platform/tickets/{ticket}/messages/{message}/attachments/{index}:
+    get:
+      summary: 'SupportController@ticketAttachment'
+      description: 'Session plateforme + MFA requise'
+      parameters:
+        - {name: ticket, in: path, required: true, schema: {type: string}}
+        - {name: message, in: path, required: true, schema: {type: string}}
+        - {name: index, in: path, required: true, schema: {type: string}}
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
+  /api/v1/setup/owner:
+    post:
+      summary: 'AuthController@setupOwner'
+      description: 'Public (limité en débit)'
+      responses:
+        '200': {description: OK}
+        '401': {description: unauthenticated / session_revoked}
+        '403': {description: forbidden}
+        '409': {description: conflict (version, état, idempotence)}
+        '422': {description: validation_failed}
