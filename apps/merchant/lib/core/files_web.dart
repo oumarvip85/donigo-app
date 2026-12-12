@@ -12,8 +12,5 @@ Future<void> save(Uint8List bytes, String filename, String mime) async {
   web.document.body?.append(a);
   a.click();
   a.remove();
-  Future.delayed(
-    const Duration(seconds: 30),
-    () => web.URL.revokeObjectURL(url),
-  );
+  Future.delayed(const Duration(seconds: 30), () => web.URL.revokeObjectURL(url));
 }

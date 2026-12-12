@@ -7,17 +7,13 @@ enum Stage { loading, out, onboarding, personal }
 
 /// État de session : jeton (mémoire ; stockage sécurisé du système sur mobile, jamais sur le web) et profil de l'expéditeur.
 class Session extends ChangeNotifier {
-  Session(this.api, {FlutterSecureStorage? storage})
-    : _store = kIsWeb ? null : (storage ?? const FlutterSecureStorage()) {
+  Session(this.api, {FlutterSecureStorage? storage}) : _store = kIsWeb ? null : (storage ?? const FlutterSecureStorage()) {
     api.onUnauthorized = () {
       _clear();
       expired = true;
       notifyListeners();
     };
-    api.onToken = (t, exp) => _store?.write(
-      key: 'b_token',
-      value: '$t|${exp?.toIso8601String() ?? ''}',
-    );
+    api.onToken = (t, exp) => _store?.write(key: 'b_token', value: '$t|${exp?.toIso8601String() ?? ''}');
   }
 
   final Api api;
@@ -78,14 +74,8 @@ class Session extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> login(String email, String password) async => apply(
-    await api.post('/merchant/auth/login', {
-      'email': email,
-      'password': password,
-      'space': 'sender',
-      'device': kIsWeb ? 'web' : defaultTargetPlatform.name,
-    }) as Map,
-  );
+  Future<void> login(String email, String password) async =>
+      apply(await api.post('/merchant/auth/login', {'email': email, 'password': password, 'space': 'sender', 'device': kIsWeb ? 'web' : defaultTargetPlatform.name}) as Map);
 
   Future<void> logout() async {
     try {

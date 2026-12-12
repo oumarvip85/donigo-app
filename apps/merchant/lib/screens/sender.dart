@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/api.dart';
 import '../core/files.dart';
+import '../core/contacts.dart';
 import '../core/geo.dart';
 import '../core/theme.dart';
 import '../core/ui.dart';
@@ -1113,7 +1114,18 @@ class _AddressEditScreenState extends State<AddressEditScreen> {
         ),
         Field('Repère (facultatif)', controller: c['landmark'], hint: 'Ex. face à la pharmacie', error: fields['landmark']),
         Field('Contact sur place (facultatif)', controller: c['contact_name'], error: fields['contact_name']),
-        Field('Téléphone (facultatif)', controller: c['phone'], keyboard: TextInputType.phone, error: fields['phone']),
+        Field(
+          'Téléphone (facultatif)',
+          controller: c['phone'],
+          keyboard: TextInputType.phone,
+          error: fields['phone'],
+          suffix: ContactButton(
+            onPicked: (n, p) => setState(() {
+              c['phone']!.text = '+225$p';
+              if (n != null && c['contact_name']!.text.trim().isEmpty) c['contact_name']!.text = n;
+            }),
+          ),
+        ),
         Field('Instructions (facultatif)', controller: c['notes'], error: fields['notes']),
         SwitchListTile(contentPadding: EdgeInsets.zero, value: def, activeThumbColor: C.primary, onChanged: (v) => setState(() => def = v), title: const Text('Adresse par défaut')),
       ],
@@ -1295,7 +1307,23 @@ class _RecipientEditScreenState extends State<RecipientEditScreen> {
         if (err != null) Alert(err!, tone: Tone.error),
         Field('Prénom', controller: c['first_name'], required: true, error: fields['first_name']),
         Field('Nom (facultatif)', controller: c['last_name'], error: fields['last_name']),
-        Field('Téléphone', controller: c['phone'], required: true, keyboard: TextInputType.phone, error: fields['phone']),
+        Field(
+          'Téléphone',
+          controller: c['phone'],
+          required: true,
+          keyboard: TextInputType.phone,
+          error: fields['phone'],
+          suffix: ContactButton(
+            onPicked: (n, p) => setState(() {
+              c['phone']!.text = '+225$p';
+              if (n != null && c['first_name']!.text.trim().isEmpty) {
+                final parts = n.split(RegExp(r'\s+'));
+                c['first_name']!.text = parts.first;
+                if (parts.length > 1 && c['last_name']!.text.trim().isEmpty) c['last_name']!.text = parts.sublist(1).join(' ');
+              }
+            }),
+          ),
+        ),
         Box(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
           child: AddressRow(

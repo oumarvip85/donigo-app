@@ -51,6 +51,7 @@ dependencies:
   url_launcher: ^6.3.3
   flutter_map: ^8.4.0
   latlong2: ^0.10.1
+  flutter_native_contact_picker: ^0.0.13
 
 dev_dependencies:
   flutter_test:

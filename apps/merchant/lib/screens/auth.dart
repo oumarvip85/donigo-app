@@ -21,11 +21,7 @@ class Logo extends StatelessWidget {
           gradient: const LinearGradient(colors: [C.plum, C.heroEnd]),
           borderRadius: BorderRadius.circular(14),
         ),
-        child: const Icon(
-          Icons.local_shipping_outlined,
-          color: Colors.white,
-          size: 30,
-        ),
+        child: const Icon(Icons.local_shipping_outlined, color: Colors.white, size: 30),
       ),
       const SizedBox(height: 10),
       const Text(
@@ -49,19 +45,13 @@ Widget centered(List<Widget> children) => SafeArea(
       padding: const EdgeInsets.all(20),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 440),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: children,
-        ),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
       ),
     ),
   ),
 );
 
-const _portals = [
-  ('Entreprise de livraison ?', 'Espace entreprises', '/pro/connexion'),
-  ('Vous êtes livreur ?', 'Espace livreurs', '/livreur/connexion'),
-];
+const _portals = [('Entreprise de livraison ?', 'Espace entreprises', '/pro/connexion'), ('Vous êtes livreur ?', 'Espace livreurs', '/livreur/connexion')];
 
 // ---------- B01 ----------
 class LoginScreen extends StatefulWidget {
@@ -103,37 +93,19 @@ class _LoginScreenState extends State<LoginScreen> {
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Text(
-              'Saisissez votre e-mail : si un compte existe, un lien de réinitialisation vous est envoyé.',
-            ),
+            const Text('Saisissez votre e-mail : si un compte existe, un lien de réinitialisation vous est envoyé.'),
             const SizedBox(height: 12),
-            Field(
-              'E-mail',
-              controller: c,
-              keyboard: TextInputType.emailAddress,
-            ),
+            Field('E-mail', controller: c, keyboard: TextInputType.emailAddress),
           ],
         ),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(d, false),
-            child: const Text('Annuler'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(d, true),
-            child: const Text('Envoyer le lien'),
-          ),
+          TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Annuler')),
+          FilledButton(onPressed: () => Navigator.pop(d, true), child: const Text('Envoyer le lien')),
         ],
       ),
     );
     if (ok != true || !mounted) return;
-    await act(
-      context,
-      () => context.session.api.post('/merchant/auth/forgot', {
-        'email': c.text.trim(),
-      }),
-      success: 'Si un compte correspond, un e-mail vient de vous être envoyé.',
-    );
+    await act(context, () => context.session.api.post('/merchant/auth/forgot', {'email': c.text.trim()}), success: 'Si un compte correspond, un e-mail vient de vous être envoyé.');
   }
 
   @override
@@ -144,26 +116,10 @@ class _LoginScreenState extends State<LoginScreen> {
         child: centered([
           const Logo(),
           const SizedBox(height: 24),
-          if (s.expired)
-            const Alert(
-              'Session expirée ou révoquée : reconnectez-vous.',
-              tone: Tone.warn,
-            ),
+          if (s.expired) const Alert('Session expirée ou révoquée : reconnectez-vous.', tone: Tone.warn),
           if (err != null) Alert(err!, tone: Tone.error),
-          Field(
-            'E-mail',
-            controller: email,
-            keyboard: TextInputType.emailAddress,
-            error: fields['email'],
-            autofill: const [AutofillHints.email],
-          ),
-          Field(
-            'Mot de passe',
-            controller: pwd,
-            password: true,
-            error: fields['password'],
-            autofill: const [AutofillHints.password],
-          ),
+          Field('E-mail', controller: email, keyboard: TextInputType.emailAddress, error: fields['email'], autofill: const [AutofillHints.email]),
+          Field('Mot de passe', controller: pwd, password: true, error: fields['password'], autofill: const [AutofillHints.password]),
           Btn('Se connecter', loading: busy, onPressed: submit),
           const SizedBox(height: 8),
           Btn('Mot de passe oublié', kind: K.t, onPressed: forgot),
@@ -174,11 +130,7 @@ class _LoginScreenState extends State<LoginScreen> {
             style: TextStyle(color: C.muted),
           ),
           const SizedBox(height: 8),
-          Btn(
-            'Créer un compte',
-            kind: K.o,
-            onPressed: () => context.go('/inscription'),
-          ),
+          Btn('Créer un compte', kind: K.o, onPressed: () => context.go('/inscription')),
           const OtherPortals(_portals),
         ]),
       ),
@@ -195,8 +147,7 @@ class RegisterScreen extends StatefulWidget {
 
 class _RegisterScreenState extends State<RegisterScreen> {
   final c = {
-    for (final k in ['first_name', 'last_name', 'email', 'phone', 'password', 'password_confirmation', 'code'])
-      k: TextEditingController(),
+    for (final k in ['first_name', 'last_name', 'email', 'phone', 'password', 'password_confirmation', 'code']) k: TextEditingController(),
   };
   bool terms = false, busy = false;
   Map<String, String> fields = {};
@@ -260,10 +211,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   });
 
   Future<void> verify() => run(() async {
-    final r = await context.session.api.post('/merchant/onboarding/verify', {
-      'code': c['code']!.text.trim(),
-      'space': 'sender',
-    }) as Map;
+    final r = await context.session.api.post('/merchant/onboarding/verify', {'code': c['code']!.text.trim(), 'space': 'sender'}) as Map;
     if (!mounted) return;
     if (r['step'] == 'personal') {
       await context.session.apply(r);
@@ -288,24 +236,12 @@ class _RegisterScreenState extends State<RegisterScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Créer un compte'),
-        actions: [
-          if (context.session.api.token != null)
-            TextButton(
-              onPressed: () => context.session.logout(),
-              child: const Text('Se déconnecter'),
-            ),
-        ],
+        actions: [if (context.session.api.token != null) TextButton(onPressed: () => context.session.logout(), child: const Text('Se déconnecter'))],
       ),
       body: centered([
         Semantics(
           label: 'Étape $idx sur 2',
-          child: LinearProgressIndicator(
-            value: idx / 2,
-            color: C.primary,
-            backgroundColor: C.primarySoft,
-            minHeight: 6,
-            borderRadius: BorderRadius.circular(4),
-          ),
+          child: LinearProgressIndicator(value: idx / 2, color: C.primary, backgroundColor: C.primarySoft, minHeight: 6, borderRadius: BorderRadius.circular(4)),
         ),
         Padding(
           padding: const EdgeInsets.symmetric(vertical: 10),
@@ -318,73 +254,23 @@ class _RegisterScreenState extends State<RegisterScreen> {
   }
 
   List<Widget> accountStep() => [
-    const Text(
-      'Vos informations',
-      style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
-    ),
+    const Text('Vos informations', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
     const SizedBox(height: 6),
-    const Text(
-      'Particulier ou petit commerçant : une inscription simple suffit pour trouver un livreur. Aucune organisation, aucun document.',
-      style: TextStyle(color: C.muted),
-    ),
+    const Text('Particulier ou petit commerçant : une inscription simple suffit pour trouver un livreur. Aucune organisation, aucun document.', style: TextStyle(color: C.muted)),
     const SizedBox(height: 12),
-    Field(
-      'Prénom',
-      controller: c['first_name'],
-      error: fields['first_name'],
-      required: true,
-      autofill: const [AutofillHints.givenName],
-    ),
-    Field(
-      'Nom',
-      controller: c['last_name'],
-      error: fields['last_name'],
-      required: true,
-      autofill: const [AutofillHints.familyName],
-    ),
-    Field(
-      'E-mail',
-      controller: c['email'],
-      keyboard: TextInputType.emailAddress,
-      error: fields['email'],
-      required: true,
-    ),
-    Field(
-      'Téléphone',
-      controller: c['phone'],
-      keyboard: TextInputType.phone,
-      hint: '+225XXXXXXXXXX',
-      error: fields['phone'],
-      required: true,
-    ),
-    Field(
-      'Mot de passe',
-      controller: c['password'],
-      password: true,
-      help: '12 caractères minimum, majuscules, minuscules et chiffres.',
-      error: fields['password'],
-      required: true,
-    ),
-    Field(
-      'Confirmer le mot de passe',
-      controller: c['password_confirmation'],
-      password: true,
-      required: true,
-    ),
+    Field('Prénom', controller: c['first_name'], error: fields['first_name'], required: true, autofill: const [AutofillHints.givenName]),
+    Field('Nom', controller: c['last_name'], error: fields['last_name'], required: true, autofill: const [AutofillHints.familyName]),
+    Field('E-mail', controller: c['email'], keyboard: TextInputType.emailAddress, error: fields['email'], required: true),
+    Field('Téléphone', controller: c['phone'], keyboard: TextInputType.phone, hint: '+225XXXXXXXXXX', error: fields['phone'], required: true),
+    Field('Mot de passe', controller: c['password'], password: true, help: '12 caractères minimum, majuscules, minuscules et chiffres.', error: fields['password'], required: true),
+    Field('Confirmer le mot de passe', controller: c['password_confirmation'], password: true, required: true),
     CheckboxListTile(
       value: terms,
       onChanged: (v) => setState(() => terms = v ?? false),
       contentPadding: EdgeInsets.zero,
       controlAffinity: ListTileControlAffinity.leading,
-      title: const Text(
-        "J'accepte les conditions d'utilisation et la politique de confidentialité.",
-      ),
-      subtitle: fields['accept_terms'] != null
-          ? Text(
-              fields['accept_terms']!,
-              style: const TextStyle(color: C.error),
-            )
-          : null,
+      title: const Text("J'accepte les conditions d'utilisation et la politique de confidentialité."),
+      subtitle: fields['accept_terms'] != null ? Text(fields['accept_terms']!, style: const TextStyle(color: C.error)) : null,
     ),
     Btn('Continuer', loading: busy, onPressed: register),
     Btn('J’ai déjà un compte', kind: K.t, onPressed: () => context.go('/connexion')),
@@ -392,28 +278,12 @@ class _RegisterScreenState extends State<RegisterScreen> {
   ];
 
   List<Widget> verifyStep() => [
-    const Text(
-      'Vérifiez votre e-mail',
-      style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
-    ),
+    const Text('Vérifiez votre e-mail', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
     const SizedBox(height: 8),
-    const Text(
-      'Un code à 6 chiffres vous a été envoyé par e-mail. Il expire dans 10 minutes.',
-      style: TextStyle(color: C.muted),
-    ),
+    const Text('Un code à 6 chiffres vous a été envoyé par e-mail. Il expire dans 10 minutes.', style: TextStyle(color: C.muted)),
     const SizedBox(height: 12),
-    Field(
-      'Code reçu',
-      controller: c['code'],
-      keyboard: TextInputType.number,
-      error: fields['code'],
-      autofill: const [AutofillHints.oneTimeCode],
-    ),
+    Field('Code reçu', controller: c['code'], keyboard: TextInputType.number, error: fields['code'], autofill: const [AutofillHints.oneTimeCode]),
     Btn('Vérifier', loading: busy, onPressed: verify),
-    Btn(
-      resendIn > 0 ? 'Renvoyer le code (${resendIn}s)' : 'Renvoyer le code',
-      kind: K.t,
-      onPressed: resendIn > 0 || busy ? null : resend,
-    ),
+    Btn(resendIn > 0 ? 'Renvoyer le code (${resendIn}s)' : 'Renvoyer le code', kind: K.t, onPressed: resendIn > 0 || busy ? null : resend),
   ];
 }

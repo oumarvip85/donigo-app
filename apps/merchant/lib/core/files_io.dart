@@ -6,9 +6,7 @@ import 'package:path_provider/path_provider.dart';
 
 Future<void> save(Uint8List bytes, String filename, String mime) async {
   final dir = await getApplicationDocumentsDirectory();
-  final f = File(
-    '${dir.path}/${filename.replaceAll(RegExp(r'[^\w.\-]'), '_')}',
-  );
+  final f = File('${dir.path}/${filename.replaceAll(RegExp(r'[^\w.\-]'), '_')}');
   await f.writeAsBytes(bytes, flush: true);
   await OpenFilex.open(f.path, type: mime);
 }

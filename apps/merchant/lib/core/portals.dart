@@ -25,10 +25,7 @@ class OtherPortals extends StatelessWidget {
               children: [
                 Text(q, style: const TextStyle(color: C.muted)),
                 TextButton(
-                  onPressed: () => launchUrl(
-                    Uri.parse('$base$path'),
-                    webOnlyWindowName: '_self',
-                  ),
+                  onPressed: () => launchUrl(Uri.parse('$base$path'), webOnlyWindowName: '_self'),
                   child: Text(label),
                 ),
               ],

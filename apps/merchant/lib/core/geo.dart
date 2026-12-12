@@ -36,8 +36,9 @@ Future<(double, double, int)> currentPosition() async {
     } catch (_) {}
   }
   try {
-    final pos = await Geolocator.getCurrentPosition(locationSettings: const LocationSettings(accuracy: LocationAccuracy.high, timeLimit: Duration(seconds: 15)))
-        .catchError((Object e) => last ?? (throw e));
+    final pos = await Geolocator.getCurrentPosition(
+      locationSettings: const LocationSettings(accuracy: LocationAccuracy.high, timeLimit: Duration(seconds: 15)),
+    ).catchError((Object e) => last ?? (throw e));
     return (pos.latitude, pos.longitude, pos.accuracy.round());
   } catch (_) {
     throw 'Position introuvable : réessayez ou saisissez l’adresse.';
@@ -52,12 +53,14 @@ class Place {
   final String? commune;
   final double lat, lng;
   final String? notes;
+
   /// Position issue du GPS de l'appareil (affichée « Ma position »).
   final bool gps;
   final int? accuracy;
 
   String get label => subtitle.isEmpty || subtitle.contains(title) ? (subtitle.isEmpty ? title : subtitle) : '$title, $subtitle';
   LatLng get point => LatLng(lat, lng);
+
   /// Faux pour une adresse saisie sans position (coordonnées 0,0) : jamais envoyée comme position.
   bool get hasPoint => lat != 0 || lng != 0;
 
@@ -98,8 +101,7 @@ class GeoConfig {
 String? _gSession;
 DateTime? _gExpiry;
 
-Map<String, String> _androidHeaders() =>
-    !kIsWeb && defaultTargetPlatform == TargetPlatform.android ? {'X-Android-Package': _androidPackage, 'X-Android-Cert': _androidCert} : {};
+Map<String, String> _androidHeaders() => !kIsWeb && defaultTargetPlatform == TargetPlatform.android ? {'X-Android-Package': _androidPackage, 'X-Android-Cert': _androidCert} : {};
 
 Future<String?>? _gPending;
 
@@ -215,7 +217,12 @@ Marker dot(LatLng p, Color color, {IconData icon = Icons.circle}) => Marker(
   width: 30,
   height: 30,
   child: Container(
-    decoration: BoxDecoration(color: color, shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 3), boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 4)]),
+    decoration: BoxDecoration(
+      color: color,
+      shape: BoxShape.circle,
+      border: Border.all(color: Colors.white, width: 3),
+      boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 4)],
+    ),
     child: Icon(icon, size: 12, color: Colors.white),
   ),
 );
@@ -230,8 +237,10 @@ class RouteMap extends StatefulWidget {
   final VoidCallback? onLocate;
   final double radius;
   final bool controls;
+
   /// Ondes autour du point de collecte (recherche de livreur en cours).
   final bool pulse;
+
   /// Marge de cadrage (ex. laisser la place à un panneau en bas).
   final EdgeInsets? padding;
   @override
@@ -256,7 +265,13 @@ class _RouteMapState extends State<RouteMap> {
       color: Colors.white,
       shape: const CircleBorder(),
       elevation: 2,
-      child: IconButton(tooltip: tip, iconSize: 20, visualDensity: VisualDensity.compact, icon: Icon(i, color: C.text), onPressed: f),
+      child: IconButton(
+        tooltip: tip,
+        iconSize: 20,
+        visualDensity: VisualDensity.compact,
+        icon: Icon(i, color: C.text),
+        onPressed: f,
+      ),
     ),
   );
 
@@ -283,7 +298,16 @@ class _RouteMapState extends State<RouteMap> {
               children: [
                 MapTiles(widget.cfg),
                 if (from != null && to != null)
-                  PolylineLayer(polylines: [Polyline(points: [from, to], color: C.primary, strokeWidth: 3.5, pattern: StrokePattern.dashed(segments: const [10, 7]))]),
+                  PolylineLayer(
+                    polylines: [
+                      Polyline(
+                        points: [from, to],
+                        color: C.primary,
+                        strokeWidth: 3.5,
+                        pattern: StrokePattern.dashed(segments: const [10, 7]),
+                      ),
+                    ],
+                  ),
                 MarkerLayer(
                   markers: [
                     if (from != null && (widget.fromLabel ?? '').isNotEmpty)
@@ -347,14 +371,20 @@ class _PulseState extends State<_Pulse> with SingleTickerProviderStateMixin {
         alignment: Alignment.center,
         children: [
           for (final k in [0.0, 0.5])
-            Builder(builder: (_) {
-              final t = (a.value + k) % 1;
-              return Container(
-                width: 30 + 90 * t,
-                height: 30 + 90 * t,
-                decoration: BoxDecoration(shape: BoxShape.circle, color: C.primary.withValues(alpha: .22 * (1 - t)), border: Border.all(color: C.primary.withValues(alpha: .5 * (1 - t)), width: 2)),
-              );
-            }),
+            Builder(
+              builder: (_) {
+                final t = (a.value + k) % 1;
+                return Container(
+                  width: 30 + 90 * t,
+                  height: 30 + 90 * t,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: C.primary.withValues(alpha: .22 * (1 - t)),
+                    border: Border.all(color: C.primary.withValues(alpha: .5 * (1 - t)), width: 2),
+                  ),
+                );
+              },
+            ),
         ],
       ),
     ),
@@ -367,13 +397,25 @@ double crowMeters(LatLng a, LatLng b) => const Distance().as(LengthUnit.Meter, a
 Widget _chip(String t) => Container(
   margin: const EdgeInsets.only(left: 18),
   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-  decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(8), boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 4)]),
+  decoration: BoxDecoration(
+    color: Colors.white,
+    borderRadius: BorderRadius.circular(8),
+    boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 4)],
+  ),
   child: Row(
     mainAxisSize: MainAxisSize.min,
     children: [
       const Icon(Icons.north, size: 12, color: C.success),
       const SizedBox(width: 4),
-      ConstrainedBox(constraints: const BoxConstraints(maxWidth: 170), child: Text(t, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: C.text))),
+      ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 170),
+        child: Text(
+          t,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: C.text),
+        ),
+      ),
     ],
   ),
 );
@@ -398,7 +440,16 @@ class AddressRow extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
       child: Row(
         children: [
-          Container(width: 14, height: 14, decoration: BoxDecoration(color: color, shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 2), boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 2)])),
+          Container(
+            width: 14,
+            height: 14,
+            decoration: BoxDecoration(
+              color: color,
+              shape: BoxShape.circle,
+              border: Border.all(color: Colors.white, width: 2),
+              boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 2)],
+            ),
+          ),
           const SizedBox(width: 14),
           Expanded(
             child: Column(
@@ -408,8 +459,19 @@ class AddressRow extends StatelessWidget {
                 if (loading)
                   const Padding(padding: EdgeInsets.only(top: 4), child: LinearProgressIndicator(minHeight: 2))
                 else
-                  Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
-                if (sub != null && sub!.isNotEmpty && !loading) Text(sub!, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: C.muted, fontSize: 13)),
+                  Text(
+                    text,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                  ),
+                if (sub != null && sub!.isNotEmpty && !loading)
+                  Text(
+                    sub!,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: C.muted, fontSize: 13),
+                  ),
                 if (error != null) Text(error!, style: const TextStyle(color: C.error, fontSize: 12)),
               ],
             ),
@@ -436,7 +498,10 @@ Future<Place> locateMe(Api api) async {
 /// Ouvre le choix d'adresse sur carte et renvoie le lieu confirmé.
 Future<Place?> pickPlace(BuildContext context, Api api, {required String title, Place? initial, LatLng? near, bool search = false, String confirm = 'Confirmer ce lieu', bool notes = true}) =>
     Navigator.of(context).push<Place>(
-      MaterialPageRoute(fullscreenDialog: true, builder: (_) => PlacePicker(api: api, title: title, initial: initial, near: near, search: search, confirm: confirm, notes: notes)),
+      MaterialPageRoute(
+        fullscreenDialog: true,
+        builder: (_) => PlacePicker(api: api, title: title, initial: initial, near: near, search: search, confirm: confirm, notes: notes),
+      ),
     );
 
 /// Choix d'un lieu en Côte d'Ivoire : carte déplaçable avec repère central, suggestions en direct, ma position, adresses enregistrées.
@@ -563,7 +628,10 @@ class _PlacePickerState extends State<PlacePicker> {
     focus.unfocus();
     if (a['lat'] == null) {
       // Adresse enregistrée sans position : reprise telle quelle, sans carte.
-      Navigator.pop(context, Place(title: '${a['label']}', subtitle: [a['address'], if (a['landmark'] != null) a['landmark']].join(', '), commune: '${a['commune']}', lat: 0, lng: 0, notes: a['notes'] as String?));
+      Navigator.pop(
+        context,
+        Place(title: '${a['label']}', subtitle: [a['address'], if (a['landmark'] != null) a['landmark']].join(', '), commune: '${a['commune']}', lat: 0, lng: 0, notes: a['notes'] as String?),
+      );
       return;
     }
     _moveTo(Place(title: '${a['label']}', subtitle: '${a['address']}', commune: '${a['commune']}', lat: (a['lat'] as num).toDouble(), lng: (a['lng'] as num).toDouble(), notes: a['notes'] as String?));
@@ -601,13 +669,20 @@ class _PlacePickerState extends State<PlacePicker> {
 
   void doneManual() {
     if (manualLabel.text.trim().isEmpty || commune.text.trim().isEmpty) return toast(context, 'Indiquez l’adresse et la commune.', error: true);
-    Navigator.pop(context, Place(title: manualLabel.text.trim(), commune: commune.text.trim(), lat: place?.lat ?? 0, lng: place?.lng ?? 0, notes: notes.text.trim(), gps: place?.gps ?? false, accuracy: place?.accuracy));
+    Navigator.pop(
+      context,
+      Place(title: manualLabel.text.trim(), commune: commune.text.trim(), lat: place?.lat ?? 0, lng: place?.lng ?? 0, notes: notes.text.trim(), gps: place?.gps ?? false, accuracy: place?.accuracy),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final c = cfg;
-    if (c == null) return Scaffold(appBar: AppBar(title: Text(widget.title)), body: const Center(child: CircularProgressIndicator()));
+    if (c == null)
+      return Scaffold(
+        appBar: AppBar(title: Text(widget.title)),
+        body: const Center(child: CircularProgressIndicator()),
+      );
     if (!c.available) return _manual();
     final listing = searchMode;
     return Scaffold(
@@ -639,7 +714,12 @@ class _PlacePickerState extends State<PlacePicker> {
                   children: [
                     Container(
                       padding: const EdgeInsets.all(6),
-                      decoration: BoxDecoration(color: C.plum, shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 3), boxShadow: const [BoxShadow(color: Colors.black38, blurRadius: 6)]),
+                      decoration: BoxDecoration(
+                        color: C.plum,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: Colors.white, width: 3),
+                        boxShadow: const [BoxShadow(color: Colors.black38, blurRadius: 6)],
+                      ),
                       child: const Icon(Icons.inventory_2_outlined, color: Colors.white, size: 18),
                     ),
                     Container(width: 3, height: 16, color: C.plum),
@@ -658,7 +738,10 @@ class _PlacePickerState extends State<PlacePicker> {
                     borderRadius: BorderRadius.circular(14),
                     child: Row(
                       children: [
-                        IconButton(tooltip: 'Retour', icon: const Icon(Icons.arrow_back), onPressed: () {
+                        IconButton(
+                          tooltip: 'Retour',
+                          icon: const Icon(Icons.arrow_back),
+                          onPressed: () {
                             if (!listing) return Navigator.pop(context);
                             focus.unfocus();
                             setState(() {
@@ -678,14 +761,29 @@ class _PlacePickerState extends State<PlacePicker> {
                               onQuery(v);
                             },
                             onTap: () => setState(() => searchMode = true),
-                            decoration: InputDecoration(hintText: '${widget.title} : rechercher une adresse', border: InputBorder.none, enabledBorder: InputBorder.none, focusedBorder: InputBorder.none, filled: false),
+                            decoration: InputDecoration(
+                              hintText: '${widget.title} : rechercher une adresse',
+                              border: InputBorder.none,
+                              enabledBorder: InputBorder.none,
+                              focusedBorder: InputBorder.none,
+                              filled: false,
+                            ),
                           ),
                         ),
-                        if (searching) const Padding(padding: EdgeInsets.all(12), child: SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))),
-                        if (q.text.isNotEmpty && !searching) IconButton(tooltip: 'Effacer', icon: const Icon(Icons.close), onPressed: () => setState(() {
-                          q.clear();
-                          suggestions = [];
-                        })),
+                        if (searching)
+                          const Padding(
+                            padding: EdgeInsets.all(12),
+                            child: SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
+                          ),
+                        if (q.text.isNotEmpty && !searching)
+                          IconButton(
+                            tooltip: 'Effacer',
+                            icon: const Icon(Icons.close),
+                            onPressed: () => setState(() {
+                              q.clear();
+                              suggestions = [];
+                            }),
+                          ),
                       ],
                     ),
                   ),
@@ -702,7 +800,11 @@ class _PlacePickerState extends State<PlacePicker> {
 
   Widget _list() => Container(
     margin: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-    decoration: BoxDecoration(color: C.surface, borderRadius: BorderRadius.circular(14), boxShadow: const [BoxShadow(color: Colors.black12, blurRadius: 6)]),
+    decoration: BoxDecoration(
+      color: C.surface,
+      borderRadius: BorderRadius.circular(14),
+      boxShadow: const [BoxShadow(color: Colors.black12, blurRadius: 6)],
+    ),
     child: ListView(
       padding: EdgeInsets.zero,
       shrinkWrap: true,
@@ -712,7 +814,11 @@ class _PlacePickerState extends State<PlacePicker> {
           title: const Text('Utiliser ma position actuelle'),
           onTap: locating ? null : myPosition,
         ),
-        if (searchErr != null) Padding(padding: const EdgeInsets.all(12), child: Text(searchErr!, style: const TextStyle(color: C.error))),
+        if (searchErr != null)
+          Padding(
+            padding: const EdgeInsets.all(12),
+            child: Text(searchErr!, style: const TextStyle(color: C.error)),
+          ),
         for (final s in suggestions)
           ListTile(
             leading: const Icon(Icons.place_outlined),
@@ -722,9 +828,18 @@ class _PlacePickerState extends State<PlacePicker> {
             onTap: () => choose(s as Map),
           ),
         if (q.text.trim().length >= 2 && !searching && suggestions.isEmpty && searchErr == null)
-          const Padding(padding: EdgeInsets.all(12), child: Text('Aucune adresse trouvée en Côte d’Ivoire. Déplacez la carte pour placer le repère.', style: TextStyle(color: C.muted))),
+          const Padding(
+            padding: EdgeInsets.all(12),
+            child: Text('Aucune adresse trouvée en Côte d’Ivoire. Déplacez la carte pour placer le repère.', style: TextStyle(color: C.muted)),
+          ),
         if (q.text.trim().length < 2 && saved.isNotEmpty) ...[
-          const Padding(padding: EdgeInsets.fromLTRB(16, 8, 16, 0), child: Text('Adresses enregistrées', style: TextStyle(color: C.muted, fontWeight: FontWeight.w600))),
+          const Padding(
+            padding: EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: Text(
+              'Adresses enregistrées',
+              style: TextStyle(color: C.muted, fontWeight: FontWeight.w600),
+            ),
+          ),
           for (final a in saved)
             ListTile(
               leading: Icon(a['is_default'] == true ? Icons.home_outlined : Icons.bookmark_outline),
@@ -753,17 +868,36 @@ class _PlacePickerState extends State<PlacePicker> {
             children: [
               Row(
                 children: [
-                  Expanded(child: Text(widget.title, style: const TextStyle(color: C.muted, fontWeight: FontWeight.w600))),
+                  Expanded(
+                    child: Text(
+                      widget.title,
+                      style: const TextStyle(color: C.muted, fontWeight: FontWeight.w600),
+                    ),
+                  ),
                   TextButton.icon(onPressed: locating ? null : myPosition, icon: const Icon(Icons.my_location, size: 18), label: const Text('Ma position')),
                 ],
               ),
               if (resolving || (locating && p == null))
                 const Padding(padding: EdgeInsets.symmetric(vertical: 14), child: LinearProgressIndicator(minHeight: 2))
               else if (p == null)
-                const Padding(padding: EdgeInsets.symmetric(vertical: 8), child: Text('Déplacez la carte ou recherchez une adresse.', style: TextStyle(color: C.muted)))
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 8),
+                  child: Text('Déplacez la carte ou recherchez une adresse.', style: TextStyle(color: C.muted)),
+                )
               else ...[
-                Text(p.gps ? (p.title.isEmpty ? 'Ma position' : p.title) : p.title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800), maxLines: 2, overflow: TextOverflow.ellipsis),
-                if (p.subtitle.isNotEmpty) Text(p.subtitle, style: const TextStyle(color: C.muted), maxLines: 1, overflow: TextOverflow.ellipsis),
+                Text(
+                  p.gps ? (p.title.isEmpty ? 'Ma position' : p.title) : p.title,
+                  style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                if (p.subtitle.isNotEmpty)
+                  Text(
+                    p.subtitle,
+                    style: const TextStyle(color: C.muted),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 if (p.gps && p.accuracy != null) Text('Position GPS · précision ${p.accuracy} m', style: const TextStyle(color: C.success, fontSize: 12)),
               ],
               const SizedBox(height: 8),
@@ -787,17 +921,23 @@ class _PlacePickerState extends State<PlacePicker> {
         Field('Adresse', controller: manualLabel, required: true, hint: 'Quartier, rue, repère'),
         Field('Commune', controller: commune, required: true, hint: 'Ex. Cocody'),
         if (widget.notes) Field('Repère pour le livreur (facultatif)', controller: notes),
-        Btn(place?.gps == true ? 'Position GPS enregistrée (${place!.accuracy ?? '?'} m)' : 'Ajouter ma position GPS', kind: K.o, icon: Icons.my_location, loading: locating, onPressed: () async {
-          setState(() => locating = true);
-          try {
-            final g = await currentPosition();
-            setState(() => place = Place(title: manualLabel.text, lat: g.$1, lng: g.$2, gps: true, accuracy: g.$3));
-          } catch (e) {
-            if (mounted) toast(context, '$e', error: true);
-          } finally {
-            if (mounted) setState(() => locating = false);
-          }
-        }),
+        Btn(
+          place?.gps == true ? 'Position GPS enregistrée (${place!.accuracy ?? '?'} m)' : 'Ajouter ma position GPS',
+          kind: K.o,
+          icon: Icons.my_location,
+          loading: locating,
+          onPressed: () async {
+            setState(() => locating = true);
+            try {
+              final g = await currentPosition();
+              setState(() => place = Place(title: manualLabel.text, lat: g.$1, lng: g.$2, gps: true, accuracy: g.$3));
+            } catch (e) {
+              if (mounted) toast(context, '$e', error: true);
+            } finally {
+              if (mounted) setState(() => locating = false);
+            }
+          },
+        ),
       ],
     ),
   );

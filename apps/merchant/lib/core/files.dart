@@ -15,10 +15,7 @@ class Picked {
 }
 
 Future<Picked?> pickFile(List<String> extensions) async {
-  final r = await FilePicker.pickFiles(
-    type: FileType.custom,
-    allowedExtensions: extensions,
-  );
+  final r = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: extensions);
   if (r.isEmpty) return null;
   return Picked(r.first.name, await r.first.readAsBytes());
 }
