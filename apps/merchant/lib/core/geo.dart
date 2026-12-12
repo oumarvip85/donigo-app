@@ -157,6 +157,7 @@ class _MapTilesState extends State<MapTiles> {
         maxNativeZoom: 20,
         tileProvider: NetworkTileProvider(headers: _androidHeaders()),
         userAgentPackageName: _androidPackage,
+        tileBuilder: _tinted,
       );
     }
     if (!failed && c.provider == 'mapbox' && c.key != null) {
@@ -166,11 +167,31 @@ class _MapTilesState extends State<MapTiles> {
         tileDimension: 512,
         zoomOffset: -1,
         userAgentPackageName: _androidPackage,
+        tileBuilder: _tinted,
       );
     }
-    return TileLayer(urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', userAgentPackageName: _androidPackage, maxNativeZoom: 19);
+    return TileLayer(urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', userAgentPackageName: _androidPackage, maxNativeZoom: 19, tileBuilder: _tinted);
   }
 }
+
+/// Teinte de marque appliquée au fond de carte : les clairs tirent vers un rose très pâle, les foncés vers la prune.
+final ColorFilter _brand = () {
+  const a = 0.42; // part de la teinte
+  const o = [0x30, 0x13, 0x2F], w = [0xFF, 0xF2, 0xFA];
+  final m = <double>[];
+  for (var c = 0; c < 3; c++) {
+    final f = (w[c] - o[c]) / 255;
+    final lum = [0.2126 * f, 0.7152 * f, 0.0722 * f];
+    for (var k = 0; k < 3; k++) {
+      m.add((1 - a) * (k == c ? 1 : 0) + a * lum[k]);
+    }
+    m.addAll([0, a * o[c]]);
+  }
+  m.addAll([0, 0, 0, 1, 0]);
+  return ColorFilter.matrix(m);
+}();
+
+Widget _tinted(BuildContext context, Widget tile, TileImage _) => ColorFiltered(colorFilter: _brand, child: tile);
 
 String _attribution(GeoConfig c) => switch (c.provider) {
   'google' => 'Google',
@@ -199,37 +220,163 @@ Marker dot(LatLng p, Color color, {IconData icon = Icons.circle}) => Marker(
   ),
 );
 
-/// Aperçu non interactif : collecte et livraison, cadrés ensemble.
-class RouteMap extends StatelessWidget {
-  const RouteMap({super.key, required this.cfg, this.from, this.to, this.height = 200});
+/// Carte du trajet : collecte et livraison cadrées ensemble, zoom et recentrage, étiquette de l'adresse de collecte.
+class RouteMap extends StatefulWidget {
+  const RouteMap({super.key, required this.cfg, this.from, this.to, this.height = 200, this.fromLabel, this.onLocate, this.radius = 16, this.controls = true, this.pulse = false, this.padding});
   final GeoConfig cfg;
   final LatLng? from, to;
   final double height;
+  final String? fromLabel;
+  final VoidCallback? onLocate;
+  final double radius;
+  final bool controls;
+  /// Ondes autour du point de collecte (recherche de livreur en cours).
+  final bool pulse;
+  /// Marge de cadrage (ex. laisser la place à un panneau en bas).
+  final EdgeInsets? padding;
+  @override
+  State<RouteMap> createState() => _RouteMapState();
+}
+
+class _RouteMapState extends State<RouteMap> {
+  final map = MapController();
+
+  CameraFit get _fit {
+    final pts = [?widget.from, ?widget.to];
+    return pts.length == 2
+        ? CameraFit.coordinates(coordinates: pts, padding: widget.padding ?? const EdgeInsets.fromLTRB(48, 48, 64, 48), maxZoom: 16)
+        : CameraFit.coordinates(coordinates: pts.isEmpty ? [abidjan] : pts, maxZoom: pts.isEmpty ? 11 : 15.5);
+  }
+
+  void _zoom(double d) => map.move(map.camera.center, (map.camera.zoom + d).clamp(6, 19));
+
+  Widget _ctl(IconData i, String tip, VoidCallback f) => Padding(
+    padding: const EdgeInsets.only(bottom: 6),
+    child: Material(
+      color: Colors.white,
+      shape: const CircleBorder(),
+      elevation: 2,
+      child: IconButton(tooltip: tip, iconSize: 20, visualDensity: VisualDensity.compact, icon: Icon(i, color: C.text), onPressed: f),
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
-    final pts = [?from, ?to];
-    final fit = pts.length == 2
-        ? CameraFit.coordinates(coordinates: pts, padding: const EdgeInsets.all(48), maxZoom: 16)
-        : CameraFit.coordinates(coordinates: pts.isEmpty ? [abidjan] : pts, maxZoom: pts.isEmpty ? 11 : 15.5);
+    final from = widget.from, to = widget.to;
     return ClipRRect(
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(widget.radius),
       child: SizedBox(
-        height: height,
-        child: FlutterMap(
-          key: ValueKey('${from?.latitude},${from?.longitude}|${to?.latitude},${to?.longitude}'),
-          options: MapOptions(initialCameraFit: fit, interactionOptions: const InteractionOptions(flags: InteractiveFlag.none), backgroundColor: C.disabled),
+        height: widget.height,
+        child: Stack(
           children: [
-            MapTiles(cfg),
-            if (from != null && to != null) PolylineLayer(polylines: [Polyline(points: [from!, to!], color: C.plum.withValues(alpha: .6), strokeWidth: 3, pattern: StrokePattern.dashed(segments: const [8, 6]))]),
-            MarkerLayer(markers: [if (from != null) dot(from!, C.success, icon: Icons.arrow_upward), if (to != null) dot(to!, C.primary, icon: Icons.arrow_downward)]),
-            _attr(cfg),
+            FlutterMap(
+              key: ValueKey('${from?.latitude},${from?.longitude}|${to?.latitude},${to?.longitude}'),
+              mapController: map,
+              options: MapOptions(
+                initialCameraFit: _fit,
+                minZoom: 6,
+                maxZoom: 19,
+                cameraConstraint: CameraConstraint.containCenter(bounds: ciBounds),
+                interactionOptions: InteractionOptions(flags: widget.controls ? InteractiveFlag.all & ~InteractiveFlag.rotate : InteractiveFlag.none),
+                backgroundColor: C.primarySoft,
+              ),
+              children: [
+                MapTiles(widget.cfg),
+                if (from != null && to != null)
+                  PolylineLayer(polylines: [Polyline(points: [from, to], color: C.primary, strokeWidth: 3.5, pattern: StrokePattern.dashed(segments: const [10, 7]))]),
+                MarkerLayer(
+                  markers: [
+                    if (from != null && (widget.fromLabel ?? '').isNotEmpty)
+                      Marker(
+                        point: from,
+                        width: 230,
+                        height: 30,
+                        alignment: Alignment.centerRight,
+                        child: Align(alignment: Alignment.centerLeft, child: _chip(widget.fromLabel!)),
+                      ),
+                    if (from != null && widget.pulse) Marker(point: from, width: 120, height: 120, child: const _Pulse()),
+                    if (from != null) dot(from, C.success, icon: Icons.arrow_upward),
+                    if (to != null) dot(to, C.primary, icon: Icons.arrow_downward),
+                  ],
+                ),
+                _attr(widget.cfg),
+              ],
+            ),
+            if (widget.controls)
+              Positioned(
+                right: 8,
+                bottom: 4,
+                child: Column(
+                  children: [
+                    _ctl(Icons.add, 'Zoomer', () => _zoom(1)),
+                    _ctl(Icons.remove, 'Dézoomer', () => _zoom(-1)),
+                    _ctl(Icons.my_location, 'Recentrer', () {
+                      if (widget.onLocate != null) return widget.onLocate!();
+                      map.fitCamera(_fit);
+                    }),
+                  ],
+                ),
+              ),
           ],
         ),
       ),
     );
   }
 }
+
+class _Pulse extends StatefulWidget {
+  const _Pulse();
+  @override
+  State<_Pulse> createState() => _PulseState();
+}
+
+class _PulseState extends State<_Pulse> with SingleTickerProviderStateMixin {
+  late final a = AnimationController(vsync: this, duration: const Duration(milliseconds: 1800))..repeat();
+
+  @override
+  void dispose() {
+    a.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+    child: AnimatedBuilder(
+      animation: a,
+      builder: (_, _) => Stack(
+        alignment: Alignment.center,
+        children: [
+          for (final k in [0.0, 0.5])
+            Builder(builder: (_) {
+              final t = (a.value + k) % 1;
+              return Container(
+                width: 30 + 90 * t,
+                height: 30 + 90 * t,
+                decoration: BoxDecoration(shape: BoxShape.circle, color: C.primary.withValues(alpha: .22 * (1 - t)), border: Border.all(color: C.primary.withValues(alpha: .5 * (1 - t)), width: 2)),
+              );
+            }),
+        ],
+      ),
+    ),
+  );
+}
+
+/// Distance à vol d'oiseau en mètres.
+double crowMeters(LatLng a, LatLng b) => const Distance().as(LengthUnit.Meter, a, b);
+
+Widget _chip(String t) => Container(
+  margin: const EdgeInsets.only(left: 18),
+  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+  decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(8), boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 4)]),
+  child: Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      const Icon(Icons.north, size: 12, color: C.success),
+      const SizedBox(width: 4),
+      ConstrainedBox(constraints: const BoxConstraints(maxWidth: 170), child: Text(t, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: C.text))),
+    ],
+  ),
+);
 
 /// Ligne d'adresse (collecte / livraison), comme dans une application de course.
 class AddressRow extends StatelessWidget {

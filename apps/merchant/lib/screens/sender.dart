@@ -49,21 +49,73 @@ bool isPersonal(BuildContext c) => SessionScope.of(c).stage.name == 'personal';
 class SenderNav extends StatelessWidget {
   const SenderNav(this.index, {super.key});
   final int index;
-  static const _paths = ['/expedier', '/livraisons', '/alertes', '/moncompte'];
+  static const _items = [
+    ('/expedier', Icons.home_outlined, Icons.home_rounded, 'Accueil'),
+    ('/livraisons', Icons.inventory_2_outlined, Icons.inventory_2, 'Livraisons'),
+    ('/alertes', Icons.notifications_none, Icons.notifications, 'Notifications'),
+    ('/moncompte', Icons.person_outline, Icons.person, 'Compte'),
+  ];
 
   @override
   Widget build(BuildContext context) {
     if (!isPersonal(context)) return const SizedBox.shrink();
-    return NavigationBar(
-      selectedIndex: index,
-      indicatorColor: C.primarySoft,
-      onDestinationSelected: (i) => context.go(_paths[i]),
-      destinations: const [
-        NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'Accueil'),
-        NavigationDestination(icon: Icon(Icons.inventory_2_outlined), selectedIcon: Icon(Icons.inventory_2), label: 'Livraisons'),
-        NavigationDestination(icon: Icon(Icons.notifications_outlined), selectedIcon: Icon(Icons.notifications), label: 'Notifications'),
-        NavigationDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person), label: 'Compte'),
-      ],
+    final unread = SessionScope.of(context).unread;
+    return Container(
+      decoration: const BoxDecoration(
+        color: C.surface,
+        border: Border(top: BorderSide(color: C.border)),
+        boxShadow: [BoxShadow(color: Color(0x0F000000), blurRadius: 10, offset: Offset(0, -2))],
+      ),
+      child: SafeArea(
+        top: false,
+        child: SizedBox(
+          height: 64,
+          child: Row(
+            children: [
+              for (var i = 0; i < _items.length; i++)
+                Expanded(
+                  child: Semantics(
+                    selected: i == index,
+                    button: true,
+                    label: _items[i].$4,
+                    child: InkWell(
+                      onTap: i == index ? null : () => context.go(_items[i].$1),
+                      child: Column(
+                        children: [
+                          AnimatedContainer(
+                            duration: const Duration(milliseconds: 200),
+                            height: 3,
+                            width: i == index ? 36 : 0,
+                            decoration: const BoxDecoration(
+                              color: C.primary,
+                              borderRadius: BorderRadius.vertical(bottom: Radius.circular(3)),
+                            ),
+                          ),
+                          const Spacer(),
+                          Badge(
+                            isLabelVisible: i == 2 && unread > 0,
+                            smallSize: 8,
+                            backgroundColor: C.primary,
+                            child: Icon(i == index ? _items[i].$3 : _items[i].$2, size: 26, color: i == index ? C.primary : C.muted),
+                          ),
+                          const SizedBox(height: 4),
+                          ExcludeSemantics(
+                            child: Text(
+                              _items[i].$4,
+                              maxLines: 1,
+                              style: TextStyle(fontSize: 12.5, fontWeight: i == index ? FontWeight.w800 : FontWeight.w500, color: i == index ? C.primary : C.muted),
+                            ),
+                          ),
+                          const Spacer(),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
@@ -126,11 +178,16 @@ class _AuthImageState extends State<AuthImage> {
   @override
   void initState() {
     super.initState();
-    context.session.api.download(widget.path).then((d) {
-      if (mounted) setState(() => bytes = d.bytes);
-    }, onError: (_) {
-      if (mounted) setState(() => failed = true);
-    });
+    context.session.api
+        .download(widget.path)
+        .then(
+          (d) {
+            if (mounted) setState(() => bytes = d.bytes);
+          },
+          onError: (_) {
+            if (mounted) setState(() => failed = true);
+          },
+        );
   }
 
   @override
@@ -149,7 +206,10 @@ class _AuthImageState extends State<AuthImage> {
             : bytes == null
             ? const CircularProgressIndicator(color: C.primary)
             : GestureDetector(
-                onTap: () => showDialog(context: context, builder: (x) => Dialog(child: InteractiveViewer(child: Image.memory(bytes!)))),
+                onTap: () => showDialog(
+                  context: context,
+                  builder: (x) => Dialog(child: InteractiveViewer(child: Image.memory(bytes!))),
+                ),
                 child: Image.memory(bytes!, fit: BoxFit.cover, width: double.infinity, height: widget.height),
               ),
       ),
@@ -236,8 +296,7 @@ class _DeliveriesScreenState extends State<DeliveriesScreen> {
                 final cached = d['cached'] as DateTime?;
                 return PageBody(
                   children: [
-                    if (cached != null)
-                      Alert('Hors connexion : données enregistrées à ${Fmt.time(cached.toIso8601String())}, en lecture seule. Tirez pour réessayer.', tone: Tone.warn),
+                    if (cached != null) Alert('Hors connexion : données enregistrées à ${Fmt.time(cached.toIso8601String())}, en lecture seule. Tirez pour réessayer.', tone: Tone.warn),
                     if (rows.isEmpty)
                       q.text.trim().isNotEmpty || tab.isNotEmpty
                           ? const Empty(title: 'Aucun résultat', text: 'Modifiez la recherche ou le filtre.', icon: Icons.search_off)
@@ -276,13 +335,15 @@ class DeliveryTile extends StatelessWidget {
               children: [
                 Text('${r['route']}', style: const TextStyle(fontWeight: FontWeight.w700)),
                 Text(
-                  [r['shipment_reference'] ?? r['reference'], if (r['recipient'] != null) 'pour ${r['recipient']}', r['scheduled_at'] != null ? 'prévue ${Fmt.dt(r['scheduled_at'])}' : Fmt.dt(r['created_at'])].join(' · '),
+                  [
+                    r['shipment_reference'] ?? r['reference'],
+                    if (r['recipient'] != null) 'pour ${r['recipient']}',
+                    r['scheduled_at'] != null ? 'prévue ${Fmt.dt(r['scheduled_at'])}' : Fmt.dt(r['created_at']),
+                  ].join(' · '),
                   style: const TextStyle(color: C.muted, fontSize: 13),
                 ),
                 const SizedBox(height: 6),
-                ss != null
-                    ? Pill(shipStatusFr[ss] ?? '$ss', tone: shipmentTone('$ss'))
-                    : Pill(reqStatusFr[r['status']]?.$1 ?? '${r['status']}', tone: reqStatusFr[r['status']]?.$2 ?? Tone.neutral),
+                ss != null ? Pill(shipStatusFr[ss] ?? '$ss', tone: shipmentTone('$ss')) : Pill(reqStatusFr[r['status']]?.$1 ?? '${r['status']}', tone: reqStatusFr[r['status']]?.$2 ?? Tone.neutral),
               ],
             ),
           ),
@@ -409,12 +470,18 @@ class _ChatScreenState extends State<ChatScreen> {
                         ),
                 ),
                 if (!writable)
-                  const Padding(padding: EdgeInsets.all(12), child: Alert('Conversation close pour cette livraison.', tone: Tone.neutral))
+                  const Padding(
+                    padding: EdgeInsets.all(12),
+                    child: Alert('Conversation close pour cette livraison.', tone: Tone.neutral),
+                  )
                 else
                   SafeArea(
                     top: false,
                     child: Container(
-                      decoration: const BoxDecoration(color: C.surface, border: Border(top: BorderSide(color: C.border))),
+                      decoration: const BoxDecoration(
+                        color: C.surface,
+                        border: Border(top: BorderSide(color: C.border)),
+                      ),
                       padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
@@ -425,7 +492,10 @@ class _ChatScreenState extends State<ChatScreen> {
                               spacing: 6,
                               children: [
                                 for (final t in ['Je suis disponible', 'Voici le repère : ', 'Merci, à tout de suite'])
-                                  ActionChip(label: Text(t), onPressed: busy ? null : () => t.endsWith(': ') ? ctl.text = t : send(text: t)),
+                                  ActionChip(
+                                    label: Text(t),
+                                    onPressed: busy ? null : () => t.endsWith(': ') ? ctl.text = t : send(text: t),
+                                  ),
                               ],
                             ),
                           ),
@@ -506,14 +576,20 @@ class _ReviewScreenState extends State<ReviewScreen> {
     body: PageBody(
       bottom: Row(
         children: [
-          Expanded(child: Btn('Plus tard', kind: K.t, onPressed: () => context.go('/livraisons'))),
+          Expanded(
+            child: Btn('Plus tard', kind: K.t, onPressed: () => context.go('/livraisons')),
+          ),
           const SizedBox(width: 10),
-          Expanded(child: Btn('Envoyer mon avis', loading: busy, onPressed: submit)),
+          Expanded(
+            child: Btn('Envoyer mon avis', loading: busy, onPressed: submit),
+          ),
         ],
       ),
       children: [
         if (err != null) Alert(err!, tone: Tone.error),
-        const Center(child: Text('Comment s’est passée la livraison ?', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700))),
+        const Center(
+          child: Text('Comment s’est passée la livraison ?', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+        ),
         const SizedBox(height: 12),
         Row(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -533,12 +609,7 @@ class _ReviewScreenState extends State<ReviewScreen> {
           spacing: 8,
           children: [
             for (final e in _tags.entries)
-              FilterChip(
-                label: Text(e.value),
-                selected: tags.contains(e.key),
-                selectedColor: C.primarySoft,
-                onSelected: (v) => setState(() => v ? tags.add(e.key) : tags.remove(e.key)),
-              ),
+              FilterChip(label: Text(e.value), selected: tags.contains(e.key), selectedColor: C.primarySoft, onSelected: (v) => setState(() => v ? tags.add(e.key) : tags.remove(e.key))),
           ],
         ),
         const SizedBox(height: 12),
@@ -567,7 +638,10 @@ class _RetryScreenState extends State<RetryScreen> {
 
   List<int> get hours {
     final now = DateTime.now();
-    return [for (var h = 8; h <= 19; h++) if (DateTime(day.year, day.month, day.day, h).isAfter(now.add(const Duration(minutes: 30)))) h];
+    return [
+      for (var h = 8; h <= 19; h++)
+        if (DateTime(day.year, day.month, day.day, h).isAfter(now.add(const Duration(minutes: 30)))) h,
+    ];
   }
 
   Future<void> submit() async {
@@ -579,7 +653,8 @@ class _RetryScreenState extends State<RetryScreen> {
     final slot = DateTime(day.year, day.month, day.day, hour!);
     final r = await act(
       context,
-      () => context.session.api.post('/sender/requests/${widget.id}/attempt', {'decision': 'retry', 'slot': slot.toUtc().toIso8601String(), 'note': note.text.trim().isEmpty ? null : note.text.trim()}),
+      () =>
+          context.session.api.post('/sender/requests/${widget.id}/attempt', {'decision': 'retry', 'slot': slot.toUtc().toIso8601String(), 'note': note.text.trim().isEmpty ? null : note.text.trim()}),
       success: 'Nouvelle tentative programmée le ${Fmt.dt(slot.toIso8601String())}.',
       onError: (e) => setState(() => err = e.message),
     );
@@ -613,13 +688,7 @@ class _RetryScreenState extends State<RetryScreen> {
             spacing: 8,
             runSpacing: 8,
             children: [
-              for (final h in hours)
-                ChoiceChip(
-                  label: Text('${Fmt.two(h)}:00 – ${Fmt.two(h + 1)}:00'),
-                  selected: hour == h,
-                  selectedColor: C.primarySoft,
-                  onSelected: (_) => setState(() => hour = h),
-                ),
+              for (final h in hours) ChoiceChip(label: Text('${Fmt.two(h)}:00 – ${Fmt.two(h + 1)}:00'), selected: hour == h, selectedColor: C.primarySoft, onSelected: (_) => setState(() => hour = h)),
             ],
           ),
           const SizedBox(height: 12),
@@ -764,7 +833,15 @@ class ClaimScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final key = GlobalKey<LoaderState>();
-    const ev = {'opened': 'Réclamation ouverte', 'owner_info': 'Complément envoyé', 'take': 'Prise en charge', 'request_info': 'Complément demandé', 'approve': 'Approuvée', 'reject': 'Refusée', 'escalate': 'Transmise à la plateforme'};
+    const ev = {
+      'opened': 'Réclamation ouverte',
+      'owner_info': 'Complément envoyé',
+      'take': 'Prise en charge',
+      'request_info': 'Complément demandé',
+      'approve': 'Approuvée',
+      'reject': 'Refusée',
+      'escalate': 'Transmise à la plateforme',
+    };
     return Scaffold(
       appBar: senderBar(context, 'Réclamation', fallback: '/reclamations'),
       body: Loader(
@@ -791,15 +868,27 @@ class ClaimScreen extends StatelessWidget {
                       await reload();
                     },
                   )
-                : Btn('Contacter l’assistance', kind: K.t, onPressed: () => context.push('/aide/nouvelle?demande=${d['request_id'] ?? ''}&sujet=${Uri.encodeComponent('Réclamation ${d['reference']}')}')),
+                : Btn(
+                    'Contacter l’assistance',
+                    kind: K.t,
+                    onPressed: () => context.push('/aide/nouvelle?demande=${d['request_id'] ?? ''}&sujet=${Uri.encodeComponent('Réclamation ${d['reference']}')}'),
+                  ),
             children: [
               Container(
                 padding: const EdgeInsets.all(16),
                 margin: const EdgeInsets.only(bottom: 12),
-                decoration: BoxDecoration(gradient: const LinearGradient(colors: [C.plum, C.heroEnd]), borderRadius: BorderRadius.circular(12)),
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(colors: [C.plum, C.heroEnd]),
+                  borderRadius: BorderRadius.circular(12),
+                ),
                 child: Row(
                   children: [
-                    Expanded(child: Text('${d['reference']}', style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w800))),
+                    Expanded(
+                      child: Text(
+                        '${d['reference']}',
+                        style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w800),
+                      ),
+                    ),
                     Pill(st?.$1 ?? '${d['status']}', tone: st?.$2 ?? Tone.neutral),
                   ],
                 ),
@@ -886,8 +975,14 @@ class AddressesScreen extends StatelessWidget {
                         children: [
                           Row(
                             children: [
-                              Flexible(child: Text('${a['label']}', style: const TextStyle(fontWeight: FontWeight.w700))),
-                              if (a['is_default'] == true) const Padding(padding: EdgeInsets.only(left: 6), child: Pill('Par défaut', tone: Tone.primary)),
+                              Flexible(
+                                child: Text('${a['label']}', style: const TextStyle(fontWeight: FontWeight.w700)),
+                              ),
+                              if (a['is_default'] == true)
+                                const Padding(
+                                  padding: EdgeInsets.only(left: 6),
+                                  child: Pill('Par défaut', tone: Tone.primary),
+                                ),
                             ],
                           ),
                           Text('${a['address']}, ${a['commune']}${a['landmark'] != null ? ' · ${a['landmark']}' : ''}', style: const TextStyle(color: C.muted)),
@@ -902,7 +997,9 @@ class AddressesScreen extends StatelessWidget {
                             await context.push('/adresses/${a['id']}', extra: a);
                           } else if (v == 'default') {
                             await act(context, () => context.session.api.put('/sender/addresses/${a['id']}', {...a as Map, 'is_default': true}), success: 'Adresse par défaut modifiée.');
-                          } else if (v == 'delete' && await ask(context, 'Supprimer cette adresse ?', 'Les livraisons passées gardent leur adresse.', ok: 'Supprimer', danger: true) && context.mounted) {
+                          } else if (v == 'delete' &&
+                              await ask(context, 'Supprimer cette adresse ?', 'Les livraisons passées gardent leur adresse.', ok: 'Supprimer', danger: true) &&
+                              context.mounted) {
                             await act(context, () => context.session.api.delete('/sender/addresses/${a['id']}'), success: 'Adresse supprimée.');
                           }
                           await reload();
@@ -932,7 +1029,8 @@ class AddressEditScreen extends StatefulWidget {
 
 class _AddressEditScreenState extends State<AddressEditScreen> {
   late final c = {
-    for (final k in ['label', 'commune', 'address', 'landmark', 'contact_name', 'phone', 'notes']) k: TextEditingController(text: widget.initial?[k] == null ? (k == 'phone' ? '+225' : '') : '${widget.initial![k]}'),
+    for (final k in ['label', 'commune', 'address', 'landmark', 'contact_name', 'phone', 'notes'])
+      k: TextEditingController(text: widget.initial?[k] == null ? (k == 'phone' ? '+225' : '') : '${widget.initial![k]}'),
   };
   late bool def = widget.initial?['is_default'] == true;
   late double? lat = (widget.initial?['lat'] as num?)?.toDouble(), lng = (widget.initial?['lng'] as num?)?.toDouble();
@@ -942,8 +1040,14 @@ class _AddressEditScreenState extends State<AddressEditScreen> {
 
   Future<void> pickOnMap() async {
     final hasPos = lat != null && lng != null;
-    final p = await pickPlace(context, context.session.api, title: 'Emplacement de l’adresse', notes: false, confirm: 'Utiliser cette adresse',
-        initial: hasPos ? Place(title: c['address']!.text, commune: c['commune']!.text, lat: lat!, lng: lng!) : null);
+    final p = await pickPlace(
+      context,
+      context.session.api,
+      title: 'Emplacement de l’adresse',
+      notes: false,
+      confirm: 'Utiliser cette adresse',
+      initial: hasPos ? Place(title: c['address']!.text, commune: c['commune']!.text, lat: lat!, lng: lng!) : null,
+    );
     if (p == null) return;
     setState(() {
       c['address']!.text = p.label;
@@ -984,9 +1088,13 @@ class _AddressEditScreenState extends State<AddressEditScreen> {
     body: PageBody(
       bottom: Row(
         children: [
-          Expanded(child: Btn('Annuler', kind: K.o, onPressed: () => back(context, '/adresses'))),
+          Expanded(
+            child: Btn('Annuler', kind: K.o, onPressed: () => back(context, '/adresses')),
+          ),
           const SizedBox(width: 10),
-          Expanded(child: Btn('Enregistrer', loading: busy, onPressed: save)),
+          Expanded(
+            child: Btn('Enregistrer', loading: busy, onPressed: save),
+          ),
         ],
       ),
       children: [
@@ -1066,7 +1174,10 @@ class _RecipientsScreenState extends State<RecipientsScreen> {
                       children: [
                         CircleAvatar(
                           backgroundColor: C.primarySoft,
-                          child: Text('${x['first_name']}'.characters.first.toUpperCase(), style: const TextStyle(color: C.plum, fontWeight: FontWeight.w700)),
+                          child: Text(
+                            '${x['first_name']}'.characters.first.toUpperCase(),
+                            style: const TextStyle(color: C.plum, fontWeight: FontWeight.w700),
+                          ),
                         ),
                         const SizedBox(width: 10),
                         Expanded(
@@ -1112,14 +1223,22 @@ class RecipientEditScreen extends StatefulWidget {
 
 class _RecipientEditScreenState extends State<RecipientEditScreen> {
   late final c = {
-    for (final k in ['first_name', 'last_name', 'phone', 'commune', 'address', 'landmark', 'notes']) k: TextEditingController(text: widget.initial?[k] == null ? (k == 'phone' ? '+225' : '') : '${widget.initial![k]}'),
+    for (final k in ['first_name', 'last_name', 'phone', 'commune', 'address', 'landmark', 'notes'])
+      k: TextEditingController(text: widget.initial?[k] == null ? (k == 'phone' ? '+225' : '') : '${widget.initial![k]}'),
   };
   late double? lat = (widget.initial?['lat'] as num?)?.toDouble(), lng = (widget.initial?['lng'] as num?)?.toDouble();
   bool busy = false;
 
   Future<void> pickOnMap() async {
-    final p = await pickPlace(context, context.session.api, title: 'Adresse du destinataire', notes: false, search: c['address']!.text.isEmpty, confirm: 'Utiliser cette adresse',
-        initial: lat != null && lng != null ? Place(title: c['address']!.text, commune: c['commune']!.text, lat: lat!, lng: lng!) : null);
+    final p = await pickPlace(
+      context,
+      context.session.api,
+      title: 'Adresse du destinataire',
+      notes: false,
+      search: c['address']!.text.isEmpty,
+      confirm: 'Utiliser cette adresse',
+      initial: lat != null && lng != null ? Place(title: c['address']!.text, commune: c['commune']!.text, lat: lat!, lng: lng!) : null,
+    );
     if (p == null) return;
     setState(() {
       c['address']!.text = p.label;
@@ -1128,6 +1247,7 @@ class _RecipientEditScreenState extends State<RecipientEditScreen> {
       lng = p.hasPoint ? p.lng : null;
     });
   }
+
   Map<String, String> fields = {};
   String? err;
 
@@ -1162,9 +1282,13 @@ class _RecipientEditScreenState extends State<RecipientEditScreen> {
     body: PageBody(
       bottom: Row(
         children: [
-          Expanded(child: Btn('Annuler', kind: K.o, onPressed: () => back(context, '/destinataires'))),
+          Expanded(
+            child: Btn('Annuler', kind: K.o, onPressed: () => back(context, '/destinataires')),
+          ),
           const SizedBox(width: 10),
-          Expanded(child: Btn('Enregistrer', loading: busy, onPressed: save)),
+          Expanded(
+            child: Btn('Enregistrer', loading: busy, onPressed: save),
+          ),
         ],
       ),
       children: [
@@ -1273,12 +1397,22 @@ class _SenderNotificationsScreenState extends State<SenderNotificationsScreen> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text('${n['title']}', style: TextStyle(fontWeight: n['read_at'] == null ? FontWeight.w700 : FontWeight.w400)),
-                                if (n['body'] != null) Text('${n['body']}', maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: C.muted)),
+                                if (n['body'] != null)
+                                  Text(
+                                    '${n['body']}',
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(color: C.muted),
+                                  ),
                                 Text(Fmt.dt(n['created_at']), style: const TextStyle(color: C.muted, fontSize: 12)),
                               ],
                             ),
                           ),
-                          if (n['read_at'] == null) Semantics(label: 'Non lue', child: const CircleAvatar(radius: 5, backgroundColor: C.primary)),
+                          if (n['read_at'] == null)
+                            Semantics(
+                              label: 'Non lue',
+                              child: const CircleAvatar(radius: 5, backgroundColor: C.primary),
+                            ),
                           PopupMenuButton<String>(
                             tooltip: 'Actions',
                             onSelected: (_) async {
@@ -1328,7 +1462,10 @@ class SenderAccountScreen extends StatelessWidget {
                 CircleAvatar(
                   radius: 28,
                   backgroundColor: C.primarySoft,
-                  child: Text('${d['first_name'] ?? d['name'] ?? '?'}'.characters.first.toUpperCase(), style: const TextStyle(color: C.plum, fontSize: 22, fontWeight: FontWeight.w700)),
+                  child: Text(
+                    '${d['first_name'] ?? d['name'] ?? '?'}'.characters.first.toUpperCase(),
+                    style: const TextStyle(color: C.plum, fontSize: 22, fontWeight: FontWeight.w700),
+                  ),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -1446,13 +1583,22 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
   Widget build(BuildContext context) => Scaffold(
     appBar: senderBar(context, 'Informations personnelles', fallback: '/moncompte'),
     body: !loaded
-        ? (err != null ? Padding(padding: const EdgeInsets.all(16), child: Alert(err!, tone: Tone.error)) : const Padding(padding: EdgeInsets.all(16), child: Skeleton()))
+        ? (err != null
+              ? Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Alert(err!, tone: Tone.error),
+                )
+              : const Padding(padding: EdgeInsets.all(16), child: Skeleton()))
         : PageBody(
             bottom: Row(
               children: [
-                Expanded(child: Btn('Annuler', kind: K.o, onPressed: () => back(context, '/moncompte'))),
+                Expanded(
+                  child: Btn('Annuler', kind: K.o, onPressed: () => back(context, '/moncompte')),
+                ),
                 const SizedBox(width: 10),
-                Expanded(child: Btn('Enregistrer', loading: busy, onPressed: save)),
+                Expanded(
+                  child: Btn('Enregistrer', loading: busy, onPressed: save),
+                ),
               ],
             ),
             children: [
@@ -1496,7 +1642,10 @@ class SenderSettingsScreen extends StatelessWidget {
             ],
           ),
         ),
-        actions: [TextButton(onPressed: () => Navigator.pop(x, false), child: const Text('Annuler')), FilledButton(onPressed: () => Navigator.pop(x, true), child: const Text('Changer'))],
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(x, false), child: const Text('Annuler')),
+          FilledButton(onPressed: () => Navigator.pop(x, true), child: const Text('Changer')),
+        ],
       ),
     );
     if (ok == true && context.mounted) {
@@ -1528,7 +1677,11 @@ class SenderSettingsScreen extends StatelessWidget {
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(x, false), child: const Text('Retour')),
-          FilledButton(style: FilledButton.styleFrom(backgroundColor: C.error), onPressed: () => Navigator.pop(x, true), child: const Text('Demander la suppression')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: C.error),
+            onPressed: () => Navigator.pop(x, true),
+            child: const Text('Demander la suppression'),
+          ),
         ],
       ),
     );
@@ -1571,9 +1724,21 @@ class SenderSettingsScreen extends StatelessWidget {
             subtitle: Text('Demandée seulement quand vous touchez « Utiliser ma position ». Vous pouvez la retirer dans les réglages du téléphone ou du navigateur.'),
           ),
           const H('Sécurité'),
-          ListTile(contentPadding: EdgeInsets.zero, leading: const Icon(Icons.lock_outline), title: const Text('Changer le mot de passe'), trailing: const Icon(Icons.chevron_right), onTap: () => _password(context)),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.lock_outline),
+            title: const Text('Changer le mot de passe'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => _password(context),
+          ),
           const H('Confidentialité'),
-          ListTile(contentPadding: EdgeInsets.zero, leading: const Icon(Icons.privacy_tip_outlined), title: const Text('Confidentialité et conditions'), trailing: const Icon(Icons.chevron_right), onTap: () => context.push('/aide?section=legal')),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.privacy_tip_outlined),
+            title: const Text('Confidentialité et conditions'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => context.push('/aide?section=legal'),
+          ),
           const SizedBox(height: 16),
           Btn('Supprimer mon compte', kind: K.r, icon: Icons.delete_outline, onPressed: () => _delete(context)),
         ],
@@ -1650,19 +1815,20 @@ class InfoScreen extends StatelessWidget {
         'Le programme de parrainage n’est pas encore ouvert. Aucune récompense n’est promise tant que ses conditions ne sont pas publiées.',
         Tone.neutral,
       ),
-      _ => (
-        'Page introuvable',
-        Icons.help_outline,
-        'Cette page n’existe pas.',
-        Tone.neutral,
-      ),
+      _ => ('Page introuvable', Icons.help_outline, 'Cette page n’existe pas.', Tone.neutral),
     };
     return Scaffold(
       appBar: senderBar(context, title, fallback: '/moncompte'),
       body: PageBody(
         children: [
           const SizedBox(height: 12),
-          Center(child: CircleAvatar(radius: 40, backgroundColor: C.primarySoft, child: Icon(icon, size: 38, color: C.primary))),
+          Center(
+            child: CircleAvatar(
+              radius: 40,
+              backgroundColor: C.primarySoft,
+              child: Icon(icon, size: 38, color: C.primary),
+            ),
+          ),
           const SizedBox(height: 16),
           Alert(text, tone: tone),
           const SizedBox(height: 8),
@@ -1677,7 +1843,11 @@ class InfoScreen extends StatelessWidget {
 
 const _faq = [
   ('Suivi', 'Comment suivre mon colis ?', 'Ouvrez « Livraisons » puis la livraison : étape en cours, livreur, position transmise par son téléphone, et code de collecte à lui remettre.'),
-  ('Prix', 'Comment est fixé le prix ?', 'Vous proposez un prix. Les livreurs proches l’acceptent ou proposent un autre montant, que vous êtes libre d’accepter. Le prix convenu ne change plus ensuite.'),
+  (
+    'Prix',
+    'Comment est fixé le prix ?',
+    'Vous proposez un prix. Les livreurs proches l’acceptent ou proposent un autre montant, que vous êtes libre d’accepter. Le prix convenu ne change plus ensuite.',
+  ),
   ('Paiement', 'Comment payer ?', 'En espèces au livreur, à la collecte ou à la livraison selon votre choix. Le paiement en ligne n’est pas encore disponible.'),
   ('Colis', 'Que puis-je envoyer ?', 'Documents, vêtements, petits objets… Sont interdits : armes, produits dangereux ou inflammables, drogues, animaux vivants, contrefaçons et tout objet illégal.'),
   ('Colis', 'À quoi sert le code de remise ?', 'Activé dans la demande, il est affiché chez vous seulement. Transmettez-le au destinataire : le livreur doit le saisir pour terminer la livraison.'),
@@ -1712,8 +1882,16 @@ class _HelpScreenState extends State<HelpScreen> {
                 'Vos données (nom, téléphone, adresses) servent uniquement à réaliser vos livraisons. Le livreur voit les contacts seulement pendant la course. Vos pièces jointes sont privées. Vous pouvez demander la suppression de votre compte dans Paramètres.',
                 tone: Tone.info,
               ),
-            TextField(controller: q, onChanged: (_) => setState(() {}), decoration: const InputDecoration(labelText: 'Rechercher dans l’aide', prefixIcon: Icon(Icons.search))),
-            Chips<String>(items: const {'': 'Tout', 'Suivi': 'Suivi', 'Prix': 'Prix', 'Paiement': 'Paiement', 'Colis': 'Colis', 'Incidents': 'Incidents'}, value: cat, onChanged: (v) => setState(() => cat = v)),
+            TextField(
+              controller: q,
+              onChanged: (_) => setState(() {}),
+              decoration: const InputDecoration(labelText: 'Rechercher dans l’aide', prefixIcon: Icon(Icons.search)),
+            ),
+            Chips<String>(
+              items: const {'': 'Tout', 'Suivi': 'Suivi', 'Prix': 'Prix', 'Paiement': 'Paiement', 'Colis': 'Colis', 'Incidents': 'Incidents'},
+              value: cat,
+              onChanged: (v) => setState(() => cat = v),
+            ),
             if (items.isEmpty) const Empty(title: 'Aucune réponse', text: 'Posez votre question à l’assistance.', icon: Icons.help_outline),
             for (final f in items)
               Box(
@@ -1736,7 +1914,10 @@ class _HelpScreenState extends State<HelpScreen> {
                           ],
                         ),
                       ),
-                      Pill(t['status'] == 'resolved' ? 'Terminée' : (t['status'] == 'pending' ? 'Réponse reçue' : 'En attente'), tone: t['status'] == 'resolved' ? Tone.neutral : (t['status'] == 'pending' ? Tone.success : Tone.warn)),
+                      Pill(
+                        t['status'] == 'resolved' ? 'Terminée' : (t['status'] == 'pending' ? 'Réponse reçue' : 'En attente'),
+                        tone: t['status'] == 'resolved' ? Tone.neutral : (t['status'] == 'pending' ? Tone.success : Tone.warn),
+                      ),
                     ],
                   ),
                 ),
@@ -1891,7 +2072,9 @@ class _SenderTicketScreenState extends State<SenderTicketScreen> {
                   child: Alert(
                     closed
                         ? 'Discussion terminée.'
-                        : (d!['status'] == 'pending' ? 'Réponse de l’assistance reçue.' : (d!['agents_replied'] == true ? 'Message envoyé : l’assistance vous répond ici.' : 'En attente d’un agent : vous serez prévenu de sa réponse.')),
+                        : (d!['status'] == 'pending'
+                              ? 'Réponse de l’assistance reçue.'
+                              : (d!['agents_replied'] == true ? 'Message envoyé : l’assistance vous répond ici.' : 'En attente d’un agent : vous serez prévenu de sa réponse.')),
                     tone: closed ? Tone.neutral : (d!['status'] == 'pending' ? Tone.success : Tone.warn),
                   ),
                 ),
@@ -1944,7 +2127,14 @@ class _SenderTicketScreenState extends State<SenderTicketScreen> {
                       padding: const EdgeInsets.all(8),
                       child: Row(
                         children: [
-                          Expanded(child: TextField(controller: ctl, minLines: 1, maxLines: 4, decoration: const InputDecoration(labelText: 'Votre réponse'))),
+                          Expanded(
+                            child: TextField(
+                              controller: ctl,
+                              minLines: 1,
+                              maxLines: 4,
+                              decoration: const InputDecoration(labelText: 'Votre réponse'),
+                            ),
+                          ),
                           IconButton.filled(
                             tooltip: 'Envoyer',
                             style: IconButton.styleFrom(backgroundColor: C.primary),

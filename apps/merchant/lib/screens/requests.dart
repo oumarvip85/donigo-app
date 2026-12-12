@@ -33,22 +33,172 @@ Future<void> _open(BuildContext context, String url) async {
 }
 
 /// Accueil expéditeur (C06) : envoyer un colis, suivre une livraison, livraison en cours, dernières demandes.
-class SenderHomeScreen extends StatelessWidget {
+class SenderHomeScreen extends StatefulWidget {
   const SenderHomeScreen({super.key});
+  @override
+  State<SenderHomeScreen> createState() => _SenderHomeScreenState();
+}
+
+class _SenderHomeScreenState extends State<SenderHomeScreen> {
+  final track = TextEditingController();
+
+  void _track() {
+    final v = track.text.trim();
+    if (v.isNotEmpty) context.push('/livraisons?q=${Uri.encodeComponent(v)}');
+  }
+
+  Widget _searchCard() => Container(
+    margin: const EdgeInsets.only(bottom: 18),
+    padding: const EdgeInsets.fromLTRB(14, 6, 6, 6),
+    decoration: BoxDecoration(
+      color: C.surface,
+      borderRadius: BorderRadius.circular(16),
+      border: Border.all(color: C.border),
+      boxShadow: const [BoxShadow(color: Color(0x14000000), blurRadius: 12, offset: Offset(0, 4))],
+    ),
+    child: Row(
+      children: [
+        const Icon(Icons.search, color: C.muted),
+        const SizedBox(width: 8),
+        Expanded(
+          child: TextField(
+            controller: track,
+            textInputAction: TextInputAction.search,
+            onSubmitted: (_) => _track(),
+            decoration: const InputDecoration(
+              hintText: 'Suivre un envoi (réf. colis…)',
+              border: InputBorder.none,
+              enabledBorder: InputBorder.none,
+              focusedBorder: InputBorder.none,
+              filled: false,
+              isDense: true,
+            ),
+          ),
+        ),
+        FilledButton(
+          onPressed: _track,
+          style: FilledButton.styleFrom(
+            backgroundColor: C.primary,
+            foregroundColor: Colors.white,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          ),
+          child: const Text('Suivre', style: TextStyle(fontWeight: FontWeight.w800)),
+        ),
+      ],
+    ),
+  );
+
+  Widget _hero(bool open) => Container(
+    margin: const EdgeInsets.only(bottom: 20),
+    clipBehavior: Clip.antiAlias,
+    decoration: BoxDecoration(
+      gradient: const LinearGradient(colors: [C.plum, C.heroEnd, C.primary], begin: Alignment.bottomLeft, end: Alignment.topRight),
+      borderRadius: BorderRadius.circular(20),
+      boxShadow: [BoxShadow(color: C.primary.withValues(alpha: .28), blurRadius: 18, offset: const Offset(0, 8))],
+    ),
+    child: Stack(
+      children: [
+        Positioned(right: -40, top: -50, child: _bubble(170)),
+        Positioned(right: -70, bottom: -90, child: _bubble(220)),
+        Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Où souhaitez-vous envoyer votre colis ?',
+                style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w800, height: 1.25),
+              ),
+              const SizedBox(height: 6),
+              const Text(
+                'Proposez votre prix aux livreurs proches.',
+                style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
+              ),
+              const SizedBox(height: 18),
+              if (open)
+                SizedBox(
+                  width: double.infinity,
+                  height: 54,
+                  child: FilledButton.icon(
+                    onPressed: () => context.push('/demandes/nouvelle'),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: C.primary,
+                      foregroundColor: Colors.white,
+                      elevation: 4,
+                      shadowColor: Colors.black38,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                    ),
+                    icon: const Icon(Icons.add),
+                    label: const Text('Envoyer un colis', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+                  ),
+                )
+              else
+                const Text(
+                  'Service de livreurs à la demande pas encore ouvert. Revenez bientôt.',
+                  style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
+                ),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
+
+  Widget _bubble(double d) => Container(
+    width: d,
+    height: d,
+    decoration: BoxDecoration(shape: BoxShape.circle, color: Colors.white.withValues(alpha: .07)),
+  );
+
+  Widget _empty(bool open) => Container(
+    width: double.infinity,
+    padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 20),
+    decoration: BoxDecoration(
+      color: C.surface,
+      borderRadius: BorderRadius.circular(16),
+      border: Border.all(color: C.border),
+    ),
+    child: Column(
+      children: [
+        Container(
+          width: 76,
+          height: 76,
+          decoration: const BoxDecoration(color: C.primarySoft, shape: BoxShape.circle),
+          child: const Icon(Icons.local_shipping_outlined, color: C.primary, size: 34),
+        ),
+        const SizedBox(height: 14),
+        const Text('Aucune livraison en cours', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+        const SizedBox(height: 6),
+        const Text(
+          'Vos prochains envois et leur suivi s’afficheront ici.',
+          textAlign: TextAlign.center,
+          style: TextStyle(color: C.muted),
+        ),
+      ],
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
     final s = SessionScope.of(context);
     final personal = s.stage.name == 'personal';
-    final track = TextEditingController();
+    final first = '${s.user['first_name'] ?? s.user['name'] ?? ''}'.split(' ').first;
     return Scaffold(
+      backgroundColor: C.surface,
       appBar: AppBar(
         automaticallyImplyLeading: false,
-        title: Text(personal ? 'Bonjour ${s.user['first_name'] ?? s.user['name'] ?? ''}' : 'Livreur à la demande'),
+        backgroundColor: C.surface,
+        surfaceTintColor: Colors.transparent,
+        title: Text(personal ? 'Bonjour $first 👋' : 'Livreur à la demande', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 21)),
         leading: personal ? null : IconButton(tooltip: 'Retour', icon: const Icon(Icons.arrow_back), onPressed: () => back(context, '/aujourdhui')),
         actions: [
-          IconButton(tooltip: 'Notifications', icon: const Icon(Icons.notifications_outlined), onPressed: () => context.push('/alertes')),
+          IconButton(
+            tooltip: 'Notifications',
+            icon: Badge(isLabelVisible: s.unread > 0, smallSize: 9, backgroundColor: C.primary, child: const Icon(Icons.notifications_none)),
+            onPressed: () => context.push('/alertes'),
+          ),
           IconButton(tooltip: 'Aide', icon: const Icon(Icons.help_outline), onPressed: () => context.push('/aide')),
+          const SizedBox(width: 4),
         ],
       ),
       bottomNavigationBar: const SenderNav(0),
@@ -66,61 +216,24 @@ class SenderHomeScreen extends StatelessWidget {
           final cfg = d['config'] as Map;
           final rows = d['requests'] as List;
           final active = d['active'] as List;
+          final open = cfg['open'] == true;
+          final rest = rows.where((x) => !active.any((y) => y['id'] == x['id'])).take(5).toList();
           return PageBody(
             children: [
-              Container(
-                margin: const EdgeInsets.only(bottom: 12),
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  gradient: const LinearGradient(colors: [C.plum, C.heroEnd]),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'Où souhaitez-vous envoyer votre colis ?',
-                      style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w800),
-                    ),
-                    const SizedBox(height: 4),
-                    const Text('Proposez votre prix : les livreurs disponibles les plus proches reçoivent la demande, acceptent ou proposent un autre prix.', style: TextStyle(color: Colors.white)),
-                    const SizedBox(height: 12),
-                    if (cfg['open'] == true)
-                      Btn('Envoyer un colis', icon: Icons.add, onPressed: () => context.push('/demandes/nouvelle'))
-                    else
-                      const Alert('Service de livreurs à la demande pas encore ouvert. Revenez bientôt.', tone: Tone.info),
-                  ],
-                ),
-              ),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: track,
-                      decoration: const InputDecoration(labelText: 'Suivre un envoi (référence)', prefixIcon: Icon(Icons.search)),
-                      onSubmitted: (v) => v.trim().isEmpty ? null : context.push('/livraisons?q=${Uri.encodeComponent(v.trim())}'),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Btn('Suivre', kind: K.o, full: false, onPressed: () => track.text.trim().isEmpty ? null : context.push('/livraisons?q=${Uri.encodeComponent(track.text.trim())}')),
-                ],
-              ),
-              const SizedBox(height: 8),
+              _searchCard(),
+              _hero(open),
               if (active.isNotEmpty) ...[H('En cours (${active.length})'), for (final r in active.take(3)) DeliveryTile(r)],
               Row(
                 children: [
-                  const Expanded(child: H('Dernières demandes')),
+                  const Expanded(
+                    child: Text('Dernières demandes', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+                  ),
                   if (rows.isNotEmpty) TextButton(onPressed: () => context.go('/livraisons'), child: const Text('Voir toutes')),
                 ],
               ),
-              if (rows.isEmpty)
-                Empty(
-                  title: 'Aucune livraison',
-                  text: 'Vos envois apparaîtront ici avec leur suivi.',
-                  icon: Icons.local_shipping_outlined,
-                  action: cfg['open'] == true ? Btn('Envoyer mon premier colis', full: false, onPressed: () => context.push('/demandes/nouvelle')) : null,
-                ),
-              for (final r in rows.where((x) => !active.any((y) => y['id'] == x['id'])).take(5)) DeliveryTile(r),
+              const SizedBox(height: 8),
+              if (rows.isEmpty) _empty(open),
+              for (final r in rest) DeliveryTile(r),
             ],
           );
         },
@@ -276,11 +389,11 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
   );
 
   /// Collecte = position actuelle (GPS + adresse), sinon adresse par défaut.
-  Future<void> autoLocate(Map? home) async {
+  Future<void> autoLocate(Map? home, {bool force = false}) async {
     setState(() => locating = true);
     try {
       final p = await locateMe(context.session.api);
-      if (mounted && c['pickup_label']!.text.isEmpty) setState(() => setPickup(p));
+      if (mounted && (force || c['pickup_label']!.text.isEmpty)) setState(() => setPickup(p));
     } catch (e) {
       if (!mounted) return;
       if (home != null && c['pickup_label']!.text.isEmpty) {
@@ -458,35 +571,47 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
     if (ok == true) setState(() => (c['pickup_contact']!.text = n.text.trim(), c['pickup_phone']!.text = t.text.trim()));
   }
 
+  /// Carte véhicule au format 16:9 : illustration 3D et libellé, sélection en magenta.
   Widget _vehicleCard(Map v) {
     final sel = vehicle == v['value'];
-    return Expanded(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 4),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(14),
-          onTap: () => setState(() => (vehicle = '${v['value']}', err = null)),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 150),
-            padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
-            decoration: BoxDecoration(
-              color: sel ? C.primarySoft : C.surface,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: sel ? C.primary : C.border, width: sel ? 2 : 1),
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (_vehImg[v['value']] != null) Image.asset(_vehImg[v['value']]!, width: 56, height: 56, excludeFromSemantics: true),
-                const SizedBox(height: 4),
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    '${v['label']}',
-                    style: TextStyle(fontWeight: sel ? FontWeight.w800 : FontWeight.w600, color: sel ? C.primaryDark : C.text),
-                  ),
+    return Padding(
+      padding: const EdgeInsets.only(right: 10),
+      child: SizedBox(
+        width: 148,
+        child: AspectRatio(
+          aspectRatio: 16 / 9,
+          child: Material(
+            color: sel ? C.primarySoft : C.surface,
+            elevation: sel ? 0 : 1,
+            shadowColor: Colors.black26,
+            borderRadius: BorderRadius.circular(16),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(16),
+              onTap: () => setState(() => (vehicle = '${v['value']}', err = null)),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 150),
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: sel ? C.primary : C.border, width: sel ? 2 : 1),
                 ),
-              ],
+                child: Row(
+                  children: [
+                    if (_vehImg[v['value']] != null) Image.asset(_vehImg[v['value']]!, width: 50, height: 50, excludeFromSemantics: true),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          '${v['label']}',
+                          style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: sel ? C.primaryDark : C.text),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
           ),
         ),
@@ -494,64 +619,114 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
     );
   }
 
-  /// Rappel compact des étapes précédentes, avec retour pour modifier.
-  Widget _recap({bool full = false}) => Box(
-    padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            if (_vehImg[vehicle] != null) Image.asset(_vehImg[vehicle]!, width: 36, height: 36),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(_vehLabel, style: const TextStyle(fontWeight: FontWeight.w800)),
-            ),
-            TextButton(onPressed: () => setState(() => step = 0), child: const Text('Modifier')),
-          ],
-        ),
-        _mini(C.success, c['pickup_label']!.text, c['pickup_commune']!.text),
-        _mini(C.primary, c['dropoff_label']!.text, c['dropoff_commune']!.text),
-        if (full) ...[
-          const Divider(),
-          Row(
-            children: [
-              Expanded(
-                child: Text([if (c['recipient_name']!.text.trim().isNotEmpty) c['recipient_name']!.text.trim(), _recipientPhone].join(' · '), style: const TextStyle(fontWeight: FontWeight.w600)),
-              ),
-              TextButton(onPressed: () => setState(() => step = 1), child: const Text('Modifier')),
-            ],
-          ),
-          Text([c['parcel_description']!.text.trim(), if (fragile) 'fragile'].join(' · '), style: const TextStyle(color: C.muted)),
-        ],
-        Row(
-          children: [
-            const Icon(Icons.person_outline, size: 16, color: C.muted),
-            const SizedBox(width: 4),
-            Expanded(
-              child: Text(
-                'Remis par ${c['pickup_contact']!.text} · ${c['pickup_phone']!.text}',
-                style: TextStyle(color: fields['pickup_contact'] != null || fields['pickup_phone'] != null ? C.error : C.muted, fontSize: 13),
-              ),
-            ),
-            TextButton(onPressed: editContact, child: const Text('Changer')),
-          ],
-        ),
-      ],
+  static const _onPink = TextStyle(color: Colors.white, fontWeight: FontWeight.w700);
+  Widget _pinkLink(String t, VoidCallback f) => TextButton(
+    onPressed: f,
+    style: TextButton.styleFrom(foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(horizontal: 8), visualDensity: VisualDensity.compact),
+    child: Text(
+      t,
+      style: const TextStyle(fontWeight: FontWeight.w800, decoration: TextDecoration.underline, decorationColor: Colors.white),
     ),
   );
 
-  Widget _mini(Color col, String t, String sub) => Padding(
+  /// Rappel des étapes précédentes sur fond magenta, textes blancs en gras, avec retour pour modifier.
+  Widget _recap({bool full = false}) => Container(
+    margin: const EdgeInsets.only(bottom: 12),
+    padding: const EdgeInsets.fromLTRB(14, 8, 6, 8),
+    decoration: BoxDecoration(
+      gradient: const LinearGradient(colors: [C.primary, C.heroEnd], begin: Alignment.topLeft, end: Alignment.bottomRight),
+      borderRadius: BorderRadius.circular(18),
+      boxShadow: [BoxShadow(color: C.primary.withValues(alpha: .25), blurRadius: 14, offset: const Offset(0, 6))],
+    ),
+    child: DefaultTextStyle.merge(
+      style: _onPink,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              if (_vehImg[vehicle] != null) Image.asset(_vehImg[vehicle]!, width: 34, height: 34),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(_vehLabel, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+              ),
+              _pinkLink('Modifier', () => setState(() => step = 0)),
+            ],
+          ),
+          _mini(true, c['pickup_label']!.text),
+          _mini(false, c['dropoff_label']!.text),
+          if (full) ...[
+            const Divider(color: Colors.white38, height: 14),
+            Row(
+              children: [
+                const Icon(Icons.phone_outlined, size: 16, color: Colors.white),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    [if (c['recipient_name']!.text.trim().isNotEmpty) c['recipient_name']!.text.trim(), _fmtPhone(_recipientPhone)].join(' · '),
+                    style: const TextStyle(fontWeight: FontWeight.w800),
+                  ),
+                ),
+                _pinkLink('Modifier', () => setState(() => step = 1)),
+              ],
+            ),
+            Row(
+              children: [
+                const Icon(Icons.inventory_2_outlined, size: 16, color: Colors.white),
+                const SizedBox(width: 8),
+                Expanded(child: Text([c['parcel_description']!.text.trim(), if (fragile) 'fragile'].join(' · '), maxLines: 1, overflow: TextOverflow.ellipsis)),
+              ],
+            ),
+          ] else
+            const Divider(color: Colors.white38, height: 14),
+          Row(
+            children: [
+              const Icon(Icons.person_outline, size: 16, color: Colors.white),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Remis par ${c['pickup_contact']!.text} · ${_fmtPhone(c['pickup_phone']!.text)}',
+                  style: TextStyle(fontSize: 13, color: fields['pickup_contact'] != null || fields['pickup_phone'] != null ? const Color(0xFFFFE08A) : Colors.white),
+                ),
+              ),
+              _pinkLink('Changer', editContact),
+            ],
+          ),
+        ],
+      ),
+    ),
+  );
+
+  /// « +2250707070707 » → « +225 07 07 07 07 07 ».
+  static String _fmtPhone(String p) {
+    final d = p.replaceAll(RegExp(r'\D'), '');
+    if (d.length != 13 || !d.startsWith('225')) return p;
+    final n = d.substring(3);
+    return '+225 ${[for (var k = 0; k < 10; k += 2) n.substring(k, k + 2)].join(' ')}';
+  }
+
+  Widget _mini(bool from, String t) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 3),
     child: Row(
       children: [
         Container(
-          width: 10,
-          height: 10,
-          decoration: BoxDecoration(color: col, shape: BoxShape.circle),
+          width: 11,
+          height: 11,
+          decoration: BoxDecoration(
+            color: from ? C.success : Colors.transparent,
+            shape: BoxShape.circle,
+            border: Border.all(color: Colors.white, width: 2),
+          ),
         ),
         const SizedBox(width: 10),
-        Expanded(child: Text(sub.isEmpty ? t : '$t · $sub', maxLines: 1, overflow: TextOverflow.ellipsis)),
+        Expanded(
+          child: Text(
+            t,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontWeight: FontWeight.w700),
+          ),
+        ),
       ],
     ),
   );
@@ -567,7 +742,17 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
   );
 
   List<Widget> _step0() => [
-    if (geo?.available == true) ...[RouteMap(cfg: geo!, from: lat != null ? LatLng(lat!, lng!) : null, to: dLat != null ? LatLng(dLat!, dLng!) : null, height: 190), const SizedBox(height: 8)],
+    if (geo?.available == true) ...[
+      RouteMap(
+        cfg: geo!,
+        from: lat != null ? LatLng(lat!, lng!) : null,
+        to: dLat != null ? LatLng(dLat!, dLng!) : null,
+        fromLabel: c['pickup_label']!.text.split(',').first,
+        height: 230,
+        onLocate: locating ? null : () => autoLocate(null, force: true),
+      ),
+      const SizedBox(height: 10),
+    ],
     Box(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
       child: Column(
@@ -593,13 +778,16 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
         ],
       ),
     ),
-    const H('Type de véhicule'),
-    Row(children: [for (final v in _vehicles) _vehicleCard(v as Map)]),
-    if (fields['vehicle_type'] != null) Text(fields['vehicle_type']!, style: const TextStyle(color: C.error)),
+    const Text('Type de véhicule', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
     const Padding(
-      padding: EdgeInsets.only(top: 6),
+      padding: EdgeInsets.only(top: 2, bottom: 10),
       child: Text('Seuls les livreurs équipés de ce véhicule reçoivent la demande.', style: TextStyle(color: C.muted, fontSize: 13)),
     ),
+    SizedBox(
+      height: 92,
+      child: ListView(scrollDirection: Axis.horizontal, clipBehavior: Clip.none, padding: const EdgeInsets.only(bottom: 4), children: [for (final v in _vehicles) _vehicleCard(v as Map)]),
+    ),
+    if (fields['vehicle_type'] != null) Text(fields['vehicle_type']!, style: const TextStyle(color: C.error)),
   ];
 
   List<Widget> _step1() => [
@@ -616,7 +804,7 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
         },
       ),
     ),
-    Field('Nom du destinataire (facultatif)', controller: c['recipient_name'], error: fields['recipient_name']),
+    Field('Nom du destinataire (facultatif)', controller: c['recipient_name'], hint: 'Ex. Konan Koffi', error: fields['recipient_name']),
     Field(
       'Téléphone du destinataire',
       controller: c['recipient_phone'],
@@ -696,7 +884,8 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
       },
       child: Scaffold(
         appBar: AppBar(
-          title: Text(cfg == null ? title : '$title · ${step + 1}/3'),
+          centerTitle: true,
+          title: Text(cfg == null ? title : '$title • ${step + 1}/3', style: const TextStyle(fontWeight: FontWeight.w800)),
           leading: IconButton(tooltip: 'Retour', icon: const Icon(Icons.arrow_back), onPressed: prev),
         ),
         body: cfg == null
@@ -729,6 +918,7 @@ class RequestScreen extends StatefulWidget {
 class _RequestScreenState extends State<RequestScreen> {
   Map? d;
   Object? error;
+  GeoConfig? geo;
   Timer? _poll;
   bool busy = false;
 
@@ -751,7 +941,9 @@ class _RequestScreenState extends State<RequestScreen> {
 
   Future<void> load() async {
     try {
-      final r = await context.session.api.get('/sender/requests/${widget.id}') as Map;
+      final api = context.session.api;
+      final r = await api.get('/sender/requests/${widget.id}') as Map;
+      geo ??= await GeoConfig.load(api);
       if (mounted)
         setState(() {
           d = r['data'] as Map;
@@ -814,8 +1006,167 @@ class _RequestScreenState extends State<RequestScreen> {
     if (ok == true && mounted) await post('/cancel', {'reason': ctl.text.trim()}, 'Demande annulée.');
   }
 
+  static LatLng? _pt(Map? m) {
+    final la = double.tryParse('${m?['lat']}'), ln = double.tryParse('${m?['lng']}');
+    return la == null || ln == null ? null : LatLng(la, ln);
+  }
+
+  /// Recherche en cours : carte plein écran, ondes sur la collecte, panneau de suivi en bas.
+  Widget _searching(Map d) {
+    final search = d['search'] as Map?;
+    final counters = (d['counters'] as List?) ?? [];
+    final from = _pt(d['pickup'] as Map?), to = _pt(d['dropoff'] as Map?);
+    final start = DateTime.tryParse('${search?['started_at']}'), end = DateTime.tryParse('${search?['expires_at']}');
+    final frac = start == null || end == null || !end.isAfter(start) ? null : (DateTime.now().difference(start).inSeconds / end.difference(start).inSeconds).clamp(0.03, 1.0);
+    final dist = from != null && to != null ? crowMeters(from, to) : null;
+    final n = (search?['couriers_contacted'] as num?)?.toInt() ?? 0;
+    return Scaffold(
+      body: Stack(
+        children: [
+          Positioned.fill(
+            child: geo?.available == true
+                ? RouteMap(cfg: geo!, from: from, to: to, radius: 0, controls: false, pulse: true, padding: const EdgeInsets.fromLTRB(60, 110, 60, 420))
+                : Container(color: C.primarySoft),
+          ),
+          SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.all(8),
+              child: Material(
+                color: Colors.white,
+                shape: const CircleBorder(),
+                elevation: 3,
+                child: IconButton(tooltip: 'Retour', icon: const Icon(Icons.arrow_back), onPressed: () => back(context, '/expedier')),
+              ),
+            ),
+          ),
+          Align(
+            alignment: Alignment.bottomCenter,
+            child: Container(
+              constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .62),
+              decoration: const BoxDecoration(
+                color: C.surface,
+                borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+                boxShadow: [BoxShadow(color: Color(0x26000000), blurRadius: 20, offset: Offset(0, -4))],
+              ),
+              child: SafeArea(
+                top: false,
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(20, 10, 20, 16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Center(
+                        child: Container(
+                          width: 40,
+                          height: 4,
+                          decoration: BoxDecoration(color: C.border, borderRadius: BorderRadius.circular(2)),
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(4),
+                        child: LinearProgressIndicator(value: frac, minHeight: 6, color: C.primary, backgroundColor: C.primarySoft),
+                      ),
+                      const SizedBox(height: 16),
+                      Row(
+                        children: [
+                          const Expanded(
+                            child: Text('Recherche en cours…', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+                          ),
+                          const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 3, color: C.primary)),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          [
+                            'Nous contactons les livreurs ${d['vehicle_label'] != null ? '${'${d['vehicle_label']}'.toLowerCase()} ' : ''}à proximité',
+                            if (n > 0) '$n contacté${n > 1 ? 's' : ''}',
+                            if ((search?['declined'] ?? 0) > 0) '${search!['declined']} refus',
+                          ].join(' · '),
+                          style: const TextStyle(color: C.muted),
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      Container(
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: C.border),
+                        ),
+                        child: Column(
+                          children: [
+                            Row(
+                              children: [
+                                const Icon(Icons.inventory_2_outlined, size: 20, color: C.muted),
+                                const SizedBox(width: 10),
+                                Expanded(child: Text('Collecte : ${d['pickup']['label']}', maxLines: 1, overflow: TextOverflow.ellipsis)),
+                                Text(' · ${Fmt.xof(d['proposed_price_xof'])}', style: const TextStyle(fontWeight: FontWeight.w800)),
+                              ],
+                            ),
+                            const SizedBox(height: 10),
+                            Row(
+                              children: [
+                                const Icon(Icons.person_pin_outlined, size: 20, color: C.muted),
+                                const SizedBox(width: 10),
+                                Expanded(child: Text('Livraison : ${d['dropoff']['label']}', maxLines: 1, overflow: TextOverflow.ellipsis)),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        [if (dist != null) 'Distance : ~${_dist(dist)} à vol d’oiseau', if (end != null) 'fin de la recherche à ${Fmt.time(search?['expires_at'])}'].join(' · '),
+                        style: const TextStyle(color: C.muted, fontSize: 13),
+                      ),
+                      if (d['mode'] == 'scheduled')
+                        Padding(
+                          padding: const EdgeInsets.only(top: 6),
+                          child: Text('Collecte programmée le ${Fmt.dt(d['scheduled_at'])}.', style: const TextStyle(fontWeight: FontWeight.w700)),
+                        ),
+                      if (counters.isNotEmpty) ...[const SizedBox(height: 12), const H('Propositions de livreurs')],
+                      for (final o in counters) _counter(o as Map),
+                      const SizedBox(height: 14),
+                      Btn('Augmenter le prix', loading: busy, onPressed: raise),
+                      const SizedBox(height: 8),
+                      Btn('Annuler la recherche', kind: K.o, onPressed: busy ? null : cancel),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _counter(Map o) => Box(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('${o['courier']['name']} propose ${Fmt.xof(o['price_xof'])}', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+        Text(
+          [
+            _veh[o['courier']['vehicle']] ?? o['courier']['vehicle'],
+            if (o['courier']['rating'] != null) 'note ${o['courier']['rating']}',
+            '${o['courier']['missions'] ?? 0} course(s)',
+            'à ${_dist(o['distance_m'])}',
+            'valable jusqu’à ${Fmt.time(o['expires_at'])}',
+          ].join(' · '),
+          style: const TextStyle(color: C.muted),
+        ),
+        const SizedBox(height: 8),
+        Btn('Accepter ${Fmt.xof(o['price_xof'])}', kind: K.g, loading: busy, onPressed: () => post('/counters/${o['id']}/accept', {}, 'Proposition acceptée : le livreur arrive.')),
+      ],
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
+    if (d != null && d!['status'] == 'searching') return _searching(d!);
     return Scaffold(
       appBar: AppBar(
         title: Text(d == null ? 'Demande' : '${d!['reference']}'),
