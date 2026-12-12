@@ -23,10 +23,7 @@ class Gps {
         return Fix(error: 'Autorisez l’accès à votre position pour recevoir les demandes proches.');
       }
       final p = await Geolocator.getCurrentPosition(
-        locationSettings: const LocationSettings(
-          accuracy: LocationAccuracy.high,
-          timeLimit: Duration(seconds: 20),
-        ),
+        locationSettings: const LocationSettings(accuracy: LocationAccuracy.high, timeLimit: Duration(seconds: 20)),
       );
       return Fix(lat: p.latitude, lng: p.longitude, accuracy: p.accuracy.round());
     } catch (_) {

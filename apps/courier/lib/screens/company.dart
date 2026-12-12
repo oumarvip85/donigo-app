@@ -48,14 +48,26 @@ class _InvitationsBoxState extends State<InvitationsBox> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('${i['company']} vous invite à rejoindre sa flotte', style: const TextStyle(fontWeight: FontWeight.w700)),
+                    Row(
+                      children: [
+                        const Icon(Icons.mail_outline, color: C.primary),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text('${i['company']} vous invite à rejoindre sa flotte', style: const TextStyle(fontWeight: FontWeight.w800)),
+                        ),
+                      ],
+                    ),
                     Text('Expire le ${Fmt.date('${i['expires_at']}')}', style: const TextStyle(color: C.muted, fontSize: 12)),
                     const SizedBox(height: 10),
                     Row(
                       children: [
-                        Expanded(child: Btn('Refuser', kind: K.o, small: true, loading: busy == '${i['id']}', onPressed: busy == null ? () => answer(i, false) : null)),
+                        Expanded(
+                          child: Btn('Refuser', kind: K.o, small: true, loading: busy == '${i['id']}', onPressed: busy == null ? () => answer(i, false) : null),
+                        ),
                         const SizedBox(width: 8),
-                        Expanded(child: Btn('Accepter', small: true, loading: busy == '${i['id']}', onPressed: busy == null ? () => answer(i, true) : null)),
+                        Expanded(
+                          child: Btn('Accepter', small: true, loading: busy == '${i['id']}', onPressed: busy == null ? () => answer(i, true) : null),
+                        ),
                       ],
                     ),
                   ],
@@ -111,25 +123,24 @@ class _CompanyBoxState extends State<CompanyBox> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('Entreprise', style: TextStyle(fontWeight: FontWeight.w700)),
-          const SizedBox(height: 4),
+          const Row(
+            children: [
+              Icon(Icons.business_outlined, size: 18, color: C.primary),
+              SizedBox(width: 8),
+              Text('Entreprise', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+            ],
+          ),
+          const SizedBox(height: 8),
           Text(
             independent ? 'Indépendant : aucune entreprise. Une entreprise peut vous inviter avec votre e-mail ou votre numéro.' : 'Vous travaillez pour ${me['company'] ?? ''}.',
             style: const TextStyle(color: C.muted),
           ),
-          if (!independent) ...[
-            const SizedBox(height: 8),
-            Btn('Quitter l’entreprise', kind: K.o, small: true, full: false, onPressed: saving ? null : leave),
-          ],
+          if (!independent) ...[const SizedBox(height: 8), Btn('Quitter l’entreprise', kind: K.o, small: true, full: false, onPressed: saving ? null : leave)],
           const Divider(height: 24),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             title: const Text('Colis des particuliers et commerçants'),
-            subtitle: Text(
-              allowed
-                  ? 'Recevoir les demandes proches de vous quand vous êtes en ligne.'
-                  : 'Votre entreprise ne l’a pas encore autorisé.',
-            ),
+            subtitle: Text(allowed ? 'Recevoir les demandes proches de vous quand vous êtes en ligne.' : 'Votre entreprise ne l’a pas encore autorisé.'),
             value: me['marketplace_opt_in'] == true && allowed,
             onChanged: saving || !allowed ? null : setRequests,
           ),

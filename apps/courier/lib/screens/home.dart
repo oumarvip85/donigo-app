@@ -5,16 +5,14 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/api.dart';
+import '../core/pro.dart';
+import '../core/session.dart';
 import '../core/theme.dart';
 import '../core/ui.dart';
 import '../router.dart';
 import 'company.dart';
 
-const payLabels = {
-  'cash_pickup': 'Espèces à la collecte',
-  'cash_delivery': 'Espèces à la livraison',
-  'prepaid': 'Déjà payé en ligne',
-};
+const payLabels = {'cash_pickup': 'Espèces à la collecte', 'cash_delivery': 'Espèces à la livraison', 'prepaid': 'Déjà payé en ligne'};
 const sizeLabels = {'small': 'Petit colis', 'medium': 'Colis moyen', 'large': 'Grand colis'};
 
 String km(num? m) => m == null ? '—' : (m < 1000 ? '${m.round()} m' : '${(m / 1000).toStringAsFixed(1).replaceAll('.', ',')} km');
@@ -33,6 +31,8 @@ class _HomeScreenState extends State<HomeScreen> {
   bool switching = false, loading = false;
   String? pollError;
   String? _lastMission;
+  Map? today;
+  int unread = 0, _n = 0;
 
   @override
   void initState() {
@@ -67,6 +67,12 @@ class _HomeScreenState extends State<HomeScreen> {
         offers = r['data'] as List;
       } else {
         offers = [];
+      }
+      if (_n++ % 5 == 0 && s.approved) {
+        final e = await s.api.get('/courier/earnings') as Map;
+        today = (e['data'] as Map?)?['today'] as Map?;
+        final n = await s.api.get('/courier/notifications') as Map;
+        unread = ((n['unread'] ?? 0) as num).toInt();
       }
       pollError = null;
     } on ApiError catch (e) {
@@ -117,7 +123,8 @@ class _HomeScreenState extends State<HomeScreen> {
     final ok = await confirm(
       context,
       title: 'Accepter la course ?',
-      body: 'Prix ${Fmt.xof(o['price_xof'])} (vous recevez ${Fmt.xof(o['net_xof'])} après commission). '
+      body:
+          'Prix ${Fmt.xof(o['price_xof'])} (vous recevez ${Fmt.xof(o['net_xof'])} après commission). '
           'Paiement : ${payLabels[o['payment_mode']] ?? o['payment_mode']}. '
           '${o['mode'] == 'scheduled' ? 'Réservation pour le ${Fmt.dt(o['scheduled_at'])} : soyez présent à l’heure.' : 'Rendez-vous immédiatement au point de collecte.'}',
       ok: 'Accepter',
@@ -169,88 +176,56 @@ class _HomeScreenState extends State<HomeScreen> {
     final requests = me['receives_requests'] == true;
     return Scaffold(
       appBar: AppBar(
-        title: Text('Bonjour ${me['first_name'] ?? me['name'] ?? ''}'),
+        title: Text('Bonjour ${me['first_name'] ?? me['name'] ?? ''} 👋', style: const TextStyle(fontWeight: FontWeight.w800)),
         actions: [
-          IconButton(tooltip: 'Notifications', icon: const Icon(Icons.notifications_outlined), onPressed: () => context.push('/notifications')),
+          IconButton(
+            tooltip: 'Notifications',
+            icon: Badge(isLabelVisible: unread > 0, label: Text('$unread'), backgroundColor: C.primary, child: const Icon(Icons.notifications_outlined)),
+            onPressed: () async {
+              await context.push('/notifications');
+              unread = 0;
+              if (mounted) setState(() {});
+            },
+          ),
         ],
       ),
       body: RefreshIndicator(
         color: C.primary,
-        onRefresh: refresh,
+        onRefresh: () {
+          _n = 0;
+          return refresh();
+        },
         child: PageBody(
           children: [
             if (pollError != null) Alert(pollError!, tone: Tone.warn),
             const InvitationsBox(),
             ..._status(s.me),
-            Box(
-              color: s.online ? C.successSoft : C.surface,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(s.online ? 'En ligne' : 'Hors ligne', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
-                            Text(
-                              s.online
-                                  ? (requests ? 'Vous recevez les missions et les demandes proches de vous.' : 'Vous pouvez recevoir les missions de votre entreprise.')
-                                  : 'Passez en ligne pour recevoir des missions.',
-                              style: const TextStyle(color: C.muted),
-                            ),
-                          ],
-                        ),
-                      ),
-                      switching
-                          ? const SizedBox(width: 28, height: 28, child: CircularProgressIndicator(strokeWidth: 3, color: C.primary))
-                          : Switch(
-                              value: s.online,
-                              activeThumbColor: Colors.white,
-                              activeTrackColor: C.success,
-                              onChanged: ready || s.online ? toggle : null,
-                            ),
-                    ],
-                  ),
-                  if (s.online || mission != null) ...[
-                    const SizedBox(height: 8),
-                    Text(
-                      s.gpsIssue ?? (s.lastFix == null ? 'Position : en attente du GPS…' : 'Position envoyée à ${Fmt.time(s.lastFix!.toIso8601String())}'),
-                      style: TextStyle(fontSize: 12, color: s.gpsIssue != null ? C.error : C.muted),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-            if (mission != null)
-              Box(
-                color: C.primarySoft,
-                onTap: () => context.push('/missions/${mission['id']}'),
+            _hero(s, ready, requests),
+            if (mission != null) _mission(mission),
+            if (s.online && requests) ...[
+              Padding(
+                padding: const EdgeInsets.only(top: 4, bottom: 10),
                 child: Row(
                   children: [
-                    const Icon(Icons.route, color: C.primary),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text('Mission en cours', style: TextStyle(fontWeight: FontWeight.w700)),
-                          Text('${mission['reference']} · ${statusFr(mission['status'])}', style: const TextStyle(color: C.muted)),
-                        ],
+                    const Expanded(
+                      child: Text('Demandes à proximité', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                      decoration: BoxDecoration(color: C.primarySoft, borderRadius: BorderRadius.circular(20)),
+                      child: Text(
+                        '${offers.length}',
+                        style: const TextStyle(color: C.primaryDark, fontWeight: FontWeight.w800),
                       ),
                     ),
-                    const Icon(Icons.chevron_right),
                   ],
                 ),
               ),
-            if (s.online && requests) ...[
-              H('Demandes reçues', trailing: Text('${offers.length}', style: const TextStyle(color: C.muted))),
               if (offers.isEmpty)
-                const Empty(
-                  title: 'Aucune demande pour le moment',
-                  text: 'Restez en ligne : les demandes sont proposées d’abord aux livreurs les plus proches du point de collecte.',
-                  icon: Icons.radar,
+                const ProCard(
+                  children: [
+                    Empty(title: 'Aucune demande pour le moment', text: 'Restez en ligne : les demandes sont proposées d’abord aux livreurs les plus proches du point de collecte.', icon: Icons.radar),
+                  ],
                 ),
               for (final o in offers) _offer(o as Map),
             ],
@@ -259,6 +234,123 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
   }
+
+  Widget _hero(Session s, bool ready, bool requests) {
+    final online = s.online;
+    final gps = s.gpsIssue ?? (s.lastFix == null ? 'Position : en attente du GPS…' : 'Position envoyée à ${Fmt.time(s.lastFix!.toIso8601String())}');
+    return HeroBanner(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 12,
+                height: 12,
+                decoration: BoxDecoration(
+                  color: online ? const Color(0xFF4ADE80) : Colors.white54,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: Colors.white, width: 2),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text(online ? 'Vous êtes en ligne' : 'Vous êtes hors ligne', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(online ? (requests ? 'Vous recevez les missions et les demandes proches de vous.' : 'Vous recevez les missions de votre entreprise.') : 'Passez en ligne pour recevoir des missions.'),
+          if (online || s.activeMission != null) ...[const SizedBox(height: 4), Text(gps, style: TextStyle(fontSize: 12, color: s.gpsIssue != null ? const Color(0xFFFFE08A) : Colors.white))],
+          if (today != null) ...[
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                Expanded(child: PinkStat('Gains du jour', Fmt.xof(today!['net_xof']))),
+                const SizedBox(width: 10),
+                Expanded(child: PinkStat('Courses du jour', '${today!['missions'] ?? 0}')),
+              ],
+            ),
+          ],
+          const SizedBox(height: 16),
+          SizedBox(
+            width: double.infinity,
+            height: 52,
+            child: switching
+                ? const Center(
+                    child: SizedBox(width: 28, height: 28, child: CircularProgressIndicator(strokeWidth: 3, color: Colors.white)),
+                  )
+                : online
+                ? OutlinedButton.icon(
+                    onPressed: () => toggle(false),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: Colors.white,
+                      side: const BorderSide(color: Colors.white, width: 1.5),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                    ),
+                    icon: const Icon(Icons.power_settings_new),
+                    label: const Text('Passer hors ligne', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+                  )
+                : FilledButton.icon(
+                    onPressed: ready ? () => toggle(true) : null,
+                    style: FilledButton.styleFrom(
+                      backgroundColor: Colors.white,
+                      foregroundColor: C.primaryDark,
+                      disabledBackgroundColor: Colors.white24,
+                      disabledForegroundColor: Colors.white70,
+                      elevation: 3,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                    ),
+                    icon: const Icon(Icons.bolt),
+                    label: const Text('Passer en ligne', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _mission(Map mission) => Padding(
+    padding: const EdgeInsets.only(bottom: 16),
+    child: Material(
+      color: C.surface,
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: () => context.push('/missions/${mission['id']}'),
+        child: Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: C.primary, width: 1.5),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(color: C.primarySoft, borderRadius: BorderRadius.circular(12)),
+                child: const Icon(Icons.route, color: C.primary),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('Mission en cours', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+                    Text('${mission['reference']} · ${statusFr(mission['status'])}', style: const TextStyle(color: C.muted)),
+                  ],
+                ),
+              ),
+              const Text(
+                'Ouvrir',
+                style: TextStyle(color: C.primary, fontWeight: FontWeight.w800),
+              ),
+              const Icon(Icons.chevron_right, color: C.primary),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
 
   List<Widget> _status(Map me) {
     final out = <Widget>[];
@@ -304,60 +396,113 @@ class _HomeScreenState extends State<HomeScreen> {
     return out;
   }
 
+  Widget _chip(String t, {IconData? icon, Color bg = C.bg, Color fg = C.text}) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+    decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(20)),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (icon != null) ...[Icon(icon, size: 14, color: fg), const SizedBox(width: 4)],
+        Text(
+          t,
+          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: fg),
+        ),
+      ],
+    ),
+  );
+
   Widget _offer(Map o) {
     final p = (o['parcel'] as Map?) ?? {};
     final countered = o['status'] == 'countered';
     final sec = left(o);
-    return Box(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
+    final scheduled = o['mode'] == 'scheduled';
+    return ProCard(
+      children: [
+        Row(
+          children: [
+            _chip(
+              scheduled ? 'Réservation ${Fmt.dt(o['scheduled_at'])}' : 'Immédiat',
+              icon: scheduled ? Icons.event : Icons.flash_on,
+              bg: scheduled ? C.infoSoft : C.primarySoft,
+              fg: scheduled ? C.info : C.primaryDark,
+            ),
+            const Spacer(),
+            Semantics(
+              liveRegion: true,
+              child: _chip(
+                sec > 0 ? '${sec ~/ 60}:${(sec % 60).toString().padLeft(2, '0')}' : 'Expirée',
+                icon: Icons.timer_outlined,
+                bg: sec < 15 ? C.errorSoft : C.bg,
+                fg: sec < 15 ? C.error : C.muted,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 14),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: RouteStops(
+                dense: true,
+                fromCaption: 'Collecte · à ${km(o['distance_to_pickup_m'])} de vous',
+                from: '${o['pickup_commune'] ?? '—'}',
+                toCaption: 'Livraison · trajet ${km(o['trip_distance_m'])}',
+                to: '${o['dropoff_commune'] ?? '—'}',
+              ),
+            ),
+            const SizedBox(width: 10),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(
+                  Fmt.xof(o['price_xof']),
+                  style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: C.primaryDark),
+                ),
+                const SizedBox(height: 2),
+                Text('Vous recevez', style: const TextStyle(color: C.muted, fontSize: 11)),
+                Text(
+                  Fmt.xof(o['net_xof']),
+                  style: const TextStyle(fontWeight: FontWeight.w800, color: C.success),
+                ),
+              ],
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: [
+            if (sizeLabels[p['size']] != null) _chip(sizeLabels[p['size']]!, icon: Icons.inventory_2_outlined),
+            if ('${p['description'] ?? ''}'.isNotEmpty) _chip('${p['description']}'),
+            if (p['fragile'] == true) _chip('Fragile', icon: Icons.warning_amber_rounded, bg: C.warnSoft, fg: C.warn),
+            if (p['weight_g'] != null) _chip('${((p['weight_g'] as num) / 1000).toStringAsFixed(1).replaceAll('.', ',')} kg'),
+            _chip(payLabels[o['payment_mode']] ?? '${o['payment_mode']}', icon: Icons.payments_outlined),
+          ],
+        ),
+        const SizedBox(height: 6),
+        Text('Commission plateforme ${'${o['commission_pct']}'.replaceAll('.', ',')} %', style: const TextStyle(color: C.muted, fontSize: 12)),
+        const SizedBox(height: 12),
+        if (countered)
+          Alert('Contre-offre de ${Fmt.xof(o['counter_price_xof'])} envoyée : en attente de la réponse de l’expéditeur.', tone: Tone.info)
+        else ...[
           Row(
             children: [
-              Pill(o['mode'] == 'scheduled' ? 'Réservation ${Fmt.dt(o['scheduled_at'])}' : 'Immédiat', tone: o['mode'] == 'scheduled' ? Tone.info : Tone.primary),
-              const Spacer(),
-              Semantics(
-                liveRegion: true,
-                child: Text(
-                  sec > 0 ? 'Expire dans ${sec ~/ 60 > 0 ? '${sec ~/ 60} min ' : ''}${sec % 60} s' : 'Expirée',
-                  style: TextStyle(fontSize: 12, color: sec < 15 ? C.error : C.muted, fontWeight: FontWeight.w600),
-                ),
+              Expanded(
+                child: Btn('Accepter', kind: K.g, icon: Icons.check, onPressed: sec > 0 ? () => accept(o) : null),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Btn('Autre prix', kind: K.o, icon: Icons.sell_outlined, onPressed: sec > 0 ? () => counter(o) : null),
               ),
             ],
           ),
-          const SizedBox(height: 10),
-          Text('${o['pickup_commune'] ?? '—'} – ${o['dropoff_commune'] ?? '—'}', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
-          const SizedBox(height: 4),
-          Text(
-            'Collecte à ${km(o['distance_to_pickup_m'])} de vous · trajet ${km(o['trip_distance_m'])}',
-            style: const TextStyle(color: C.muted),
+          Center(
+            child: Btn('Refuser', kind: K.t, full: false, small: true, onPressed: sec > 0 ? () => respond(o, 'decline') : null),
           ),
-          const SizedBox(height: 8),
-          Text(
-            [sizeLabels[p['size']] ?? p['size'], p['description'], if (p['fragile'] == true) 'Fragile', if (p['weight_g'] != null) '${((p['weight_g'] as num) / 1000).toStringAsFixed(1)} kg']
-                .where((x) => x != null && '$x'.isNotEmpty)
-                .join(' · '),
-          ),
-          const Divider(height: 20),
-          KV('Prix proposé', Fmt.xof(o['price_xof']), bold: true),
-          KV('Vous recevez', Fmt.xof(o['net_xof']), bold: true),
-          KV('Commission plateforme', '${'${o['commission_pct']}'.replaceAll('.', ',')} %'),
-          KV('Paiement', payLabels[o['payment_mode']] ?? '${o['payment_mode']}'),
-          const SizedBox(height: 10),
-          if (countered)
-            Alert('Contre-offre de ${Fmt.xof(o['counter_price_xof'])} envoyée : en attente de la réponse de l’expéditeur.', tone: Tone.info)
-          else
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                Btn('Accepter', kind: K.g, full: false, icon: Icons.check, onPressed: sec > 0 ? () => accept(o) : null),
-                Btn('Proposer un prix', kind: K.o, full: false, onPressed: sec > 0 ? () => counter(o) : null),
-                Btn('Refuser', kind: K.t, full: false, onPressed: sec > 0 ? () => respond(o, 'decline') : null),
-              ],
-            ),
         ],
-      ),
+      ],
     );
   }
 }

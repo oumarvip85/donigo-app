@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/api.dart';
+import '../core/pro.dart';
 import '../core/theme.dart';
 import '../core/ui.dart';
 import '../router.dart';
@@ -18,27 +19,56 @@ class AccountScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = SessionScope.of(context);
     final me = s.me;
+    final ok = me['status'] == 'approved';
+    final vehicles = (me['vehicles'] as Map?) ?? {};
     return Scaffold(
-      appBar: AppBar(title: const Text('Compte')),
+      appBar: AppBar(
+        title: const Text('Mon compte', style: TextStyle(fontWeight: FontWeight.w800)),
+      ),
       body: PageBody(
         children: [
-          Box(
+          HeroBanner(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('${me['name'] ?? ''}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
-                Text('${me['email'] ?? ''} · ${me['phone'] ?? ''}', style: const TextStyle(color: C.muted)),
-                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Container(
+                      width: 60,
+                      height: 60,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: Colors.white54, width: 3),
+                      ),
+                      child: Text(
+                        initials('${me['name'] ?? ''}'),
+                        style: const TextStyle(color: C.primary, fontSize: 22, fontWeight: FontWeight.w800),
+                      ),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('${me['name'] ?? ''}', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+                          Text(fmtPhone(me['phone']), style: const TextStyle(fontWeight: FontWeight.w600)),
+                          Text('${me['email'] ?? ''}', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
                 Wrap(
                   spacing: 6,
                   runSpacing: 6,
                   children: [
-                    Pill(me['independent'] == true ? 'Indépendant' : '${me['company'] ?? ''}', tone: Tone.primary),
-                    Pill(
-                      me['status'] == 'approved' ? 'Dossier validé' : 'Dossier en cours',
-                      tone: me['status'] == 'approved' ? Tone.success : Tone.warn,
-                    ),
-                    if (me['rating'] != null) Pill('Note ${me['rating']}', tone: Tone.info),
+                    _tag(ok ? Icons.verified : Icons.hourglass_top, ok ? 'Dossier validé' : 'Dossier en cours'),
+                    _tag(Icons.business_outlined, me['independent'] == true ? 'Indépendant' : '${me['company'] ?? ''}'),
+                    if (me['vehicle'] != null) _tag(Icons.two_wheeler, '${vehicles[me['vehicle']] ?? me['vehicle']}'),
+                    if (me['rating'] != null) _tag(Icons.star_rounded, '${'${me['rating']}'.replaceAll('.', ',')}/5'),
                   ],
                 ),
               ],
@@ -46,26 +76,17 @@ class AccountScreen extends StatelessWidget {
           ),
           const InvitationsBox(),
           const CompanyBox(),
-          Box(
-            onTap: () => context.push('/dossier'),
-            child: const ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: Icon(Icons.badge_outlined),
-              title: Text('Véhicule, zone et pièces'),
-              subtitle: Text('Dossier de vérification et préférences de réservation'),
-              trailing: Icon(Icons.chevron_right),
-            ),
+          ProCard(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+            children: [
+              MenuTile(Icons.badge_outlined, 'Véhicule, zone et pièces', subtitle: 'Dossier de vérification et réservations', onTap: () => context.push('/dossier')),
+              const Divider(height: 1),
+              MenuTile(Icons.notifications_outlined, 'Notifications', subtitle: 'Missions, dossier, messages de la plateforme', onTap: () => context.push('/notifications')),
+              const Divider(height: 1),
+              MenuTile(Icons.account_balance_wallet_outlined, 'Mes gains', subtitle: 'Jour, semaine, mois et commission due', onTap: () => context.go('/gains')),
+            ],
           ),
-          Box(
-            onTap: () => context.push('/notifications'),
-            child: const ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: Icon(Icons.notifications_outlined),
-              title: Text('Notifications'),
-              trailing: Icon(Icons.chevron_right),
-            ),
-          ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 4),
           Btn(
             'Se déconnecter',
             kind: K.o,
@@ -80,6 +101,22 @@ class AccountScreen extends StatelessWidget {
       ),
     );
   }
+
+  static Widget _tag(IconData i, String t) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+    decoration: BoxDecoration(color: Colors.white.withValues(alpha: .18), borderRadius: BorderRadius.circular(20)),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(i, size: 14, color: Colors.white),
+        const SizedBox(width: 4),
+        Text(
+          t,
+          style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w800),
+        ),
+      ],
+    ),
+  );
 }
 
 /// Dossier : véhicule, zone, réservations acceptées, pièces justificatives.
@@ -128,11 +165,7 @@ class _DossierScreenState extends State<DossierScreen> {
     final bytes = await file.readAsBytes();
     if (!mounted) return;
     setState(() => uploading = type);
-    final r = await act(
-      context,
-      () => s.api.multipart('/courier/documents', {'type': type}, [UploadFile('file', file.name, bytes)]),
-      success: 'Pièce envoyée pour vérification.',
-    );
+    final r = await act(context, () => s.api.multipart('/courier/documents', {'type': type}, [UploadFile('file', file.name, bytes)]), success: 'Pièce envoyée pour vérification.');
     if (r is Map) s.setMe(r['me'] as Map);
     if (mounted) setState(() => uploading = null);
   }
@@ -155,63 +188,76 @@ class _DossierScreenState extends State<DossierScreen> {
       body: PageBody(
         children: [
           if (me['last_decision_reason'] != null && !locked) Alert('Demande de la plateforme : ${me['last_decision_reason']}', tone: Tone.warn),
-          const H('Véhicule et zone'),
-          Select<String>(
-            'Véhicule',
-            items: ((me['vehicles'] as Map?) ?? {}).map((k, v) => MapEntry('$k', '$v')),
-            value: vehicle,
-            required: true,
-            error: fields['vehicle'],
-            onChanged: (v) => setState(() => vehicle = v),
+          ProCard(
+            title: 'Véhicule et zone',
+            icon: Icons.two_wheeler,
+            children: [
+              Select<String>(
+                'Véhicule',
+                items: ((me['vehicles'] as Map?) ?? {}).map((k, v) => MapEntry('$k', '$v')),
+                value: vehicle,
+                required: true,
+                error: fields['vehicle'],
+                onChanged: (v) => setState(() => vehicle = v),
+              ),
+              Field('Zone habituelle (commune)', controller: zone, required: true, hint: 'Ex. Cocody', error: fields['zone']),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                value: bookings,
+                activeThumbColor: C.primary,
+                onChanged: (v) => setState(() => bookings = v),
+                title: const Text('Accepter les réservations'),
+                subtitle: const Text('Recevoir aussi les demandes programmées (rappel avant l’heure prévue).'),
+              ),
+              Btn('Enregistrer', loading: saving, onPressed: save),
+            ],
           ),
-          Field('Zone habituelle (commune)', controller: zone, required: true, hint: 'Ex. Cocody', error: fields['zone']),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            value: bookings,
-            activeThumbColor: C.primary,
-            onChanged: (v) => setState(() => bookings = v),
-            title: const Text('Accepter les réservations'),
-            subtitle: const Text('Recevoir aussi les demandes programmées (rappel avant l’heure prévue).'),
-          ),
-          Btn('Enregistrer', loading: saving, onPressed: save),
-          const SizedBox(height: 16),
-          H('Pièces justificatives', trailing: locked ? const Pill('Dossier validé', tone: Tone.success) : null),
-          if (me['email_verified'] != true) const Alert('Vérifiez votre e-mail avant de déposer vos pièces.', tone: Tone.warn),
-          const Text('PDF, JPG ou PNG. La photo du visage doit être nette et récente.', style: TextStyle(color: C.muted, fontSize: 13)),
-          const SizedBox(height: 8),
-          for (final t in shown)
-            Builder(
-              builder: (_) {
-                final last = docs.cast<Map>().where((d) => d['type'] == t).firstOrNull;
-                final st = docStatus[last?['status']];
-                return Box(
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text('${types[t] ?? t}${required.contains(t) ? ' *' : ''}', style: const TextStyle(fontWeight: FontWeight.w600)),
-                            const SizedBox(height: 4),
-                            if (st != null) Pill(st.$1, tone: st.$2) else Text(missing.contains(t) ? 'Manquante' : 'Facultative', style: const TextStyle(color: C.muted)),
-                            if (last?['note'] != null) Text('${last!['note']}', style: const TextStyle(color: C.error, fontSize: 12)),
-                          ],
-                        ),
+          ProCard(
+            title: 'Pièces justificatives',
+            icon: Icons.badge_outlined,
+            trailing: locked ? const Pill('Validé', tone: Tone.success) : null,
+            children: [
+              if (me['email_verified'] != true) const Alert('Vérifiez votre e-mail avant de déposer vos pièces.', tone: Tone.warn),
+              const Text('PDF, JPG ou PNG. La photo du visage doit être nette et récente.', style: TextStyle(color: C.muted, fontSize: 13)),
+              const SizedBox(height: 8),
+              for (final t in shown)
+                Builder(
+                  builder: (_) {
+                    final last = docs.cast<Map>().where((d) => d['type'] == t).firstOrNull;
+                    final st = docStatus[last?['status']];
+                    return Container(
+                      margin: const EdgeInsets.only(top: 8),
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(color: C.bg, borderRadius: BorderRadius.circular(12)),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text('${types[t] ?? t}${required.contains(t) ? ' *' : ''}', style: const TextStyle(fontWeight: FontWeight.w600)),
+                                const SizedBox(height: 4),
+                                if (st != null) Pill(st.$1, tone: st.$2) else Text(missing.contains(t) ? 'Manquante' : 'Facultative', style: const TextStyle(color: C.muted)),
+                                if (last?['note'] != null) Text('${last!['note']}', style: const TextStyle(color: C.error, fontSize: 12)),
+                              ],
+                            ),
+                          ),
+                          if (!locked)
+                            Btn(
+                              last == null ? 'Déposer' : 'Remplacer',
+                              small: true,
+                              full: false,
+                              kind: last == null ? K.p : K.o,
+                              loading: uploading == t,
+                              onPressed: uploading == null && me['email_verified'] == true ? () => upload(t) : null,
+                            ),
+                        ],
                       ),
-                      if (!locked)
-                        Btn(
-                          last == null ? 'Déposer' : 'Remplacer',
-                          small: true,
-                          full: false,
-                          kind: last == null ? K.p : K.o,
-                          loading: uploading == t,
-                          onPressed: uploading == null && me['email_verified'] == true ? () => upload(t) : null,
-                        ),
-                    ],
-                  ),
-                );
-              },
-            ),
+                    );
+                  },
+                ),
+            ],
+          ),
         ],
       ),
     );
@@ -240,20 +286,48 @@ class NotificationsScreen extends StatelessWidget {
         },
         builder: (c, d, reload) {
           final rows = (d['data'] as List?) ?? [];
-          if (rows.isEmpty) return ListView(children: const [Empty(title: 'Aucune notification', icon: Icons.notifications_none)]);
+          if (rows.isEmpty)
+            return ListView(
+              children: const [Empty(title: 'Aucune notification', icon: Icons.notifications_none)],
+            );
           return PageBody(
             children: [
               for (final n in rows)
-                Box(
+                ProCard(
                   color: n['read_at'] == null ? C.primarySoft : C.surface,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('${n['title']}', style: const TextStyle(fontWeight: FontWeight.w600)),
-                      if (n['body'] != null) Text('${n['body']}'),
-                      Text(Fmt.dt(n['created_at']), style: const TextStyle(color: C.muted, fontSize: 12)),
-                    ],
-                  ),
+                  padding: const EdgeInsets.all(14),
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Container(
+                          width: 38,
+                          height: 38,
+                          decoration: BoxDecoration(color: n['read_at'] == null ? C.surface : C.primarySoft, borderRadius: BorderRadius.circular(10)),
+                          child: const Icon(Icons.notifications_outlined, color: C.primary, size: 20),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text('${n['title']}', style: const TextStyle(fontWeight: FontWeight.w700)),
+                              if (n['body'] != null) Padding(padding: const EdgeInsets.only(top: 2), child: Text('${n['body']}')),
+                              const SizedBox(height: 4),
+                              Text(Fmt.dt(n['created_at']), style: const TextStyle(color: C.muted, fontSize: 12)),
+                            ],
+                          ),
+                        ),
+                        if (n['read_at'] == null)
+                          Container(
+                            width: 8,
+                            height: 8,
+                            margin: const EdgeInsets.only(top: 6),
+                            decoration: const BoxDecoration(color: C.primary, shape: BoxShape.circle),
+                          ),
+                      ],
+                    ),
+                  ],
                 ),
             ],
           );

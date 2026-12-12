@@ -11,17 +11,13 @@ enum Stage { loading, out, verify, app }
 /// Session livreur : jeton (mémoire ; stockage sécurisé du système sur mobile, jamais sur le web), profil,
 /// et suivi GPS périodique tant que le livreur est en ligne ou en mission.
 class Session extends ChangeNotifier {
-  Session(this.api, {FlutterSecureStorage? storage})
-    : _store = kIsWeb ? null : (storage ?? const FlutterSecureStorage()) {
+  Session(this.api, {FlutterSecureStorage? storage}) : _store = kIsWeb ? null : (storage ?? const FlutterSecureStorage()) {
     api.onUnauthorized = () {
       _clear();
       expired = true;
       notifyListeners();
     };
-    api.onToken = (t, exp) => _store?.write(
-      key: 'l_token',
-      value: '$t|${exp?.toIso8601String() ?? ''}',
-    );
+    api.onToken = (t, exp) => _store?.write(key: 'l_token', value: '$t|${exp?.toIso8601String() ?? ''}');
   }
 
   final Api api;
@@ -29,6 +25,7 @@ class Session extends ChangeNotifier {
   Stage stage = Stage.loading;
   Map<String, dynamic> me = {};
   bool expired = false;
+
   /// Adresse masquée à laquelle le code de vérification a été envoyé.
   String? sentTo;
 
@@ -81,24 +78,14 @@ class Session extends ChangeNotifier {
     setMe(r['me'] as Map);
   }
 
-  Future<void> login(String email, String password) async => apply(
-    await api.post('/courier/auth/login', {
-      'email': email,
-      'password': password,
-      'device': kIsWeb ? 'web' : defaultTargetPlatform.name,
-    }) as Map,
-  );
+  Future<void> login(String email, String password) async =>
+      apply(await api.post('/courier/auth/login', {'email': email, 'password': password, 'device': kIsWeb ? 'web' : defaultTargetPlatform.name}) as Map);
 
   /// Passage en ligne : position GPS obligatoire (offres triées par proximité).
   Future<String?> goOnline() async {
     final p = await Gps.current();
     if (p.error != null) return p.error;
-    final r = await api.post('/courier/availability', {
-      'available': true,
-      'lat': p.lat,
-      'lng': p.lng,
-      'accuracy_m': p.accuracy,
-    }) as Map;
+    final r = await api.post('/courier/availability', {'available': true, 'lat': p.lat, 'lng': p.lng, 'accuracy_m': p.accuracy}) as Map;
     lastFix = DateTime.now();
     gpsIssue = null;
     setMe(r['me'] as Map);
@@ -129,11 +116,7 @@ class Session extends ChangeNotifier {
       return;
     }
     try {
-      await api.post('/courier/position', {
-        'lat': p.lat,
-        'lng': p.lng,
-        'accuracy_m': p.accuracy,
-      });
+      await api.post('/courier/position', {'lat': p.lat, 'lng': p.lng, 'accuracy_m': p.accuracy});
       lastFix = DateTime.now();
       gpsIssue = null;
     } on ApiError catch (e) {

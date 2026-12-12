@@ -14,10 +14,7 @@ Widget centered(List<Widget> children) => SafeArea(
       padding: const EdgeInsets.all(20),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 440),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: children,
-        ),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
       ),
     ),
   ),
@@ -29,22 +26,22 @@ class Logo extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     children: [
       Container(
-        width: 56,
-        height: 56,
+        width: 76,
+        height: 76,
         decoration: BoxDecoration(
-          gradient: const LinearGradient(colors: [C.plum, C.heroEnd]),
-          borderRadius: BorderRadius.circular(14),
+          gradient: const LinearGradient(colors: [C.plum, C.heroEnd, C.primary], begin: Alignment.bottomLeft, end: Alignment.topRight),
+          borderRadius: BorderRadius.circular(22),
+          boxShadow: [BoxShadow(color: C.primary.withValues(alpha: .3), blurRadius: 18, offset: const Offset(0, 8))],
         ),
-        child: const Icon(Icons.delivery_dining, color: Colors.white, size: 32),
+        child: const Icon(Icons.delivery_dining, color: Colors.white, size: 42),
       ),
       const SizedBox(height: 10),
       Semantics(
         header: true,
-        child: const Text(
-          'Espace livreurs',
-          style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
-        ),
+        child: const Text('Espace livreurs', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
       ),
+      const SizedBox(height: 4),
+      const Text('Livrez près de chez vous, à votre rythme.', style: TextStyle(color: C.muted)),
     ],
   );
 }
@@ -101,11 +98,7 @@ class _LoginScreenState extends State<LoginScreen> {
       ),
     );
     if (ok != true || !mounted) return;
-    await act(
-      context,
-      () => context.session.api.post('/courier/auth/forgot', {'email': c.text.trim()}),
-      success: 'Si un compte correspond, un e-mail vient de vous être envoyé.',
-    );
+    await act(context, () => context.session.api.post('/courier/auth/forgot', {'email': c.text.trim()}), success: 'Si un compte correspond, un e-mail vient de vous être envoyé.');
   }
 
   @override
@@ -144,10 +137,7 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 }
 
-const _portals = [
-  ('Vous envoyez des colis ?', 'Espace particuliers et commerçants', '/expediteur/connexion'),
-  ('Entreprise de livraison ?', 'Espace entreprises', '/pro/connexion'),
-];
+const _portals = [('Vous envoyez des colis ?', 'Espace particuliers et commerçants', '/expediteur/connexion'), ('Entreprise de livraison ?', 'Espace entreprises', '/pro/connexion')];
 
 // ---------- Inscription indépendant ----------
 class RegisterScreen extends StatefulWidget {
@@ -171,16 +161,18 @@ class _RegisterScreenState extends State<RegisterScreen> {
     });
     try {
       final s = context.session;
-      await s.apply(await s.api.post('/courier/register', {
-        'first_name': first.text.trim(),
-        'last_name': last.text.trim(),
-        'email': email.text.trim(),
-        'phone': phone.text.replaceAll(' ', ''),
-        'password': pwd.text,
-        'password_confirmation': pwd2.text,
-        'accept_terms': terms,
-        'device': 'app',
-      }) as Map);
+      await s.apply(
+        await s.api.post('/courier/register', {
+          'first_name': first.text.trim(),
+          'last_name': last.text.trim(),
+          'email': email.text.trim(),
+          'phone': phone.text.replaceAll(' ', ''),
+          'password': pwd.text,
+          'password_confirmation': pwd2.text,
+          'accept_terms': terms,
+          'device': 'app',
+        }) as Map,
+      );
     } on ApiError catch (e) {
       setState(() {
         err = e.message;
@@ -195,23 +187,33 @@ class _RegisterScreenState extends State<RegisterScreen> {
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
       title: const Text('Devenir livreur'),
-      leading: IconButton(
-        tooltip: 'Retour à la connexion',
-        icon: const Icon(Icons.arrow_back),
-        onPressed: () => context.go('/connexion'),
-      ),
+      leading: IconButton(tooltip: 'Retour à la connexion', icon: const Icon(Icons.arrow_back), onPressed: () => context.go('/connexion')),
     ),
     body: AutofillGroup(
       child: centered([
-        const Alert(
-          'Après l’inscription : vérification de l’e-mail, choix du véhicule et dépôt des pièces (identité, photo du visage…). Votre dossier est ensuite validé par la plateforme.',
-        ),
+        const Alert('Après l’inscription : vérification de l’e-mail, choix du véhicule et dépôt des pièces (identité, photo du visage…). Votre dossier est ensuite validé par la plateforme.'),
         if (err != null) Alert(err!, tone: Tone.error),
         Field('Prénom', controller: first, required: true, error: fields['first_name'], autofill: const [AutofillHints.givenName]),
         Field('Nom', controller: last, required: true, error: fields['last_name'], autofill: const [AutofillHints.familyName]),
-        Field('Téléphone', controller: phone, required: true, keyboard: TextInputType.phone, help: '+225 suivi de 10 chiffres', error: fields['phone'], autofill: const [AutofillHints.telephoneNumber]),
+        Field(
+          'Téléphone',
+          controller: phone,
+          required: true,
+          keyboard: TextInputType.phone,
+          help: '+225 suivi de 10 chiffres',
+          error: fields['phone'],
+          autofill: const [AutofillHints.telephoneNumber],
+        ),
         Field('E-mail', controller: email, required: true, keyboard: TextInputType.emailAddress, error: fields['email'], autofill: const [AutofillHints.email]),
-        Field('Mot de passe', controller: pwd, required: true, password: true, help: '12 caractères minimum, majuscule, minuscule et chiffre', error: fields['password'], autofill: const [AutofillHints.newPassword]),
+        Field(
+          'Mot de passe',
+          controller: pwd,
+          required: true,
+          password: true,
+          help: '12 caractères minimum, majuscule, minuscule et chiffre',
+          error: fields['password'],
+          autofill: const [AutofillHints.newPassword],
+        ),
         Field('Confirmer le mot de passe', controller: pwd2, required: true, password: true, error: fields['password_confirmation']),
         CheckboxListTile(
           value: terms,
@@ -277,10 +279,7 @@ class _VerifyScreenState extends State<VerifyScreen> {
       body: centered([
         const Logo(),
         const SizedBox(height: 24),
-        Text(
-          'Un code à 6 chiffres a été envoyé à ${s.sentTo ?? s.me['email'] ?? 'votre adresse e-mail'}.',
-          textAlign: TextAlign.center,
-        ),
+        Text('Un code à 6 chiffres a été envoyé à ${s.sentTo ?? s.me['email'] ?? 'votre adresse e-mail'}.', textAlign: TextAlign.center),
         const SizedBox(height: 16),
         if (err != null) Alert(err!, tone: Tone.error),
         Field('Code de vérification', controller: code, keyboard: TextInputType.number, autofill: const [AutofillHints.oneTimeCode]),

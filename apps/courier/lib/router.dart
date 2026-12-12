@@ -39,26 +39,44 @@ GoRouter buildRouter(Session s) => GoRouter(
     }
   },
   routes: [
-    GoRoute(path: '/chargement', builder: (c, st) => const Scaffold(body: Center(child: CircularProgressIndicator(color: C.primary)))),
+    GoRoute(
+      path: '/chargement',
+      builder: (c, st) => const Scaffold(
+        body: Center(child: CircularProgressIndicator(color: C.primary)),
+      ),
+    ),
     GoRoute(path: '/connexion', builder: (c, st) => const LoginScreen()),
     GoRoute(path: '/inscription', builder: (c, st) => const RegisterScreen()),
     GoRoute(path: '/verification', builder: (c, st) => const VerifyScreen()),
     StatefulShellRoute.indexedStack(
       builder: (c, st, shell) => HomeShell(shell: shell),
       branches: [
-        StatefulShellBranch(routes: [GoRoute(path: '/accueil', builder: (c, st) => const HomeScreen())]),
-        StatefulShellBranch(routes: [GoRoute(path: '/missions', builder: (c, st) => const MissionsScreen())]),
-        StatefulShellBranch(routes: [GoRoute(path: '/gains', builder: (c, st) => const EarningsScreen())]),
-        StatefulShellBranch(routes: [GoRoute(path: '/compte', builder: (c, st) => const AccountScreen())]),
+        StatefulShellBranch(
+          routes: [GoRoute(path: '/accueil', builder: (c, st) => const HomeScreen())],
+        ),
+        StatefulShellBranch(
+          routes: [GoRoute(path: '/missions', builder: (c, st) => const MissionsScreen())],
+        ),
+        StatefulShellBranch(
+          routes: [GoRoute(path: '/gains', builder: (c, st) => const EarningsScreen())],
+        ),
+        StatefulShellBranch(
+          routes: [GoRoute(path: '/compte', builder: (c, st) => const AccountScreen())],
+        ),
       ],
     ),
-    GoRoute(path: '/missions/:id', builder: (c, st) => MissionScreen(id: st.pathParameters['id']!)),
+    GoRoute(
+      path: '/missions/:id',
+      builder: (c, st) => MissionScreen(id: st.pathParameters['id']!),
+    ),
     GoRoute(path: '/dossier', builder: (c, st) => const DossierScreen()),
     GoRoute(path: '/notifications', builder: (c, st) => const NotificationsScreen()),
   ],
   errorBuilder: (c, st) => Scaffold(
     appBar: AppBar(title: const Text('Page introuvable')),
-    body: Center(child: TextButton(onPressed: () => c.go('/accueil'), child: const Text('Retour à l’accueil'))),
+    body: Center(
+      child: TextButton(onPressed: () => c.go('/accueil'), child: const Text('Retour à l’accueil')),
+    ),
   ),
 );
 
@@ -70,33 +88,69 @@ class HomeShell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const tabs = [
-      (Icons.radar_outlined, Icons.radar, 'Accueil'),
+      (Icons.home_outlined, Icons.home_rounded, 'Accueil'),
       (Icons.route_outlined, Icons.route, 'Missions'),
-      (Icons.payments_outlined, Icons.payments, 'Gains'),
+      (Icons.account_balance_wallet_outlined, Icons.account_balance_wallet, 'Gains'),
       (Icons.person_outline, Icons.person, 'Compte'),
     ];
+    final active = SessionScope.of(context).activeMission != null;
     return Scaffold(
       body: shell,
-      bottomNavigationBar: NavigationBarTheme(
-        data: NavigationBarThemeData(
-          backgroundColor: C.surface,
-          indicatorColor: C.primarySoft,
-          height: 64,
-          labelTextStyle: WidgetStateProperty.resolveWith(
-            (st) => TextStyle(
-              fontSize: 12,
-              color: st.contains(WidgetState.selected) ? C.primaryDark : C.muted,
-              fontWeight: st.contains(WidgetState.selected) ? FontWeight.w700 : FontWeight.w500,
+      bottomNavigationBar: Container(
+        decoration: const BoxDecoration(
+          color: C.surface,
+          border: Border(top: BorderSide(color: C.border)),
+          boxShadow: [BoxShadow(color: Color(0x0F000000), blurRadius: 10, offset: Offset(0, -2))],
+        ),
+        child: SafeArea(
+          top: false,
+          child: SizedBox(
+            height: 64,
+            child: Row(
+              children: [
+                for (var i = 0; i < tabs.length; i++)
+                  Expanded(
+                    child: Semantics(
+                      selected: i == shell.currentIndex,
+                      button: true,
+                      label: tabs[i].$3,
+                      child: InkWell(
+                        onTap: () => shell.goBranch(i, initialLocation: i == shell.currentIndex),
+                        child: Column(
+                          children: [
+                            AnimatedContainer(
+                              duration: const Duration(milliseconds: 200),
+                              height: 3,
+                              width: i == shell.currentIndex ? 36 : 0,
+                              decoration: const BoxDecoration(
+                                color: C.primary,
+                                borderRadius: BorderRadius.vertical(bottom: Radius.circular(3)),
+                              ),
+                            ),
+                            const Spacer(),
+                            Badge(
+                              isLabelVisible: i == 1 && active,
+                              smallSize: 8,
+                              backgroundColor: C.primary,
+                              child: Icon(i == shell.currentIndex ? tabs[i].$2 : tabs[i].$1, size: 26, color: i == shell.currentIndex ? C.primary : C.muted),
+                            ),
+                            const SizedBox(height: 4),
+                            ExcludeSemantics(
+                              child: Text(
+                                tabs[i].$3,
+                                maxLines: 1,
+                                style: TextStyle(fontSize: 12.5, fontWeight: i == shell.currentIndex ? FontWeight.w800 : FontWeight.w500, color: i == shell.currentIndex ? C.primary : C.muted),
+                              ),
+                            ),
+                            const Spacer(),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
             ),
           ),
-        ),
-        child: NavigationBar(
-          selectedIndex: shell.currentIndex,
-          onDestinationSelected: (i) => shell.goBranch(i, initialLocation: i == shell.currentIndex),
-          destinations: [
-            for (final t in tabs)
-              NavigationDestination(icon: Icon(t.$1, color: C.muted), selectedIcon: Icon(t.$2, color: C.primary), label: t.$3),
-          ],
         ),
       ),
     );

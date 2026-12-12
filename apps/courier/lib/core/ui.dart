@@ -19,8 +19,7 @@ class Fmt {
 
   static String xof(num? v) => '${int_(v)} F CFA';
   static String two(int n) => n.toString().padLeft(2, '0');
-  static DateTime? parse(dynamic v) =>
-      v == null ? null : DateTime.tryParse('$v')?.toLocal();
+  static DateTime? parse(dynamic v) => v == null ? null : DateTime.tryParse('$v')?.toLocal();
   static String date(dynamic v) {
     final d = parse(v);
     return d == null ? '—' : '${two(d.day)}/${two(d.month)}/${d.year}';
@@ -28,9 +27,7 @@ class Fmt {
 
   static String dt(dynamic v) {
     final d = parse(v);
-    return d == null
-        ? '—'
-        : '${two(d.day)}/${two(d.month)}/${d.year} ${two(d.hour)}:${two(d.minute)}';
+    return d == null ? '—' : '${two(d.day)}/${two(d.month)}/${d.year} ${two(d.hour)}:${two(d.minute)}';
   }
 
   static String time(dynamic v) {
@@ -45,16 +42,7 @@ class Fmt {
 enum K { p, o, t, g, r }
 
 class Btn extends StatelessWidget {
-  const Btn(
-    this.label, {
-    super.key,
-    this.onPressed,
-    this.kind = K.p,
-    this.loading = false,
-    this.icon,
-    this.full = true,
-    this.small = false,
-  });
+  const Btn(this.label, {super.key, this.onPressed, this.kind = K.p, this.loading = false, this.icon, this.full = true, this.small = false});
   final String label;
   final VoidCallback? onPressed;
   final K kind;
@@ -74,21 +62,11 @@ class Btn extends StatelessWidget {
       K.t => (Colors.transparent, C.primaryDark, BorderSide.none),
     };
     final child = loading
-        ? SizedBox(
-            width: 20,
-            height: 20,
-            child: CircularProgressIndicator(
-              strokeWidth: 2,
-              color: kind == K.o || kind == K.t ? C.primary : Colors.white,
-            ),
-          )
+        ? SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: kind == K.o || kind == K.t ? C.primary : Colors.white))
         : Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (icon != null) ...[
-                Icon(icon, size: 18),
-                const SizedBox(width: 8),
-              ],
+              if (icon != null) ...[Icon(icon, size: 18), const SizedBox(width: 8)],
               Flexible(
                 child: Text(
                   label,
@@ -101,17 +79,12 @@ class Btn extends StatelessWidget {
     final btn = TextButton(
       onPressed: enabled ? onPressed : null,
       style: TextButton.styleFrom(
-        backgroundColor: enabled
-            ? bg
-            : (kind == K.t ? Colors.transparent : C.disabled),
+        backgroundColor: enabled ? bg : (kind == K.t ? Colors.transparent : C.disabled),
         foregroundColor: fg,
         disabledForegroundColor: C.muted,
         minimumSize: Size(small ? 44 : 48, small ? 40 : 52),
         padding: EdgeInsets.symmetric(horizontal: small ? 12 : 18),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(10),
-          side: enabled ? side : BorderSide.none,
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10), side: enabled ? side : BorderSide.none),
       ),
       child: child,
     );
@@ -168,10 +141,7 @@ class _FieldState extends State<Field> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           ExcludeSemantics(
-            child: Text(
-              widget.required ? '${widget.label} *' : widget.label,
-              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
-            ),
+            child: Text(widget.required ? '${widget.label} *' : widget.label, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
           ),
           const SizedBox(height: 6),
           Semantics(
@@ -193,14 +163,8 @@ class _FieldState extends State<Field> {
                 helperMaxLines: 3,
                 suffixIcon: widget.password
                     ? IconButton(
-                        tooltip: hide
-                            ? 'Afficher le mot de passe'
-                            : 'Masquer le mot de passe',
-                        icon: Icon(
-                          hide
-                              ? Icons.visibility_outlined
-                              : Icons.visibility_off_outlined,
-                        ),
+                        tooltip: hide ? 'Afficher le mot de passe' : 'Masquer le mot de passe',
+                        icon: Icon(hide ? Icons.visibility_outlined : Icons.visibility_off_outlined),
                         onPressed: () => setState(() => hide = !hide),
                       )
                     : null,
@@ -214,16 +178,7 @@ class _FieldState extends State<Field> {
 }
 
 class Select<T> extends StatelessWidget {
-  const Select(
-    this.label, {
-    super.key,
-    required this.items,
-    required this.value,
-    required this.onChanged,
-    this.error,
-    this.required = false,
-    this.hint,
-  });
+  const Select(this.label, {super.key, required this.items, required this.value, required this.onChanged, this.error, this.required = false, this.hint});
   final String label;
   final Map<T, String> items;
   final T? value;
@@ -240,10 +195,7 @@ class Select<T> extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           ExcludeSemantics(
-            child: Text(
-              required ? '$label *' : label,
-              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
-            ),
+            child: Text(required ? '$label *' : label, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
           ),
           const SizedBox(height: 6),
           Semantics(
@@ -273,15 +225,7 @@ class Select<T> extends StatelessWidget {
 
 /// Bouton de choix [A] : carte sélectionnable.
 class Choice extends StatelessWidget {
-  const Choice({
-    super.key,
-    required this.title,
-    this.subtitle,
-    required this.selected,
-    required this.onTap,
-    this.trailing,
-    this.enabled = true,
-  });
+  const Choice({super.key, required this.title, this.subtitle, required this.selected, required this.onTap, this.trailing, this.enabled = true});
   final String title;
   final String? subtitle;
   final bool selected;
@@ -307,18 +251,11 @@ class Choice extends StatelessWidget {
                 ? C.primarySoft
                 : C.surface,
             borderRadius: BorderRadius.circular(10),
-            border: Border.all(
-              color: selected ? C.primary : C.border,
-              width: selected ? 2 : 1,
-            ),
+            border: Border.all(color: selected ? C.primary : C.border, width: selected ? 2 : 1),
           ),
           child: Row(
             children: [
-              Icon(
-                selected ? Icons.radio_button_checked : Icons.radio_button_off,
-                color: selected ? C.primary : C.muted,
-                size: 20,
-              ),
+              Icon(selected ? Icons.radio_button_checked : Icons.radio_button_off, color: selected ? C.primary : C.muted, size: 20),
               const SizedBox(width: 10),
               Expanded(
                 child: Column(
@@ -326,16 +263,9 @@ class Choice extends StatelessWidget {
                   children: [
                     Text(
                       title,
-                      style: TextStyle(
-                        fontWeight: FontWeight.w600,
-                        color: enabled ? C.text : C.muted,
-                      ),
+                      style: TextStyle(fontWeight: FontWeight.w600, color: enabled ? C.text : C.muted),
                     ),
-                    if (subtitle != null)
-                      Text(
-                        subtitle!,
-                        style: const TextStyle(color: C.muted, fontSize: 13),
-                      ),
+                    if (subtitle != null) Text(subtitle!, style: const TextStyle(color: C.muted, fontSize: 13)),
                   ],
                 ),
               ),
@@ -350,12 +280,7 @@ class Choice extends StatelessWidget {
 
 /// Filtres [F] : puces.
 class Chips<T> extends StatelessWidget {
-  const Chips({
-    super.key,
-    required this.items,
-    required this.value,
-    required this.onChanged,
-  });
+  const Chips({super.key, required this.items, required this.value, required this.onChanged});
   final Map<T, String> items;
   final T value;
   final ValueChanged<T> onChanged;
@@ -376,12 +301,7 @@ class Chips<T> extends StatelessWidget {
                 selectedColor: C.primarySoft,
                 backgroundColor: C.surface,
                 side: BorderSide(color: e.key == value ? C.primary : C.border),
-                labelStyle: TextStyle(
-                  color: e.key == value ? C.plum : C.text,
-                  fontWeight: e.key == value
-                      ? FontWeight.w600
-                      : FontWeight.w400,
-                ),
+                labelStyle: TextStyle(color: e.key == value ? C.plum : C.text, fontWeight: e.key == value ? FontWeight.w600 : FontWeight.w400),
                 onSelected: (_) => onChanged(e.key),
               ),
             ),
@@ -393,14 +313,7 @@ class Chips<T> extends StatelessWidget {
 
 // ---------- Surfaces ----------
 class Box extends StatelessWidget {
-  const Box({
-    super.key,
-    required this.child,
-    this.onTap,
-    this.padding = const EdgeInsets.all(16),
-    this.color = C.surface,
-    this.margin = const EdgeInsets.only(bottom: 12),
-  });
+  const Box({super.key, required this.child, this.onTap, this.padding = const EdgeInsets.all(16), this.color = C.surface, this.margin = const EdgeInsets.only(bottom: 12)});
   final Widget child;
   final VoidCallback? onTap;
   final EdgeInsets padding;
@@ -412,23 +325,17 @@ class Box extends StatelessWidget {
     padding: margin,
     child: Material(
       color: color,
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(16),
       child: InkWell(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(16),
         onTap: onTap,
         child: Container(
           width: double.infinity,
           padding: padding,
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(16),
             border: Border.all(color: C.border),
-            boxShadow: const [
-              BoxShadow(
-                color: Color(0x08000000),
-                blurRadius: 4,
-                offset: Offset(0, 1),
-              ),
-            ],
+            boxShadow: const [BoxShadow(color: Color(0x0A000000), blurRadius: 8, offset: Offset(0, 2))],
           ),
           child: child,
         ),
@@ -458,10 +365,7 @@ class Pill extends StatelessWidget {
     final (bg, fg, ic) = toneOf(tone);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(20),
-      ),
+      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(20)),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -469,11 +373,7 @@ class Pill extends StatelessWidget {
           const SizedBox(width: 4),
           Text(
             label,
-            style: TextStyle(
-              color: fg,
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-            ),
+            style: TextStyle(color: fg, fontSize: 12, fontWeight: FontWeight.w600),
           ),
         ],
       ),
@@ -493,10 +393,7 @@ class Alert extends StatelessWidget {
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(10),
-      ),
+      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(10)),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -537,13 +434,9 @@ class Kpi extends StatelessWidget {
         FittedBox(
           fit: BoxFit.scaleDown,
           alignment: Alignment.centerLeft,
-          child: Text(
-            value,
-            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
-          ),
+          child: Text(value, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
         ),
-        if (hint != null)
-          Text(hint!, style: const TextStyle(color: C.muted, fontSize: 12)),
+        if (hint != null) Text(hint!, style: const TextStyle(color: C.muted, fontSize: 12)),
       ],
     ),
   );
@@ -583,10 +476,7 @@ class H extends StatelessWidget {
         Expanded(
           child: Semantics(
             header: true,
-            child: Text(
-              text,
-              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-            ),
+            child: Text(text, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
           ),
         ),
         ?trailing,
@@ -616,9 +506,7 @@ class KV extends StatelessWidget {
           child: Text(
             v,
             textAlign: TextAlign.right,
-            style: TextStyle(
-              fontWeight: bold ? FontWeight.w700 : FontWeight.w500,
-            ),
+            style: TextStyle(fontWeight: bold ? FontWeight.w700 : FontWeight.w500),
           ),
         ),
       ],
@@ -627,13 +515,7 @@ class KV extends StatelessWidget {
 }
 
 class Empty extends StatelessWidget {
-  const Empty({
-    super.key,
-    required this.title,
-    this.text,
-    this.icon = Icons.inbox_outlined,
-    this.action,
-  });
+  const Empty({super.key, required this.title, this.text, this.icon = Icons.inbox_outlined, this.action});
   final String title;
   final String? text;
   final IconData icon;
@@ -664,8 +546,7 @@ class Empty extends StatelessWidget {
               style: const TextStyle(color: C.muted),
             ),
           ),
-        if (action != null)
-          Padding(padding: const EdgeInsets.only(top: 14), child: action),
+        if (action != null) Padding(padding: const EdgeInsets.only(top: 14), child: action),
       ],
     ),
   );
@@ -678,25 +559,15 @@ class ErrorView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final offline =
-        error is ApiError &&
-        ((error as ApiError).code == 'offline' ||
-            (error as ApiError).code == 'timeout');
+    final offline = error is ApiError && ((error as ApiError).code == 'offline' || (error as ApiError).code == 'timeout');
     return Padding(
       padding: const EdgeInsets.all(24),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(
-            offline ? Icons.wifi_off : Icons.error_outline,
-            color: C.error,
-            size: 40,
-          ),
+          Icon(offline ? Icons.wifi_off : Icons.error_outline, color: C.error, size: 40),
           const SizedBox(height: 10),
-          Text(
-            error is ApiError ? '$error' : 'Une erreur est survenue.',
-            textAlign: TextAlign.center,
-          ),
+          Text(error is ApiError ? '$error' : 'Une erreur est survenue.', textAlign: TextAlign.center),
           const SizedBox(height: 14),
           Btn('Réessayer', kind: K.o, full: false, onPressed: onRetry),
         ],
@@ -718,10 +589,7 @@ class Skeleton extends StatelessWidget {
         (i) => Container(
           margin: const EdgeInsets.only(bottom: 12),
           height: i == 0 ? 90 : 64,
-          decoration: BoxDecoration(
-            color: C.disabled,
-            borderRadius: BorderRadius.circular(12),
-          ),
+          decoration: BoxDecoration(color: C.disabled, borderRadius: BorderRadius.circular(12)),
         ),
       ),
     ),
@@ -730,22 +598,12 @@ class Skeleton extends StatelessWidget {
 
 /// Chargement asynchrone : squelette, erreur avec « Réessayer », tirer pour actualiser.
 class Loader extends StatefulWidget {
-  const Loader({
-    super.key,
-    required this.load,
-    required this.builder,
-    this.padding = const EdgeInsets.all(16),
-    this.refreshPath,
-  });
+  const Loader({super.key, required this.load, required this.builder, this.padding = const EdgeInsets.all(16), this.refreshPath});
+
   /// Onglet racine : recharge quand l'utilisateur revient sur ce chemin.
   final String? refreshPath;
   final Future<dynamic> Function() load;
-  final Widget Function(
-    BuildContext context,
-    dynamic data,
-    Future<void> Function() reload,
-  )
-  builder;
+  final Widget Function(BuildContext context, dynamic data, Future<void> Function() reload) builder;
   final EdgeInsets padding;
 
   @override
@@ -821,10 +679,8 @@ class LoaderState extends State<Loader> {
 
   @override
   Widget build(BuildContext context) {
-    if (loading && data == null)
-      return ListView(padding: widget.padding, children: const [Skeleton()]);
-    if (error != null && data == null)
-      return ListView(children: [ErrorView(error!, onRetry: reload)]);
+    if (loading && data == null) return ListView(padding: widget.padding, children: const [Skeleton()]);
+    if (error != null && data == null) return ListView(children: [ErrorView(error!, onRetry: reload)]);
     return RefreshIndicator(
       color: C.primary,
       onRefresh: reload,
@@ -837,10 +693,7 @@ class LoaderState extends State<Loader> {
                 dense: true,
                 leading: const Icon(Icons.wifi_off, color: C.warn),
                 title: Text('$error'),
-                trailing: TextButton(
-                  onPressed: reload,
-                  child: const Text('Réessayer'),
-                ),
+                trailing: TextButton(onPressed: reload, child: const Text('Réessayer')),
               ),
             ),
           Expanded(child: widget.builder(context, data, reload)),
@@ -854,32 +707,19 @@ class LoaderState extends State<Loader> {
 void toast(BuildContext context, String msg, {bool error = false}) {
   ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
-    ..showSnackBar(
-      SnackBar(content: Text(msg), backgroundColor: error ? C.error : C.text),
-    );
+    ..showSnackBar(SnackBar(content: Text(msg), backgroundColor: error ? C.error : C.text));
 }
 
-Future<bool> confirm(
-  BuildContext context, {
-  required String title,
-  required String body,
-  String ok = 'Confirmer',
-  bool danger = true,
-}) async {
+Future<bool> confirm(BuildContext context, {required String title, required String body, String ok = 'Confirmer', bool danger = true}) async {
   final r = await showDialog<bool>(
     context: context,
     builder: (c) => AlertDialog(
       title: Text(title),
       content: Text(body),
       actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(c, false),
-          child: const Text('Annuler'),
-        ),
+        TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Annuler')),
         FilledButton(
-          style: FilledButton.styleFrom(
-            backgroundColor: danger ? C.error : C.primary,
-          ),
+          style: FilledButton.styleFrom(backgroundColor: danger ? C.error : C.primary),
           onPressed: () => Navigator.pop(c, true),
           child: Text(ok),
         ),
@@ -890,12 +730,7 @@ Future<bool> confirm(
 }
 
 /// Exécute une action et affiche l'erreur ; renvoie null si échec.
-Future<T?> act<T>(
-  BuildContext context,
-  Future<T> Function() f, {
-  String? success,
-  void Function(ApiError e)? onError,
-}) async {
+Future<T?> act<T>(BuildContext context, Future<T> Function() f, {String? success, void Function(ApiError e)? onError}) async {
   try {
     final r = await f();
     if (success != null && context.mounted) toast(context, success);
@@ -909,22 +744,14 @@ Future<T?> act<T>(
 
 Tone shipmentTone(String? s) => switch (s) {
   'DELIVERED' => Tone.success,
-  'FAILED_ATTEMPT' ||
-  'RETURN_PENDING' ||
-  'RETURNING' ||
-  'RETURNED' => Tone.warn,
+  'FAILED_ATTEMPT' || 'RETURN_PENDING' || 'RETURNING' || 'RETURNED' => Tone.warn,
   'CANCELLED' => Tone.error,
   'CONFIRMED' || 'SEARCHING' || 'AWAITING_PAYMENT' => Tone.neutral,
   _ => Tone.info,
 };
 
 class PageBody extends StatelessWidget {
-  const PageBody({
-    super.key,
-    required this.children,
-    this.padding = const EdgeInsets.all(16),
-    this.bottom,
-  });
+  const PageBody({super.key, required this.children, this.padding = const EdgeInsets.all(16), this.bottom});
   final List<Widget> children;
   final EdgeInsets padding;
   final Widget? bottom;
@@ -937,11 +764,7 @@ class PageBody extends StatelessWidget {
           alignment: Alignment.topCenter,
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 760),
-            child: ListView(
-              padding: padding,
-              physics: const AlwaysScrollableScrollPhysics(),
-              children: children,
-            ),
+            child: ListView(padding: padding, physics: const AlwaysScrollableScrollPhysics(), children: children),
           ),
         ),
       ),
@@ -955,10 +778,7 @@ class PageBody extends StatelessWidget {
             ),
             padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
             child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 760),
-                child: bottom!,
-              ),
+              child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 760), child: bottom!),
             ),
           ),
         ),
