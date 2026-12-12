@@ -39,6 +39,12 @@ fake_stop() { pkill -f "python3 - 500" ; pkill -f "python3 - 429"; sleep 2; }
 tokens() { (cd "$GITHUB_WORKSPACE" && php artisan tinker --execute="echo DB::table('personal_access_tokens')->where('name','like','$P:%')->count();" 2>/dev/null | tail -1); }
 
 adb logcat -c
+# émulateur sur runner 2 cœurs : pas de dialogues « ne répond pas », temps de chauffe
+adb shell settings put global hide_error_dialogs 1
+adb shell settings put global anr_show_background 0 > /dev/null 2>&1
+adb shell settings put system screen_off_timeout 2147483647
+adb shell svc power stayon true
+sleep 60; adb shell input keyevent KEYCODE_HOME; sleep 10
 backend_start
 
 # ---------- Version précédente (android-18) : reproduction de la cause racine, puis mise à jour ----------

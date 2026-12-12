@@ -51,8 +51,25 @@ def center(n):
     return (a + c) // 2, (b + d) // 2
 
 
+ANR = ("isn't responding", "ne répond pas")
+
+
+def dismiss(root):
+    """Ferme un dialogue système « ne répond pas » (émulateur lent) : bouton Attendre."""
+    if root is None:
+        return root
+    if any(a in label(n) for n in root.iter('node') for a in ANR):
+        for n in root.iter('node'):
+            if label(n) in ('Wait', 'Attendre'):
+                x, y = center(n)
+                adb('shell', 'input', 'tap', str(x), str(y))
+                time.sleep(2)
+                return dump()
+    return root
+
+
 def state(pkg):
-    root = dump()
+    root = dismiss(dump())
     all_ = ' | '.join(label(n) for n in nodes(root))
     if 'Mot de passe oublié' in all_ and 'Se connecter' in all_:
         return 'login'
@@ -90,7 +107,7 @@ def login(pkg, email, pw):
     if wait(pkg, {'login'}, 60) != 'login':
         print('pas d\'écran de connexion')
         return 1
-    root = dump()
+    root = dismiss(dump())
     edits = [n for n in nodes(root, pkg) if n.get('class') == 'android.widget.EditText']
     if len(edits) < 2:
         print('champs introuvables')
@@ -140,7 +157,7 @@ def logout(pkg):
 if __name__ == '__main__':
     cmd, pkg = sys.argv[1], sys.argv[2]
     if cmd == 'screen':
-        print(' | '.join(label(n) for n in nodes(dump()) if label(n)))
+        print(' | '.join(label(n) for n in nodes(dismiss(dump())) if label(n)))
     elif cmd == 'state':
         print(state(pkg))
     elif cmd == 'wait':
