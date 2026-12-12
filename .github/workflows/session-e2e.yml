@@ -84,7 +84,10 @@ jobs:
               flutter pub get > /dev/null
               flutter build apk --release --dart-define=API_BASE=http://10.0.2.2:8000 --build-number=$2
               cp build/app/outputs/flutter-apk/app-release.apk "$RUNNER_TEMP/apk/$3.apk"
-              rm -f android/key.properties )
+              rm -f android/key.properties
+              # mémoire du runner : arrêter les démons Gradle/Kotlin avant la build suivante et l'émulateur
+              (cd android && ./gradlew --stop > /dev/null 2>&1 || true)
+              pkill -f KotlinCompileDaemon || true; pkill -f GradleDaemon || true; sleep 2; free -m | sed -n 2p )
           }
           git worktree add "$RUNNER_TEMP/old" "$OLD_REF"
           build "$RUNNER_TEMP/old" 100 old
