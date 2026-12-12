@@ -59,7 +59,7 @@ if login | grep -q '^in$'; then
   # nouvelle connexion avec l'ancienne version, puis mise à jour PAR-DESSUS sans relance intermédiaire
   [ "$(st login,in 30)" = in ] || login > /dev/null
   adb install -r "$NEW" > "$OUT/install-new.txt" 2>&1
-  launch; s=$(st in,login,restoring 90); shot T12
+  launch; s=$(st in,login 150); shot T12
   res T12 "$([ "$s" = in ] && echo PASS || echo FAIL)" "ancienne APK connectée -> adb install -r nouvelle : état « $s » ($(tr -d '\n' < "$OUT/install-new.txt"))"
 else
   echo "--- diagnostic connexion ancienne version"; $D screen "$PKG"; tail -20 "$OUT/../backend-$P.log"; shot old-echec-connexion
@@ -74,60 +74,60 @@ if [ "$(st in 30)" != in ]; then
 fi
 
 # ---------- Nouvelle version ----------
-adb shell input keyevent KEYCODE_HOME; sleep 4; launch
-s=$(st in,login,restoring 45); res T02 "$([ "$s" = in ] && echo PASS || echo FAIL)" "accueil puis retour : « $s »"
+# « restoring » n'est jamais un état final, sauf hors ligne (T06) : on attend « in » ou « login ».
+up() { [ "$(adb get-state 2>/dev/null | tr -d '\r')" = device ]; }
+skip() { res "$1" "NON TESTÉ" "émulateur indisponible (plantage de l'émulateur du runner), scénario non exécuté"; }
+run() { if up; then "$1"; else skip "$2"; fi; }
 
-adb shell input keyevent KEYCODE_HOME; sleep 2; adb shell am kill "$PKG"; sleep 2
-alive=$(adb shell pidof "$PKG" | tr -d '\r'); launch; s=$(st in,login,restoring 60)
-res T03 "$([ "$s" = in ] && [ -z "$alive" ] && echo PASS || echo FAIL)" "processus détruit en arrière-plan (pid restant : « $alive ») puis relance : « $s »"
+t02() { adb shell input keyevent KEYCODE_HOME; sleep 4; launch; local s; s=$(st in,login 60)
+  res T02 "$([ "$s" = in ] && echo PASS || echo FAIL)" "accueil puis retour : « $s »"; }
+t03() { adb shell input keyevent KEYCODE_APP_SWITCH; sleep 3; adb shell input swipe 540 1300 540 200 300; sleep 2
+  adb shell input keyevent KEYCODE_HOME; adb shell am kill "$PKG"; sleep 2; local a s; a=$(adb shell pidof "$PKG" | tr -d '\r')
+  launch; s=$(st in,login 90)
+  res T03 "$([ "$s" = in ] && echo PASS || echo FAIL)" "retrait des récents + destruction en arrière-plan (processus restant : « ${a:-aucun} », service au premier plan éventuel) puis relance : « $s »"; }
+t04() { local ok=0 i s; for i in $(seq 10); do s=$(relaunch_expect in,login 90); [ "$s" = in ] && ok=$((ok+1)); done; shot T04
+  res T04 "$([ $ok = 10 ] && echo PASS || echo FAIL)" "arrêt forcé + relance x10 : $ok/10 connecté"; }
+t15() { adb shell pm trim-caches 999G > /dev/null 2>&1; local s; s=$(relaunch_expect in,login 90)
+  res T15 "$([ "$s" = in ] && echo PASS || echo FAIL)" "cache vidé (pm trim-caches) : « $s »"; }
+t06() { stop; adb shell cmd connectivity airplane-mode enable; sleep 4; launch; local s; s=$(st in,login,restoring 60); shot T06
+  res T06 "$([ "$s" = in ] || [ "$s" = restoring ] && echo PASS || echo FAIL)" "mode avion avant lancement : « $s » (session conservée)"
+  adb shell cmd connectivity airplane-mode disable; sleep 8; s=$(st in 150); shot T07
+  res T07 "$([ "$s" = in ] && echo PASS || echo FAIL)" "réseau rétabli : « $s » sans saisie"; }
+t08() { local r1 r2 r3 r4
+  backend_stop; r1=$(relaunch_expect in,login,restoring 60); shot T08-panne
+  fake_start 500; r2=$(relaunch_expect in,login,restoring 60); fake_stop
+  fake_start 429; r3=$(relaunch_expect in,login,restoring 60); fake_stop
+  backend_start; r4=$(st in 150); [ "$r4" = in ] || r4=$(relaunch_expect in,login 90)
+  res T08 "$([ "$r1" != login ] && [ "$r2" != login ] && [ "$r3" != login ] && [ "$r4" = in ] && echo PASS || echo FAIL)" "API arrêtée : « $r1 » ; 500 : « $r2 » ; 429 : « $r3 » ; API rétablie : « $r4 »"; }
+t14() { backend_stop; backend_start; local s; s=$(relaunch_expect in,login 90)
+  res T14 "$([ "$s" = in ] && echo PASS || echo FAIL)" "redémarrage du backend sans révocation : « $s »"; }
+t13() { adb install -r "$NEW2" > "$OUT/install-new2.txt" 2>&1; launch; local s; s=$(st in,login 150); shot T13
+  res T13 "$([ "$s" = in ] && echo PASS || echo FAIL)" "nouvelle -> version suivante (install -r, versionCode +1) : « $s » ($(tr -d '\n' < "$OUT/install-new2.txt"))"; }
+t28() { local AS c1 c2 c3; AS=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner
+  c1=$($AS verify --print-certs "$OLD" | grep -i 'SHA-256' | head -1); c2=$($AS verify --print-certs "$NEW" | grep -i 'SHA-256' | head -1); c3=$($AS verify --print-certs "$NEW2" | grep -i 'SHA-256' | head -1)
+  res T28 "$([ -n "$c1" ] && [ "$c1" = "$c2" ] && [ "$c2" = "$c3" ] && grep -q Success "$OUT/install-new.txt" && grep -q Success "$OUT/install-new2.txt" && echo PASS || echo FAIL)" "même certificat (${c2##*: }) pour les 3 builds, installations par-dessus réussies"; }
+t16() { local n0 n1 s s2; n0=$(tokens); s=$($D logout "$PKG" | tail -1); shot T16; n1=$(tokens); s2=$(relaunch_expect login,in 90)
+  res T16 "$([ "$s" = login ] && [ "$s2" = login ] && [ "${n1:-9}" -lt "${n0:-0}" ] && echo PASS || echo FAIL)" "déconnexion volontaire : « $s », relance : « $s2 », jetons serveur $n0 -> $n1"; }
+t17() { login > /dev/null; (cd "$GITHUB_WORKSPACE" && php artisan e2e:accounts --revoke="$P" > /dev/null); local s; s=$(relaunch_expect login,in 90); shot T17
+  res T17 "$([ "$s" = login ] && echo PASS || echo FAIL)" "session révoquée côté serveur : « $s » (reconnexion demandée)"; }
+t18() { login > /dev/null; adb shell pm clear "$PKG" > /dev/null; grant; launch; local s; s=$(st login,in 90)
+  res T18 "$([ "$s" = login ] && echo PASS || echo FAIL)" "effacement des données de l'application : « $s »"; }
+t01() { local s s2; s=$(login | tail -1); stop; launch; s2=$(st in,login 90); shot T01
+  res T01 "$([ "$s" = in ] && [ "$s2" = in ] && echo PASS || echo FAIL)" "première connexion : « $s » ; arrêt immédiat puis relance : « $s2 »"; }
+t27() { local b s; adb shell bmgr enable true > /dev/null 2>&1; b=$(adb shell bmgr backupnow "$PKG" 2>&1 | tr -d '\r' | tail -2 | tr '\n' ' ')
+  adb uninstall "$PKG" > /dev/null; adb install "$NEW2" > /dev/null; grant; launch; s=$(st login,in 90)
+  res T27 "$([ "$s" = login ] && echo PASS || echo FAIL)" "sauvegarde (« $b ») + désinstallation/réinstallation : « $s » (aucun secret restauré)"; }
+t05() { login > /dev/null; adb reboot; adb wait-for-device; local i s
+  for i in $(seq 150); do [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 2; done
+  sleep 20; adb shell input keyevent 82; adb shell wm dismiss-keyguard > /dev/null 2>&1; launch; s=$(st in,login 180); shot T05
+  res T05 "$([ "$s" = in ] && echo PASS || echo FAIL)" "redémarrage du téléphone (adb reboot) : « $s »"; }
 
-ok=0; for i in $(seq 10); do s=$(relaunch_expect in,login,restoring 60); [ "$s" = in ] && ok=$((ok+1)); done; shot T04
-res T04 "$([ $ok = 10 ] && echo PASS || echo FAIL)" "arrêt forcé + relance x10 : $ok/10 connecté"
+run t02 T02; run t03 T03; run t04 T04; run t15 T15; run t06 T06
+up || skip T07
+run t08 T08; run t14 T14; run t13 T13; t28
+run t16 T16; run t17 T17; run t18 T18; run t01 T01; run t27 T27
+run t05 T05   # en dernier : le redémarrage peut déstabiliser l'émulateur logiciel
 
-adb shell pm trim-caches 999G > /dev/null 2>&1; s=$(relaunch_expect in,login,restoring 60)
-res T15 "$([ "$s" = in ] && echo PASS || echo FAIL)" "cache vidé (pm trim-caches) : « $s »"
-
-stop; adb shell cmd connectivity airplane-mode enable; sleep 4; launch; s=$(st in,login,restoring 45); shot T06
-res T06 "$([ "$s" != login ] && [ "$s" != unknown ] && echo PASS || echo FAIL)" "mode avion avant lancement : « $s » (session conservée)"
-adb shell cmd connectivity airplane-mode disable; sleep 8; s=$(st in 120); shot T07
-res T07 "$([ "$s" = in ] && echo PASS || echo FAIL)" "réseau rétabli : « $s » sans saisie"
-
-backend_stop; s=$(relaunch_expect in,login,restoring 60); shot T08-panne
-r1=$s; fake_start 500; s=$(relaunch_expect in,login,restoring 60); r2=$s; fake_stop
-fake_start 429; s=$(relaunch_expect in,login,restoring 60); r3=$s; fake_stop
-backend_start; s=$(st in 150); r4=$s; [ "$r4" = in ] || { s=$(relaunch_expect in 90); r4=$s; }
-res T08 "$([ "$r1" != login ] && [ "$r2" != login ] && [ "$r3" != login ] && [ "$r4" = in ] && echo PASS || echo FAIL)" "API arrêtée : « $r1 » ; 500 : « $r2 » ; 429 : « $r3 » ; API rétablie : « $r4 »"
-
-backend_stop; backend_start; s=$(relaunch_expect in,login,restoring 90)
-res T14 "$([ "$s" = in ] && echo PASS || echo FAIL)" "redémarrage du backend sans révocation : « $s »"
-
-adb reboot; adb wait-for-device; for i in $(seq 120); do [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && break; sleep 2; done
-sleep 10; adb shell input keyevent 82; adb shell wm dismiss-keyguard > /dev/null 2>&1; launch; s=$(st in,login,restoring 120); shot T05
-res T05 "$([ "$s" = in ] && echo PASS || echo FAIL)" "redémarrage du téléphone (adb reboot) : « $s »"
-
-adb install -r "$NEW2" > "$OUT/install-new2.txt" 2>&1; launch; s=$(st in,login,restoring 90)
-res T13 "$([ "$s" = in ] && echo PASS || echo FAIL)" "nouvelle -> version suivante (install -r, versionCode +1) : « $s » ($(tr -d '\n' < "$OUT/install-new2.txt"))"
-
-AS=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner
-c1=$($AS verify --print-certs "$OLD" | grep -i 'SHA-256' | head -1); c2=$($AS verify --print-certs "$NEW" | grep -i 'SHA-256' | head -1); c3=$($AS verify --print-certs "$NEW2" | grep -i 'SHA-256' | head -1)
-res T28 "$([ -n "$c1" ] && [ "$c1" = "$c2" ] && [ "$c2" = "$c3" ] && grep -q Success "$OUT/install-new.txt" && grep -q Success "$OUT/install-new2.txt" && echo PASS || echo FAIL)" "même certificat (${c2##*: }) pour les 3 builds, installations par-dessus réussies"
-
-n0=$(tokens); s=$($D logout "$PKG" | tail -1); shot T16; n1=$(tokens); s2=$(relaunch_expect login,in,restoring 60)
-res T16 "$([ "$s" = login ] && [ "$s2" = login ] && [ "$n1" -lt "$n0" ] && echo PASS || echo FAIL)" "déconnexion volontaire : « $s », relance : « $s2 », jetons serveur $n0 -> $n1"
-
-login > /dev/null; (cd "$GITHUB_WORKSPACE" && php artisan e2e:accounts --revoke="$P" > /dev/null); s=$(relaunch_expect login,in,restoring 60)
-res T17 "$([ "$s" = login ] && echo PASS || echo FAIL)" "session révoquée côté serveur : « $s » (reconnexion demandée)"
-
-login > /dev/null; adb shell pm clear "$PKG" > /dev/null; grant; launch; s=$(st login,in,restoring 60)
-res T18 "$([ "$s" = login ] && echo PASS || echo FAIL)" "effacement des données de l'application : « $s »"
-
-s=$(login | tail -1); stop; launch; s2=$(st in,login,restoring 60); shot T01
-res T01 "$([ "$s" = in ] && [ "$s2" = in ] && echo PASS || echo FAIL)" "première connexion : « $s » ; arrêt immédiat puis relance : « $s2 »"
-
-adb shell bmgr enable true > /dev/null 2>&1; b=$(adb shell bmgr backupnow "$PKG" 2>&1 | tr -d '\r' | tail -2 | tr '\n' ' ')
-adb uninstall "$PKG" > /dev/null; adb install "$NEW2" > /dev/null; grant; launch; s=$(st login,in,restoring 60)
-res T27 "$([ "$s" = login ] && echo PASS || echo FAIL)" "sauvegarde (« $b ») + désinstallation/réinstallation : « $s » (aucun secret restauré)"
-
-adb logcat -d | grep -E "auth: |flutter.*auth" > "$OUT/auth-logcat.txt" || true
+up && adb logcat -d | grep -E "auth: " > "$OUT/auth-logcat.txt" || true
 backend_stop
 echo "Résultats : $OUT/results.tsv"

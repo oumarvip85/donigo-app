@@ -16,7 +16,10 @@ import xml.etree.ElementTree as ET
 
 
 def adb(*a, check=False, timeout=60):
-    r = subprocess.run(['adb', *a], capture_output=True, text=True, timeout=timeout)
+    try:
+        r = subprocess.run(['adb', *a], capture_output=True, text=True, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        return ''
     if check and r.returncode != 0:
         raise RuntimeError(r.stderr)
     return r.stdout
