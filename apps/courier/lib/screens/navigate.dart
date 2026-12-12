@@ -196,55 +196,61 @@ class _NavigateScreenState extends State<NavigateScreen> {
               ],
             ),
           // bandeau du haut : destination, distance et durée restantes
-          SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-              child: Container(
-                padding: const EdgeInsets.fromLTRB(6, 8, 16, 12),
-                decoration: BoxDecoration(
-                  gradient: const LinearGradient(colors: [C.plum, C.heroEnd]),
-                  borderRadius: BorderRadius.circular(18),
-                  boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 10, offset: Offset(0, 3))],
-                ),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    IconButton(
-                      tooltip: 'Retour',
-                      icon: const Icon(Icons.arrow_back, color: Colors.white),
-                      onPressed: () => Navigator.of(context).maybePop(),
-                    ),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const SizedBox(height: 4),
-                          Text(
-                            widget.pickup ? 'Vers la collecte' : 'Vers la livraison',
-                            style: const TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.w600),
-                          ),
-                          Text(
-                            widget.label,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w800),
-                          ),
-                          const SizedBox(height: 6),
-                          if (route != null)
-                            Text(
-                              '${route!.duration} · ${route!.distance}',
-                              style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w900),
-                            )
-                          else if (gpsError != null)
-                            Text(gpsError!, style: const TextStyle(color: Colors.white))
-                          else if (routeFailed)
-                            const Text('Tracé routier indisponible : direction affichée à vol d’oiseau.', style: TextStyle(color: Colors.white))
-                          else
-                            const Text('Calcul de l’itinéraire…', style: TextStyle(color: Colors.white70)),
-                        ],
+          Positioned(
+            left: 0,
+            right: 0,
+            top: 0,
+            child: SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                child: Container(
+                  padding: const EdgeInsets.fromLTRB(6, 8, 16, 12),
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(colors: [C.plum, C.heroEnd]),
+                    borderRadius: BorderRadius.circular(18),
+                    boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 10, offset: Offset(0, 3))],
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      IconButton(
+                        tooltip: 'Retour',
+                        icon: const Icon(Icons.arrow_back, color: Colors.white),
+                        onPressed: () => Navigator.of(context).maybePop(),
                       ),
-                    ),
-                  ],
+                      Expanded(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const SizedBox(height: 4),
+                            Text(
+                              widget.pickup ? 'Vers la collecte' : 'Vers la livraison',
+                              style: const TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.w600),
+                            ),
+                            Text(
+                              widget.label,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w800),
+                            ),
+                            const SizedBox(height: 6),
+                            if (route != null)
+                              Text(
+                                '${route!.duration} · ${route!.distance}',
+                                style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w900),
+                              )
+                            else if (gpsError != null)
+                              Text(gpsError!, style: const TextStyle(color: Colors.white))
+                            else if (routeFailed)
+                              const Text('Tracé routier indisponible : direction affichée à vol d’oiseau.', style: TextStyle(color: Colors.white))
+                            else
+                              const Text('Calcul de l’itinéraire…', style: TextStyle(color: Colors.white70)),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -262,8 +268,10 @@ class _NavigateScreenState extends State<NavigateScreen> {
             ),
           ),
           // panneau du bas : contact
-          Align(
-            alignment: Alignment.bottomCenter,
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
             child: SafeArea(
               top: false,
               child: Container(
@@ -283,6 +291,7 @@ class _NavigateScreenState extends State<NavigateScreen> {
                     const SizedBox(width: 12),
                     Expanded(
                       child: Column(
+                        mainAxisSize: MainAxisSize.min,
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(widget.pickup ? 'Expéditeur' : 'Destinataire', style: const TextStyle(color: C.muted, fontSize: 12)),
