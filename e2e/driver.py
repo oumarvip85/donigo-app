@@ -107,17 +107,27 @@ def login(pkg, email, pw):
     if wait(pkg, {'login'}, 60) != 'login':
         print('pas d\'écran de connexion')
         return 1
-    root = dismiss(dump())
-    edits = [n for n in nodes(root, pkg) if n.get('class') == 'android.widget.EditText']
-    if len(edits) < 2:
-        print('champs introuvables')
-        return 1
-    for n, v in ((edits[0], email), (edits[1], pw)):
-        x, y = center(n)
-        adb('shell', 'input', 'tap', str(x), str(y))
-        time.sleep(0.8)
+    for i, v in enumerate((email, pw)):
+        ok = False
+        for _ in range(4):
+            root = dismiss(dump())  # la mise en page bouge quand le clavier s'ouvre : relire avant chaque champ
+            edits = [n for n in nodes(root, pkg) if n.get('class') == 'android.widget.EditText']
+            if len(edits) < 2:
+                time.sleep(1.5)
+                continue
+            if edits[i].get('focused') != 'true':
+                x, y = center(edits[i])
+                adb('shell', 'input', 'tap', str(x), str(y))
+                time.sleep(1.2)
+                continue
+            ok = True
+            break
+        if not ok:
+            print('champ %d non sélectionnable' % i)
+            return 1
+        adb('shell', 'input', 'keyevent', '123', *(['67'] * 40))  # vider le champ
         adb('shell', 'input', 'text', v)
-        time.sleep(0.5)
+        time.sleep(0.8)
     adb('shell', 'input', 'keyevent', '111')  # fermer le clavier (ESC)
     time.sleep(1)
     root = dump()
