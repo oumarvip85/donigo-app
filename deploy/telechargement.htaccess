@@ -7,3 +7,8 @@ AddType application/vnd.android.package-archive .apk
   </FilesMatch>
 </IfModule>
 Options -Indexes
+# Le dossier n'est pas une page : renvoi vers la page des applications (boutons de téléchargement).
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteRule ^$ /#applications [R=302,NE,L]
+</IfModule>
