@@ -29,6 +29,11 @@ jobs:
           - { dir: courier, p: l, pkg: ci.donigo.livreur }
           - { dir: company, p: d, pkg: ci.donigo.entreprise }
     steps:
+      - name: Libérer l'espace disque
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost /opt/hostedtoolcache/CodeQL /usr/local/lib/node_modules /usr/share/swift /usr/local/share/powershell /usr/local/share/chromium /opt/microsoft /opt/google
+          sudo docker image prune --all --force > /dev/null 2>&1 || true
+          df -h / | tail -1
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
@@ -89,6 +94,10 @@ jobs:
           git -C "$GITHUB_WORKSPACE" checkout -- "apps/$DIR/android/app/src/main/AndroidManifest.xml"
           rm -f "$RUNNER_TEMP/key.properties" "$RUNNER_TEMP/upload.jks"
           sha256sum "$RUNNER_TEMP"/apk/*.apk
+          # espace pour l'image système de l'émulateur
+          git worktree remove --force "$RUNNER_TEMP/old"
+          rm -rf apps/*/build ~/.gradle/caches ~/.pub-cache/hosted "$ANDROID_HOME"/ndk
+          df -h / | tail -1
       - name: KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
