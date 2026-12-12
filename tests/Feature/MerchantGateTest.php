@@ -164,6 +164,8 @@ class MerchantGateTest extends TenantTestCase
         [$tok, $m, , $u] = $this->onboard($c, $admin);
         $this->bt($tok)->getJson('/api/v1/merchant/me')->assertOk();
         $new = $this->bt($tok)->postJson('/api/v1/merchant/auth/refresh')->assertOk()->json('token.value');
+        $this->bt($tok)->getJson('/api/v1/merchant/me')->assertOk(); // sursis de 10 min
+        $this->travel(11)->minutes();
         $this->bt($tok)->getJson('/api/v1/merchant/me')->assertStatus(401);
         $this->bt($new)->getJson('/api/v1/merchant/me')->assertOk();
         $u->tokens()->update(['expires_at' => now()->subMinute()]);

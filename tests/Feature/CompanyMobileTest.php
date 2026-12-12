@@ -41,8 +41,9 @@ class CompanyMobileTest extends TenantTestCase
         $ct = $other->createToken('l:x', ['courier'], now()->addHour())->plainTextToken;
         $this->getJson('/api/v1/mobile/tenant/me', $this->bearer($ct))->assertStatus(401);
 
-        // rotation : l'ancien jeton est révoqué
+        // rotation : l'ancien jeton expire 10 min plus tard (réponse perdue sans déconnexion)
         $n = $this->postJson('/api/v1/mobile/tenant/token/refresh', [], $this->bearer($t))->assertOk()->json('token.value');
+        $this->travel(11)->minutes();
         app('auth')->forgetGuards();
         $this->getJson('/api/v1/mobile/tenant/me', $this->bearer($t))->assertStatus(401);
         app('auth')->forgetGuards();

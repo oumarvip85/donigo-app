@@ -198,13 +198,14 @@ class AuthController extends Controller
         return $this->issue($r, $user, $x[1], (string) $t['device']);
     }
 
-    /** Rotation : nouveau jeton pour la même entreprise, l'ancien est révoqué. */
+    /** Rotation : nouveau jeton pour la même entreprise, l'ancien expire 10 min plus tard. */
     public function tokenRefresh(Request $r)
     {
         $old = $r->user()->currentAccessToken();
         $c = Tenant::company($r);
         $t = $r->user()->createToken($old->name, ['tenant:'.$c->id, 'sv:'.$r->user()->session_version], \App\Support\MobileToken::expiry(substr($old->name, 2), self::TOKEN_HOURS));
-        $old->delete();
+        // l'ancien jeton reste valable 10 min : une réponse perdue (réseau coupé) ne déconnecte pas
+        $old->forceFill(['expires_at' => now()->addMinutes(10)])->save();
 
         return response()->json(['token' => ['value' => $t->plainTextToken, 'expires_at' => $t->accessToken->expires_at]]);
     }

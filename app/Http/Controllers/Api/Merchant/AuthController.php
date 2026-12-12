@@ -138,7 +138,8 @@ class AuthController extends Controller
         $t = $r->user()->currentAccessToken();
         $abilities = $t->abilities;
         $device = str_replace('b:', '', $t->name);
-        $t->delete();
+        // l'ancien jeton reste valable 10 min : une réponse perdue (réseau coupé) ne déconnecte pas
+        $t->forceFill(['expires_at' => now()->addMinutes(10)])->save();
 
         return response()->json(['token' => $this->issue($r->user(), $abilities, $device)]);
     }

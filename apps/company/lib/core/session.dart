@@ -2,27 +2,27 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import 'api.dart';
 import 'push.dart';
+import 'vault.dart';
 
 enum Stage { loading, out, select, app }
 
 /// Session de l'application Entreprise : jeton porteur « tenant » (stockage sécurisé du téléphone),
 /// profil, rôle et permissions de l'entreprise choisie.
 class Session extends ChangeNotifier {
-  Session(this.api, {FlutterSecureStorage? storage}) : _store = kIsWeb ? null : (storage ?? const FlutterSecureStorage()) {
+  Session(this.api, {Vault? storage}) : _store = kIsWeb ? null : (storage ?? Vault()) {
     api.onUnauthorized = () {
       _clear();
       expired = true;
       notifyListeners();
     };
-    api.onToken = (t, exp) => _store?.write(key: 'd_token', value: '$t|${exp?.toIso8601String() ?? ''}');
+    api.onToken = (t, exp) => _store?.write('d_token', '$t|${exp?.toIso8601String() ?? ''}');
   }
 
   final Api api;
-  final FlutterSecureStorage? _store;
+  final Vault? _store;
   Stage stage = Stage.loading;
   Map<String, dynamic>? me;
   bool expired = false;
@@ -53,7 +53,7 @@ class Session extends ChangeNotifier {
   String get device => kIsWeb ? 'web' : defaultTargetPlatform.name;
 
   Future<void> restore() async {
-    final v = await _store?.read(key: 'd_token');
+    final v = await _store?.read('d_token');
     if (v == null || !v.contains('|')) {
       stage = Stage.out;
       notifyListeners();
@@ -71,12 +71,8 @@ class Session extends ChangeNotifier {
       await reload();
     } on ApiError catch (e) {
       if (api.token == null) return; // 401 : session révoquée, déjà effacée
-      if (e.status == 0 || e.status >= 500) {
-        await _offline();
-      } else {
-        _clear();
-        notifyListeners();
-      }
+      // seul un 401 (session révoquée, traité par onUnauthorized) déconnecte ; toute autre erreur : nouvel essai
+      if (e.status != 401) await _offline();
     } catch (_) {
       if (api.token != null) await _offline();
     }
@@ -85,7 +81,7 @@ class Session extends ChangeNotifier {
   /// Session persistante : hors réseau, dernier profil connu affiché et nouvelle tentative.
   Future<void> _offline() async {
     if (me == null) {
-      final c = await _store?.read(key: 'd_me');
+      final c = await _store?.read('d_me');
       if (c != null) {
         try {
           me = Map<String, dynamic>.from(jsonDecode(c) as Map);
@@ -100,7 +96,7 @@ class Session extends ChangeNotifier {
       try {
         await reload();
       } on ApiError catch (e) {
-        if (api.token != null && (e.status == 0 || e.status >= 500)) await _offline();
+        if (api.token != null && e.status != 401) await _offline();
       } catch (_) {
         if (api.token != null) await _offline();
       }
@@ -110,7 +106,7 @@ class Session extends ChangeNotifier {
   Timer? _retry;
 
   void _saveMe() {
-    if (me != null) _store?.write(key: 'd_me', value: jsonEncode(me));
+    if (me != null) _store?.write('d_me', jsonEncode(me));
   }
 
   Future<void> reload() async {
@@ -163,7 +159,7 @@ class Session extends ChangeNotifier {
     me = null;
     stage = Stage.out;
     _retry?.cancel();
-    _store?.delete(key: 'd_token');
-    _store?.delete(key: 'd_me');
+    _store?.delete('d_token');
+    _store?.delete('d_me');
   }
 }

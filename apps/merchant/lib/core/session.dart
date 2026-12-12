@@ -2,26 +2,26 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import 'api.dart';
 import 'push.dart';
+import 'vault.dart';
 
 enum Stage { loading, out, onboarding, personal }
 
 /// État de session : jeton (mémoire ; stockage sécurisé du système sur mobile, jamais sur le web) et profil de l'expéditeur.
 class Session extends ChangeNotifier {
-  Session(this.api, {FlutterSecureStorage? storage}) : _store = kIsWeb ? null : (storage ?? const FlutterSecureStorage()) {
+  Session(this.api, {Vault? storage}) : _store = kIsWeb ? null : (storage ?? Vault()) {
     api.onUnauthorized = () {
       _clear();
       expired = true;
       notifyListeners();
     };
-    api.onToken = (t, exp) => _store?.write(key: 'b_token', value: '$t|${exp?.toIso8601String() ?? ''}');
+    api.onToken = (t, exp) => _store?.write('b_token', '$t|${exp?.toIso8601String() ?? ''}');
   }
 
   final Api api;
-  final FlutterSecureStorage? _store;
+  final Vault? _store;
   Stage stage = Stage.loading;
   Map<String, dynamic>? me;
   String onboardingStep = 'verify';
@@ -32,7 +32,7 @@ class Session extends ChangeNotifier {
   int get unread => (me?['unread'] as int?) ?? 0;
 
   Future<void> restore() async {
-    final v = await _store?.read(key: 'b_token');
+    final v = await _store?.read('b_token');
     if (v == null || !v.contains('|')) {
       stage = Stage.out;
       notifyListeners();
@@ -52,7 +52,7 @@ class Session extends ChangeNotifier {
     } catch (_) {
       if (api.token == null) return;
       if (me == null) {
-        final c = await _store?.read(key: 'b_me');
+        final c = await _store?.read('b_me');
         if (c != null) {
           try {
             me = {'user': Map<String, dynamic>.from(jsonDecode(c) as Map)};
@@ -72,7 +72,7 @@ class Session extends ChangeNotifier {
 
   void _saveMe() {
     final u = me?['user'];
-    if (u is Map) _store?.write(key: 'b_me', value: jsonEncode(u));
+    if (u is Map) _store?.write('b_me', jsonEncode(u));
   }
 
   Future<void> reload() async {
@@ -85,7 +85,11 @@ class Session extends ChangeNotifier {
       if (e.code == 'email_unverified') {
         onboardingStep = 'verify';
         stage = Stage.onboarding;
-      } else if (e.status == 401 || e.status == 403) {
+      } else if (e.status == 403 && e.code == 'forbidden') {
+        // jeton d'inscription (e-mail à vérifier) : on reprend l'inscription, sans déconnexion
+        onboardingStep = 'verify';
+        stage = Stage.onboarding;
+      } else if (e.status == 401) {
         _clear();
       } else {
         rethrow;
@@ -136,7 +140,7 @@ class Session extends ChangeNotifier {
     me = null;
     stage = Stage.out;
     _retry?.cancel();
-    _store?.delete(key: 'b_token');
-    _store?.delete(key: 'b_me');
+    _store?.delete('b_token');
+    _store?.delete('b_me');
   }
 }

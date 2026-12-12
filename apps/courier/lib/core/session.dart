@@ -1,11 +1,13 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:ui' show Color;
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:geolocator/geolocator.dart';
 
 import 'api.dart';
 import 'push.dart';
+import 'vault.dart';
 import 'gps.dart';
 
 enum Stage { loading, out, verify, app }
@@ -13,17 +15,17 @@ enum Stage { loading, out, verify, app }
 /// Session livreur : jeton (mémoire ; stockage sécurisé du système sur mobile, jamais sur le web), profil,
 /// et suivi GPS périodique tant que le livreur est en ligne ou en mission.
 class Session extends ChangeNotifier {
-  Session(this.api, {FlutterSecureStorage? storage}) : _store = kIsWeb ? null : (storage ?? const FlutterSecureStorage()) {
+  Session(this.api, {Vault? storage}) : _store = kIsWeb ? null : (storage ?? Vault()) {
     api.onUnauthorized = () {
       _clear();
       expired = true;
       notifyListeners();
     };
-    api.onToken = (t, exp) => _store?.write(key: 'l_token', value: '$t|${exp?.toIso8601String() ?? ''}');
+    api.onToken = (t, exp) => _store?.write('l_token', '$t|${exp?.toIso8601String() ?? ''}');
   }
 
   final Api api;
-  final FlutterSecureStorage? _store;
+  final Vault? _store;
   Stage stage = Stage.loading;
   Map<String, dynamic> me = {};
   bool expired = false;
@@ -41,7 +43,7 @@ class Session extends ChangeNotifier {
   Map? get activeMission => me['active_mission'] as Map?;
 
   Future<void> restore() async {
-    final v = await _store?.read(key: 'l_token');
+    final v = await _store?.read('l_token');
     if (v == null || !v.contains('|')) {
       stage = Stage.out;
       notifyListeners();
@@ -60,12 +62,8 @@ class Session extends ChangeNotifier {
       await reload();
     } on ApiError catch (e) {
       if (api.token == null) return; // 401 : session révoquée, déjà effacée
-      if (e.status == 0 || e.status >= 500) {
-        await _offline();
-      } else {
-        _clear();
-        notifyListeners();
-      }
+      // seul un 401 (session révoquée, traité par onUnauthorized) déconnecte ; toute autre erreur : nouvel essai
+      if (e.status != 401) await _offline();
     } catch (_) {
       if (api.token != null) await _offline();
     }
@@ -73,7 +71,7 @@ class Session extends ChangeNotifier {
 
   Future<void> _offline() async {
     if (stage != Stage.app && stage != Stage.verify) {
-      final c = await _store?.read(key: 'l_me');
+      final c = await _store?.read('l_me');
       if (c != null) {
         try {
           setMe(jsonDecode(c) as Map);
@@ -96,7 +94,7 @@ class Session extends ChangeNotifier {
   void setMe(Map m) {
     me = Map<String, dynamic>.from(m);
     if (api.token != null) {
-      _store?.write(key: 'l_me', value: jsonEncode(me));
+      _store?.write('l_me', jsonEncode(me));
       stage = me['email_verified'] == true ? Stage.app : Stage.verify;
     }
     _syncTracking();
@@ -131,14 +129,59 @@ class Session extends ChangeNotifier {
     return r['notice'] as String?;
   }
 
+  /// Flux GPS avec service de premier plan (Android) : l'application reste active en arrière-plan
+  /// (notification « En ligne ») et la position reste fraîche, sinon le serveur cesse d'envoyer les demandes.
+  StreamSubscription<Position>? _bg;
+  DateTime? _lastSent;
+
   void _syncTracking() {
     final need = stage == Stage.app && (online || activeMission != null);
     if (need && _track == null) {
       _track = Timer.periodic(const Duration(seconds: 20), (_) => sendPosition());
+      _startBackground();
     } else if (!need && _track != null) {
       _track?.cancel();
       _track = null;
+      _bg?.cancel();
+      _bg = null;
     }
+  }
+
+  void _startBackground() {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android || _bg != null) return;
+    try {
+      _bg = Geolocator.getPositionStream(
+        locationSettings: AndroidSettings(
+          accuracy: LocationAccuracy.high,
+          distanceFilter: 20,
+          intervalDuration: const Duration(seconds: 15),
+          foregroundNotificationConfig: const ForegroundNotificationConfig(
+            notificationTitle: 'Donigo Livreur : vous êtes en ligne',
+            notificationText: 'Vous recevez les demandes proches, même application fermée.',
+            notificationChannelName: 'Livreur en ligne',
+            notificationIcon: AndroidResource(name: 'ic_stat_donigo'),
+            enableWakeLock: true,
+            setOngoing: true,
+            color: Color(0xFFD10AA4),
+          ),
+        ),
+      ).listen((p) => _post(p.latitude, p.longitude, p.accuracy.round()), onError: (_) => _bg = null);
+    } catch (_) {
+      _bg = null;
+    }
+  }
+
+  Future<void> _post(double lat, double lng, int acc) async {
+    if (_lastSent != null && DateTime.now().difference(_lastSent!).inSeconds < 12) return;
+    _lastSent = DateTime.now();
+    try {
+      await api.post('/courier/position', {'lat': lat, 'lng': lng, 'accuracy_m': acc});
+      lastFix = DateTime.now();
+      gpsIssue = null;
+    } on ApiError catch (e) {
+      gpsIssue = e.code == 'not_tracking' ? null : e.message;
+    } catch (_) {}
+    notifyListeners();
   }
 
   Future<void> sendPosition() async {
@@ -148,14 +191,8 @@ class Session extends ChangeNotifier {
       notifyListeners();
       return;
     }
-    try {
-      await api.post('/courier/position', {'lat': p.lat, 'lng': p.lng, 'accuracy_m': p.accuracy});
-      lastFix = DateTime.now();
-      gpsIssue = null;
-    } on ApiError catch (e) {
-      gpsIssue = e.code == 'not_tracking' ? null : e.message;
-    }
-    notifyListeners();
+    _lastSent = null;
+    await _post(p.lat!, p.lng!, p.accuracy ?? 0);
   }
 
   Future<void> logout() async {
@@ -170,12 +207,14 @@ class Session extends ChangeNotifier {
   void _clear() {
     _track?.cancel();
     _track = null;
+    _bg?.cancel();
+    _bg = null;
     api.token = null;
     api.expiresAt = null;
     me = {};
     stage = Stage.out;
     _retry?.cancel();
-    _store?.delete(key: 'l_token');
-    _store?.delete(key: 'l_me');
+    _store?.delete('l_token');
+    _store?.delete('l_me');
   }
 }

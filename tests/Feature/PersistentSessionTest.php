@@ -5,7 +5,7 @@ namespace Tests\Feature;
 use App\Support\MobileToken;
 use Laravel\Sanctum\PersonalAccessToken;
 
-/** Applications mobiles : session persistante (365 j glissants), fin uniquement sur déconnexion ou révocation. */
+/** Applications mobiles : session persistante (sans expiration), fin uniquement sur déconnexion ou révocation. */
 class PersistentSessionTest extends TenantTestCase
 {
     private function bearer(string $t): array
@@ -23,13 +23,26 @@ class PersistentSessionTest extends TenantTestCase
         $r = $this->postJson('/api/v1/mobile/auth/tenant/token', ['email' => 'persist@test.local', 'password' => 'Tenant-Passw0rd!', 'device' => 'android'])->assertOk();
         $t = $r->json('token.value');
         $tok = PersonalAccessToken::findToken($t);
-        $this->assertTrue($tok->expires_at->gt(now()->addDays(MobileToken::DAYS - 1)));
+        $this->assertNull($tok->expires_at);
 
-        // 300 jours plus tard (bien au-delà de l'ancienne durée de 72 h) : toujours connecté, échéance repoussée
-        $this->travel(300)->days();
+        // deux ans sans ouvrir l'application : toujours connecté
+        $this->travel(730)->days();
         app('auth')->forgetGuards();
         $this->getJson('/api/v1/mobile/tenant/me', $this->bearer($t))->assertOk();
-        $this->assertTrue($tok->fresh()->expires_at->gt(now()->addDays(MobileToken::DAYS - 1)));
+        $this->assertNull($tok->fresh()->expires_at);
+
+        // rotation : l'ancien jeton reste utilisable quelques minutes (réponse perdue), puis expire
+        app('auth')->forgetGuards();
+        $t2 = $this->postJson('/api/v1/mobile/tenant/token/refresh', [], $this->bearer($t))->assertOk()->json('token.value');
+        app('auth')->forgetGuards();
+        $this->getJson('/api/v1/mobile/tenant/me', $this->bearer($t))->assertOk();
+        $this->assertNotNull($tok->fresh()->expires_at); // sursis non annulé par l'usage
+        $this->travel(11)->minutes();
+        app('auth')->forgetGuards();
+        $this->getJson('/api/v1/mobile/tenant/me', $this->bearer($t))->assertStatus(401);
+        app('auth')->forgetGuards();
+        $this->getJson('/api/v1/mobile/tenant/me', $this->bearer($t2))->assertOk();
+        $t = $t2;
 
         // déconnexion volontaire : le jeton est révoqué
         app('auth')->forgetGuards();
@@ -43,13 +56,13 @@ class PersistentSessionTest extends TenantTestCase
         $u = \App\Models\User::factory()->create(['status' => 'active']);
         $old = $u->createToken('l:android', ['courier'], now()->addHours(5))->accessToken;
         MobileToken::slide($old);
-        $this->assertTrue($old->fresh()->expires_at->gt(now()->addDays(MobileToken::DAYS - 1)));
+        $this->assertNull($old->fresh()->expires_at);
 
         $web = $u->createToken('b:web', ['sender'], now()->addHours(5))->accessToken;
         MobileToken::slide($web);
         $this->assertTrue($web->fresh()->expires_at->lt(now()->addHours(6)));
 
         $this->assertTrue(MobileToken::expiry('web', 12) < now()->addHours(13));
-        $this->assertTrue(MobileToken::expiry('android', 12) > now()->addDays(300));
+        $this->assertNull(MobileToken::expiry('android', 12));
     }
 }
