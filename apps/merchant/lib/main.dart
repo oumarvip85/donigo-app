@@ -39,6 +39,8 @@ class _DonigoProState extends State<DonigoPro> {
     Push.onOpen = (d) => router.go(_target(d));
     Push.onForeground = (title, body, d) {
       s.setUnread(s.unread + 1);
+      // déjà sur l'écran concerné (ex. contre-offre pendant la recherche) : il s'actualise seul, pas de bandeau qui masque l'écran
+      if (router.routerDelegate.currentConfiguration.uri.toString() == _target(d)) return;
       messenger.currentState
         ?..hideCurrentSnackBar()
         ..showSnackBar(

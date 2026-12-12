@@ -107,6 +107,12 @@ void main() {
     await t.pump(const Duration(milliseconds: 100));
     expect(find.text('Contre-propositions des livreurs (2)'), findsOneWidget);
     expect(find.text('Kouamé'), findsOneWidget);
+    // en haut de l'écran, sur la carte, l'une sous l'autre (maquette)
+    final h = t.view.physicalSize.height / t.view.devicePixelRatio;
+    final k = t.getRect(find.text('Kouamé')), m = t.getRect(find.text('Moussa'));
+    expect(k.top, lessThan(h * .3));
+    expect(m.top, greaterThan(k.bottom));
+    expect(m.top, lessThan(h * .45));
     expect(find.text('Prix verrouillé'), findsOneWidget);
     final plus = t.widget<PriceStepButton>(find.byWidgetPredicate((w) => w is PriceStepButton && w.add));
     expect(plus.onPressed, isNull);
