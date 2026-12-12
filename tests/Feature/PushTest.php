@@ -62,8 +62,14 @@ class PushTest extends TenantTestCase
         ]);
         $n = InboxNotification::where('title', 'Nouvelle mission DEM-1')->firstOrFail();
         $this->assertSame(1, Push::send($n));
-        Http::assertSent(fn ($r) => str_contains($r->url(), '/v1/projects/donigo-test/messages:send') && $r['message']['notification']['title'] === 'Nouvelle mission DEM-1'
+        // Nouvelle demande au livreur : message « données » (appel entrant), sans notification système.
+        Http::assertSent(fn ($r) => str_contains($r->url(), '/v1/projects/donigo-test/messages:send') && $r['message']['data']['kind'] === 'call'
+            && $r['message']['data']['title'] === 'Nouvelle mission DEM-1' && ! isset($r['message']['notification'])
             && $r['message']['android']['priority'] === 'HIGH' && $r->hasHeader('Authorization', 'Bearer ya29.test'));
+        $other = InboxNotification::create(['user_id' => $user->id, 'type' => 'mission', 'title' => 'Course annulée']);
+        $msg = Push::message($other, DeviceToken::firstOrFail());
+        $this->assertSame('Course annulée', $msg['notification']['title']);
+        $this->assertSame('donigo', $msg['android']['notification']['channel_id']);
         $this->assertSame(1, DeviceToken::count()); // jeton désinstallé supprimé
 
         $left = DeviceToken::value('token');

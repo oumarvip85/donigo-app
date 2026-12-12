@@ -71,12 +71,7 @@ class Push
         }
         $sent = 0;
         foreach ($tokens as $t) {
-            $r = Http::withToken($access)->timeout(10)->post("https://fcm.googleapis.com/v1/projects/$project/messages:send", ['message' => [
-                'token' => $t->token,
-                'notification' => ['title' => mb_substr($n->title, 0, 120), 'body' => $n->body ? mb_substr($n->body, 0, 240) : null],
-                'data' => ['id' => (string) $n->id, 'type' => $n->type, 'link' => (string) ($n->link ?? '')],
-                'android' => ['priority' => in_array($n->type, ['offer', 'mission'], true) ? 'HIGH' : 'NORMAL', 'notification' => ['channel_id' => 'donigo', 'color' => '#D10AA4', 'tag' => 'n'.$n->id]],
-            ]]);
+            $r = Http::withToken($access)->timeout(10)->post("https://fcm.googleapis.com/v1/projects/$project/messages:send", ['message' => self::message($n, $t)]);
             if ($r->ok()) {
                 $sent++;
                 continue;
@@ -92,6 +87,24 @@ class Push
         }
 
         return $sent;
+    }
+
+    /**
+     * Message FCM. Nouvelle demande proposée à un livreur : message « données » prioritaire (kind=call) que l'application
+     * transforme en appel entrant (sonnerie en boucle, vibration, plein écran) ; expiré au bout d'une minute.
+     */
+    public static function message(InboxNotification $n, DeviceToken $t): array
+    {
+        $title = mb_substr($n->title, 0, 120);
+        $body = $n->body ? mb_substr($n->body, 0, 240) : null;
+        $data = ['id' => (string) $n->id, 'type' => $n->type, 'link' => (string) ($n->link ?? '')];
+        if ($n->type === 'offer' && $t->app === 'courier') {
+            return ['token' => $t->token, 'data' => $data + ['kind' => 'call', 'title' => $title, 'body' => (string) $body, 'ttl' => '60'],
+                'android' => ['priority' => 'HIGH', 'ttl' => '60s']];
+        }
+
+        return ['token' => $t->token, 'notification' => ['title' => $title, 'body' => $body], 'data' => $data,
+            'android' => ['priority' => $n->type === 'mission' ? 'HIGH' : 'NORMAL', 'notification' => ['channel_id' => 'donigo', 'color' => '#D10AA4', 'tag' => 'n'.$n->id]]];
     }
 
     /** [projet, jeton OAuth] à partir du compte de service ; jeton mis en cache 50 min. */

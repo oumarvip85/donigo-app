@@ -83,6 +83,8 @@ jobs:
           SID=$(jq -r '.project_info.project_number' "$RUNNER_TEMP/gs.json"); PID=$(jq -r '.project_info.project_id' "$RUNNER_TEMP/gs.json")
           echo "::add-mask::$KEY"
           rm -f "$RUNNER_TEMP/gs.json"
+          # ressources natives (équivalent du plugin google-services) : réception des push application fermée
+          printf '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n  <string name="google_app_id" translatable="false">%s</string>\n  <string name="gcm_defaultSenderId" translatable="false">%s</string>\n  <string name="google_api_key" translatable="false">%s</string>\n  <string name="project_id" translatable="false">%s</string>\n</resources>\n' "$APPID" "$SID" "$KEY" "$PID" > android/app/src/main/res/values/firebase_config.xml
           echo "FB_DEFINES=--dart-define=FB_API_KEY=$KEY --dart-define=FB_APP_ID=$APPID --dart-define=FB_SENDER_ID=$SID --dart-define=FB_PROJECT_ID=$PID" >> "$GITHUB_ENV"
           echo "Push configuré pour $PKG."
       - run: flutter pub get
@@ -112,7 +114,7 @@ jobs:
           { echo "Application : ${{ matrix.app.name }}"; cat "$RUNNER_TEMP/fingerprints.txt"; } > "$RUNNER_TEMP/out/${{ matrix.app.name }}.signature.txt"
       - name: Nettoyer la clé
         if: always()
-        run: rm -f android/key.properties "$RUNNER_TEMP/upload.jks" "$RUNNER_TEMP/cert.txt"
+        run: rm -f android/key.properties "$RUNNER_TEMP/upload.jks" "$RUNNER_TEMP/cert.txt" android/app/src/main/res/values/firebase_config.xml
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.app.name }}-android

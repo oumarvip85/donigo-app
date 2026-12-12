@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/api.dart';
+import '../core/call.dart';
 import '../core/pro.dart';
 import '../core/session.dart';
 import '../core/theme.dart';
@@ -65,6 +66,7 @@ class _HomeScreenState extends State<HomeScreen> {
         final st = DateTime.tryParse('${r['server_time']}');
         if (st != null) skew = st.difference(DateTime.now().toUtc());
         offers = r['data'] as List;
+        _ringIfNew();
       } else {
         offers = [];
       }
@@ -81,6 +83,20 @@ class _HomeScreenState extends State<HomeScreen> {
       loading = false;
       if (mounted) setState(() {});
     }
+  }
+
+  /// Nouvelle demande vue par l'actualisation (push absent ou en retard) : sonnerie + écran d'appel, une fois par offre.
+  void _ringIfNew() {
+    final fresh = offers.cast<Map>().where((o) => o['status'] != 'countered' && left(o) > 0 && !OfferCall.seen.contains('${o['id']}')).toList();
+    if (fresh.isEmpty) return;
+    for (final o in fresh) {
+      OfferCall.seen.add('${o['id']}');
+    }
+    if (OfferCall.showing || !mounted || WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) return;
+    final o = fresh.first;
+    OfferCall.ring(title: 'Nouvelle demande : ${o['pickup_commune'] ?? ''} → ${o['dropoff_commune'] ?? ''}', body: Fmt.xof(o['price_xof']), seconds: left(o));
+    OfferCall.showing = true;
+    context.push('/appel');
   }
 
   Future<void> toggle(bool on) async {
@@ -487,17 +503,9 @@ class _HomeScreenState extends State<HomeScreen> {
         if (countered)
           Alert('Contre-offre de ${Fmt.xof(o['counter_price_xof'])} envoyée : en attente de la réponse de l’expéditeur.', tone: Tone.info)
         else ...[
-          Row(
-            children: [
-              Expanded(
-                child: Btn('Accepter', kind: K.g, icon: Icons.check, onPressed: sec > 0 ? () => accept(o) : null),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Btn('Autre prix', kind: K.o, icon: Icons.sell_outlined, onPressed: sec > 0 ? () => counter(o) : null),
-              ),
-            ],
-          ),
+          Btn('Accepter', kind: K.g, icon: Icons.check, onPressed: sec > 0 ? () => accept(o) : null),
+          const SizedBox(height: 10),
+          Btn('Proposer un autre prix', kind: K.o, icon: Icons.sell_outlined, onPressed: sec > 0 ? () => counter(o) : null),
           Center(
             child: Btn('Refuser', kind: K.t, full: false, small: true, onPressed: sec > 0 ? () => respond(o, 'decline') : null),
           ),

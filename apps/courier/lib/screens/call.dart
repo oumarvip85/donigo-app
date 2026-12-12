@@ -1,0 +1,283 @@
+import 'dart:async';
+
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../core/api.dart';
+import '../core/call.dart';
+import '../core/pro.dart';
+import '../core/theme.dart';
+import '../core/ui.dart';
+import '../router.dart';
+import 'home.dart';
+
+/// Écran « appel entrant » : nouvelle demande d'expédition, sonnerie en cours, réponse en un geste.
+class IncomingOfferScreen extends StatefulWidget {
+  const IncomingOfferScreen({super.key});
+  @override
+  State<IncomingOfferScreen> createState() => _IncomingOfferScreenState();
+}
+
+class _IncomingOfferScreenState extends State<IncomingOfferScreen> with SingleTickerProviderStateMixin {
+  late final pulse = AnimationController(vsync: this, duration: const Duration(milliseconds: 1400))..repeat();
+  Map? offer;
+  Duration skew = Duration.zero;
+  bool loading = true, busy = false;
+  String? error;
+  Timer? tick;
+
+  @override
+  void initState() {
+    super.initState();
+    OfferCall.showing = true;
+    _load();
+    tick = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!mounted || offer == null) return;
+      if (left <= 0) {
+        OfferCall.stop();
+        setState(() => offer = null);
+      } else {
+        setState(() {});
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    tick?.cancel();
+    pulse.dispose();
+    OfferCall.showing = false;
+    OfferCall.stop();
+    super.dispose();
+  }
+
+  int get left {
+    final exp = DateTime.tryParse('${offer?['expires_at']}');
+    if (exp == null) return 0;
+    return exp.difference(DateTime.now().toUtc().add(skew)).inSeconds.clamp(0, 99999);
+  }
+
+  Future<void> _load() async {
+    try {
+      final r = await context.session.api.get('/courier/offers') as Map;
+      final st = DateTime.tryParse('${r['server_time']}');
+      if (st != null) skew = st.difference(DateTime.now().toUtc());
+      final list = ((r['data'] as List?) ?? const []).cast<Map>().where((o) => o['status'] != 'countered').toList();
+      for (final o in list) {
+        OfferCall.seen.add('${o['id']}');
+      }
+      // la plus récente encore valide
+      list.sort((a, b) => '${b['expires_at']}'.compareTo('${a['expires_at']}'));
+      offer = list.isEmpty ? null : list.first;
+      if (offer == null || left <= 0) {
+        offer = null;
+        OfferCall.stop();
+      }
+    } on ApiError catch (e) {
+      error = e.message;
+      OfferCall.stop();
+    }
+    if (mounted) setState(() => loading = false);
+  }
+
+  void _close() {
+    OfferCall.stop();
+    back(context, '/accueil');
+  }
+
+  Future<void> _answer(String action) async {
+    final o = offer;
+    if (o == null) return;
+    final api = context.session.api;
+    setState(() => busy = true);
+    await OfferCall.stop();
+    try {
+      final r = await api.post('/courier/offers/${o['id']}', {'action': action}) as Map;
+      if (!mounted) return;
+      if (action == 'accept') {
+        toast(context, 'Course acceptée : rendez-vous au point de collecte.');
+        final m = r['mission'];
+        m != null ? context.go('/missions/$m') : context.go('/accueil');
+      } else {
+        toast(context, 'Demande refusée.');
+        _close();
+      }
+    } on ApiError catch (e) {
+      if (!mounted) return;
+      toast(context, e.message, error: true);
+      setState(() => busy = false);
+      _load();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final o = offer;
+    final p = (o?['parcel'] as Map?) ?? const {};
+    return PopScope(
+      onPopInvokedWithResult: (_, _) => OfferCall.stop(),
+      child: Scaffold(
+        body: Container(
+          width: double.infinity,
+          decoration: const BoxDecoration(
+            gradient: LinearGradient(colors: [C.plum, C.heroEnd, C.primary], begin: Alignment.bottomCenter, end: Alignment.topCenter),
+          ),
+          child: SafeArea(
+            child: DefaultTextStyle.merge(
+              style: onPink,
+              child: loading
+                  ? const Center(child: CircularProgressIndicator(color: Colors.white))
+                  : o == null
+                  ? _gone()
+                  : Column(
+                      children: [
+                        Align(
+                          alignment: Alignment.topRight,
+                          child: IconButton(
+                            tooltip: 'Fermer',
+                            onPressed: _close,
+                            icon: const Icon(Icons.close, color: Colors.white),
+                          ),
+                        ),
+                        Text(o['mode'] == 'scheduled' ? 'Réservation proposée' : 'Nouvelle demande', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+                        const SizedBox(height: 4),
+                        Text(Fmt.xof(o['price_xof']), style: const TextStyle(fontSize: 38, fontWeight: FontWeight.w800)),
+                        Text('Vous recevez ${Fmt.xof(o['net_xof'])}', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+                        const SizedBox(height: 22),
+                        _ripple(),
+                        const SizedBox(height: 22),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 20),
+                          child: Container(
+                            padding: const EdgeInsets.all(16),
+                            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18)),
+                            child: DefaultTextStyle.merge(
+                              style: const TextStyle(color: C.text, fontWeight: FontWeight.w400),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  RouteStops(
+                                    dense: true,
+                                    fromCaption: 'Collecte · à ${km(o['distance_to_pickup_m'])} de vous',
+                                    from: '${o['pickup_commune'] ?? '—'}',
+                                    toCaption: 'Livraison · trajet ${km(o['trip_distance_m'])}',
+                                    to: '${o['dropoff_commune'] ?? '—'}',
+                                  ),
+                                  const SizedBox(height: 10),
+                                  Text(
+                                    [
+                                      if (o['mode'] == 'scheduled') 'Le ${Fmt.dt(o['scheduled_at'])}',
+                                      sizeLabels[p['size']],
+                                      if (p['fragile'] == true) 'Fragile',
+                                      payLabels[o['payment_mode']],
+                                    ].whereType<String>().join(' · '),
+                                    style: const TextStyle(color: C.muted, fontSize: 13),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                        const Spacer(),
+                        Text('Répondez dans ${left ~/ 60}:${(left % 60).toString().padLeft(2, '0')}', style: const TextStyle(fontSize: 15)),
+                        const SizedBox(height: 18),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                          children: [
+                            _round(Icons.call_end, 'Refuser', C.error, busy ? null : () => _answer('decline')),
+                            _round(Icons.check, 'Accepter', C.success, busy ? null : () => _answer('accept')),
+                          ],
+                        ),
+                        const SizedBox(height: 14),
+                        TextButton.icon(
+                          onPressed: busy ? null : _close,
+                          icon: const Icon(Icons.sell_outlined, color: Colors.white),
+                          label: const Text(
+                            'Proposer un autre prix',
+                            style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 15),
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                      ],
+                    ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _gone() => Center(
+    child: Padding(
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.timer_off_outlined, color: Colors.white, size: 56),
+          const SizedBox(height: 12),
+          Text(error ?? 'Demande expirée ou déjà prise par un autre livreur.', textAlign: TextAlign.center, style: const TextStyle(fontSize: 18)),
+          const SizedBox(height: 20),
+          TextButton(
+            style: TextButton.styleFrom(backgroundColor: Colors.white, foregroundColor: C.primary, minimumSize: const Size(200, 48)),
+            onPressed: _close,
+            child: const Text('Retour à l’accueil', style: TextStyle(fontWeight: FontWeight.w800)),
+          ),
+        ],
+      ),
+    ),
+  );
+
+  Widget _ripple() => SizedBox(
+    width: 150,
+    height: 150,
+    child: AnimatedBuilder(
+      animation: pulse,
+      builder: (_, _) => Stack(
+        alignment: Alignment.center,
+        children: [
+          for (final k in [0.0, 0.5])
+            Builder(
+              builder: (_) {
+                final v = (pulse.value + k) % 1;
+                return Container(
+                  width: 80 + 70 * v,
+                  height: 80 + 70 * v,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: Colors.white.withValues(alpha: .25 * (1 - v)),
+                  ),
+                );
+              },
+            ),
+          Container(
+            width: 84,
+            height: 84,
+            decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+            child: const Icon(Icons.delivery_dining, color: C.primary, size: 46),
+          ),
+        ],
+      ),
+    ),
+  );
+
+  Widget _round(IconData icon, String label, Color color, VoidCallback? onTap) => Column(
+    children: [
+      Semantics(
+        button: true,
+        label: label,
+        child: Material(
+          color: color,
+          shape: const CircleBorder(),
+          elevation: 6,
+          child: InkWell(
+            customBorder: const CircleBorder(),
+            onTap: onTap,
+            child: SizedBox(width: 74, height: 74, child: Icon(icon, color: Colors.white, size: 34)),
+          ),
+        ),
+      ),
+      const SizedBox(height: 8),
+      ExcludeSemantics(child: Text(label, style: const TextStyle(fontSize: 15))),
+    ],
+  );
+}

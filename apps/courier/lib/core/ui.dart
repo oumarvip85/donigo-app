@@ -70,8 +70,12 @@ class Btn extends StatelessWidget {
               Flexible(
                 child: Text(
                   label,
+                  // libellé entier : passe sur deux lignes plutôt que d'être coupé
+                  maxLines: 2,
+                  softWrap: true,
+                  textAlign: TextAlign.center,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontWeight: FontWeight.w600),
+                  style: const TextStyle(fontWeight: FontWeight.w600, height: 1.15),
                 ),
               ),
             ],
@@ -83,7 +87,7 @@ class Btn extends StatelessWidget {
         foregroundColor: fg,
         disabledForegroundColor: C.muted,
         minimumSize: Size(small ? 44 : 48, small ? 40 : 52),
-        padding: EdgeInsets.symmetric(horizontal: small ? 12 : 18),
+        padding: EdgeInsets.symmetric(horizontal: small ? 12 : 18, vertical: 6),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10), side: enabled ? side : BorderSide.none),
       ),
       child: child,

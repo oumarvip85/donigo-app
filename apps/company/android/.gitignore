@@ -12,3 +12,6 @@ GeneratedPluginRegistrant.java
 key.properties
 **/*.keystore
 **/*.jks
+
+# Identifiants Firebase générés par la CI (secret GOOGLE_SERVICES_JSON)
+app/src/main/res/values/firebase_config.xml

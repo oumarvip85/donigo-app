@@ -106,7 +106,7 @@ class Dispatch
                 ]);
                 $s = ShipmentFlow::move($s, $isReturn ? 'RETURN_PENDING' : 'ASSIGNED', $active ? 'reassigned' : 'assigned', 'staff', $by->id, $reason, ['courier_id' => $c->id]);
                 if ($c->user) {
-                    Tenant::notifyUser($c->user, 'offer', 'Nouvelle mission '.$s->reference, null, $s->origin_commune.' → '.$s->destination_commune);
+                    Tenant::notifyUser($c->user, 'mission', 'Nouvelle mission '.$s->reference, null, $s->origin_commune.' → '.$s->destination_commune);
                 }
                 Platform::emit('assignment.created', 'shipment', $s->public_id, $s->company_id, ['courier' => $c->public_id]);
 

@@ -32,9 +32,14 @@ class Push {
   static Future<bool> _init() async {
     if (!configured) return false;
     if (Firebase.apps.isEmpty) {
-      await Firebase.initializeApp(
-        options: const FirebaseOptions(apiKey: _apiKey, appId: _appId, messagingSenderId: _sender, projectId: _project),
-      );
+      try {
+        // configuration native (ressources générées par la CI) : Firebase démarre aussi application fermée
+        await Firebase.initializeApp();
+      } catch (_) {
+        await Firebase.initializeApp(
+          options: const FirebaseOptions(apiKey: _apiKey, appId: _appId, messagingSenderId: _sender, projectId: _project),
+        );
+      }
     }
     if (!_started) {
       _started = true;
