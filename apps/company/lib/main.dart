@@ -4,9 +4,11 @@ import 'package:flutter_web_plugins/url_strategy.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'core/api.dart';
+import 'core/push.dart';
 import 'core/session.dart';
 import 'core/theme.dart';
 import 'router.dart';
+import 'screens/account.dart';
 
 void main() {
   if (kIsWeb) usePathUrlStrategy();
@@ -27,6 +29,44 @@ class DonigoEntreprise extends StatefulWidget {
 
 class _DonigoEntrepriseState extends State<DonigoEntreprise> {
   late final router = buildRouter(widget.session);
+  final messenger = GlobalKey<ScaffoldMessengerState>();
+  bool registered = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final s = widget.session;
+    Push.onOpen = (d) => router.go(_target(d));
+    Push.onForeground = (title, body, d) {
+      s.refreshUnread();
+      messenger.currentState
+        ?..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text([title, body].where((x) => x != null && x.isNotEmpty).join(' — ')),
+            action: SnackBarAction(label: 'Voir', onPressed: () => router.go(_target(d))),
+          ),
+        );
+    };
+    s.addListener(_sync);
+  }
+
+  /// Enregistre le téléphone pour le push une fois connecté (une seule fois par session).
+  void _sync() {
+    final s = widget.session;
+    final ready = s.stage == Stage.app;
+    if (ready && !registered) {
+      registered = true;
+      Push.register(s.api, Session.t('/devices'));
+    } else if (!ready && s.stage == Stage.out) {
+      registered = false;
+    }
+  }
+
+  /// Écran ouvert par une notification.
+  String _target(Map<String, dynamic> d) {
+    return appLink(d['link'] as String?) ?? '/notifications';
+  }
 
   @override
   Widget build(BuildContext context) => SessionScope(
@@ -36,6 +76,7 @@ class _DonigoEntrepriseState extends State<DonigoEntreprise> {
       debugShowCheckedModeBanner: false,
       theme: buildTheme(),
       routerConfig: router,
+      scaffoldMessengerKey: messenger,
       locale: const Locale('fr'),
       supportedLocales: const [Locale('fr')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,

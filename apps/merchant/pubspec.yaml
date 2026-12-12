@@ -52,6 +52,8 @@ dependencies:
   flutter_map: ^8.4.0
   latlong2: ^0.10.1
   flutter_native_contact_picker: ^0.0.13
+  firebase_core: ^5.2.0
+  firebase_messaging: ^17.1.0
 
 dev_dependencies:
   flutter_test:

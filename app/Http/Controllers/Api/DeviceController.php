@@ -1,0 +1,29 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Http\Controllers\Controller;
+use App\Models\DeviceToken;
+use Illuminate\Http\Request;
+
+/** Enregistrement des téléphones pour les notifications push (applications expéditeur, livreur, entreprise). */
+class DeviceController extends Controller
+{
+    public function store(Request $r, string $app)
+    {
+        $d = $r->validate(['token' => 'required|string|min:20|max:255', 'platform' => 'nullable|in:android,ios']);
+        // Un même téléphone change de compte : le jeton suit le dernier utilisateur connecté.
+        DeviceToken::updateOrCreate(['token' => $d['token']], ['user_id' => $r->user()->id, 'app' => $app, 'platform' => $d['platform'] ?? 'android', 'last_seen_at' => now()]);
+        DeviceToken::where('user_id', $r->user()->id)->where('app', $app)->orderByDesc('last_seen_at')->skip(5)->take(50)->get()->each->delete();
+
+        return response()->json(['ok' => true, 'push' => \App\Support\Push::enabled()]);
+    }
+
+    public function destroy(Request $r, string $app)
+    {
+        $d = $r->validate(['token' => 'required|string|max:255']);
+        DeviceToken::where('token', $d['token'])->where('user_id', $r->user()->id)->delete();
+
+        return response()->json(['ok' => true]);
+    }
+}

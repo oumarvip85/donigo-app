@@ -36,6 +36,8 @@ Route::prefix('courier')->group(function () {
         Route::get('earnings', [Cou::class, 'earnings']);
         Route::get('notifications', [Cou::class, 'notifications']);
         Route::post('notifications/read', [Cou::class, 'readNotifications']);
+        Route::post('devices', [\App\Http\Controllers\Api\DeviceController::class, 'store'])->defaults('app', 'courier')->middleware('throttle:20,1,marketplace:c-devices');
+        Route::delete('devices', [\App\Http\Controllers\Api\DeviceController::class, 'destroy'])->defaults('app', 'courier');
         Route::get('missions/{id}/messages', [Cou::class, 'messages'])->middleware('throttle:120,1,marketplace:c-messages');
         Route::post('missions/{id}/messages', [Cou::class, 'sendMessage'])->middleware('throttle:30,1,marketplace:c-messages-send');
         Route::get('missions/{id}/messages/{msg}/attachment', [Cou::class, 'messageAttachment']);
@@ -82,6 +84,8 @@ Route::prefix('sender')->middleware('token:sender')->group(function () {
     Route::get('files/{kind}/{id}/{index}', [Acc::class, 'attachment'])->whereIn('kind', ['claim', 'ticket'])->whereNumber('index');
     Route::get('notifications', [Acc::class, 'notifications']);
     Route::post('notifications/read', [Acc::class, 'readNotifications']);
+    Route::post('devices', [\App\Http\Controllers\Api\DeviceController::class, 'store'])->defaults('app', 'sender')->middleware('throttle:20,1,marketplace:s-devices');
+    Route::delete('devices', [\App\Http\Controllers\Api\DeviceController::class, 'destroy'])->defaults('app', 'sender');
     Route::delete('notifications/{id}', [Acc::class, 'deleteNotification'])->whereNumber('id');
     Route::get('profile', [Acc::class, 'profile']);
     Route::put('profile', [Acc::class, 'updateProfile'])->middleware('throttle:10,1,marketplace:s-profile');

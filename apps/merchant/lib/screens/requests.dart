@@ -984,6 +984,7 @@ class _RequestScreenState extends State<RequestScreen> {
       load();
     }
   }
+
   @override
   void dispose() {
     _poll?.cancel();

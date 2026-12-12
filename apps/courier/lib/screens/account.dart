@@ -286,10 +286,11 @@ class NotificationsScreen extends StatelessWidget {
         },
         builder: (c, d, reload) {
           final rows = (d['data'] as List?) ?? [];
-          if (rows.isEmpty)
+          if (rows.isEmpty) {
             return ListView(
               children: const [Empty(title: 'Aucune notification', icon: Icons.notifications_none)],
             );
+          }
           return PageBody(
             children: [
               for (final n in rows)

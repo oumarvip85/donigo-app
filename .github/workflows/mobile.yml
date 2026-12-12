@@ -33,9 +33,9 @@ jobs:
       fail-fast: false
       matrix:
         app:
-          - { dir: merchant, name: donigo-expediteur }
-          - { dir: courier, name: donigo-livreur }
-          - { dir: company, name: donigo-entreprise }
+          - { dir: merchant, name: donigo-expediteur, pkg: ci.donigo.expediteur }
+          - { dir: courier, name: donigo-livreur, pkg: ci.donigo.livreur }
+          - { dir: company, name: donigo-entreprise, pkg: ci.donigo.entreprise }
     defaults:
       run:
         working-directory: apps/${{ matrix.app.dir }}
@@ -69,12 +69,28 @@ jobs:
           cat "$RUNNER_TEMP/fingerprints.txt"
           printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' "$RUNNER_TEMP/upload.jks" "$STORE_PASSWORD" "$KEY_ALIAS" "$KEY_PASSWORD" > android/key.properties
           chmod 600 android/key.properties
+      - name: Firebase (notifications push)
+        env:
+          GSJ: ${{ secrets.GOOGLE_SERVICES_JSON }}
+          PKG: ${{ matrix.app.pkg }}
+        run: |
+          # Identifiants publics de l'application Firebase correspondant au package ; sans secret, le push reste inactif.
+          if [ -z "$GSJ" ]; then echo "FB_DEFINES=" >> "$GITHUB_ENV"; echo "::warning::GOOGLE_SERVICES_JSON absent : push désactivé."; exit 0; fi
+          printf '%s' "$GSJ" > "$RUNNER_TEMP/gs.json"
+          C=$(jq -c --arg p "$PKG" '.client[] | select(.client_info.android_client_info.package_name == $p)' "$RUNNER_TEMP/gs.json")
+          [ -n "$C" ] || { echo "::error::Application $PKG absente de google-services.json (l'ajouter dans Firebase puis retélécharger le fichier)."; rm -f "$RUNNER_TEMP/gs.json"; exit 1; }
+          KEY=$(echo "$C" | jq -r '.api_key[0].current_key'); APPID=$(echo "$C" | jq -r '.client_info.mobilesdk_app_id')
+          SID=$(jq -r '.project_info.project_number' "$RUNNER_TEMP/gs.json"); PID=$(jq -r '.project_info.project_id' "$RUNNER_TEMP/gs.json")
+          echo "::add-mask::$KEY"
+          rm -f "$RUNNER_TEMP/gs.json"
+          echo "FB_DEFINES=--dart-define=FB_API_KEY=$KEY --dart-define=FB_APP_ID=$APPID --dart-define=FB_SENDER_ID=$SID --dart-define=FB_PROJECT_ID=$PID" >> "$GITHUB_ENV"
+          echo "Push configuré pour $PKG."
       - run: flutter pub get
       - run: flutter analyze --no-fatal-infos
       - name: APK
-        run: flutter build apk --release --dart-define=API_BASE=$API_BASE --build-number=${{ github.run_number }}
+        run: flutter build apk --release --dart-define=API_BASE=$API_BASE $FB_DEFINES --build-number=${{ github.run_number }}
       - name: AAB (Google Play)
-        run: flutter build appbundle --release --dart-define=API_BASE=$API_BASE --build-number=${{ github.run_number }}
+        run: flutter build appbundle --release --dart-define=API_BASE=$API_BASE $FB_DEFINES --build-number=${{ github.run_number }}
       - name: Vérifier les signatures
         run: |
           APKSIGNER=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner

@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import 'api.dart';
+import 'push.dart';
 
 enum Stage { loading, out, select, app }
 
@@ -108,6 +109,7 @@ class Session extends ChangeNotifier {
   }
 
   Future<void> logout() async {
+    await Push.unregister(api, t('/devices'));
     try {
       await api.post(t('/logout'));
     } catch (_) {}

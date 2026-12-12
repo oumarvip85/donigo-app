@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import 'api.dart';
+import 'push.dart';
 import 'gps.dart';
 
 enum Stage { loading, out, verify, app }
@@ -126,6 +127,7 @@ class Session extends ChangeNotifier {
   }
 
   Future<void> logout() async {
+    await Push.unregister(api, '/courier/devices');
     try {
       await api.post('/courier/logout');
     } catch (_) {}

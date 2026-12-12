@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import 'api.dart';
+import 'push.dart';
 
 enum Stage { loading, out, onboarding, personal }
 
@@ -78,6 +79,7 @@ class Session extends ChangeNotifier {
       apply(await api.post('/merchant/auth/login', {'email': email, 'password': password, 'space': 'sender', 'device': kIsWeb ? 'web' : defaultTargetPlatform.name}) as Map);
 
   Future<void> logout() async {
+    await Push.unregister(api, '/sender/devices');
     try {
       await api.post('/merchant/logout');
     } catch (_) {}
