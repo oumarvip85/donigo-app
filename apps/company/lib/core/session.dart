@@ -8,8 +8,7 @@ enum Stage { loading, out, select, app }
 /// Session de l'application Entreprise : jeton porteur « tenant » (stockage sécurisé du téléphone),
 /// profil, rôle et permissions de l'entreprise choisie.
 class Session extends ChangeNotifier {
-  Session(this.api, {FlutterSecureStorage? storage})
-    : _store = kIsWeb ? null : (storage ?? const FlutterSecureStorage()) {
+  Session(this.api, {FlutterSecureStorage? storage}) : _store = kIsWeb ? null : (storage ?? const FlutterSecureStorage()) {
     api.onUnauthorized = () {
       _clear();
       expired = true;
@@ -25,6 +24,20 @@ class Session extends ChangeNotifier {
   bool expired = false;
   String? ticket;
   List companies = const [];
+
+  /// Notifications non lues (pastille de la cloche et du menu Compte).
+  int unread = 0;
+
+  Future<void> refreshUnread() async {
+    try {
+      final r = await api.get(t('/notifications'), {'per_page': 1}) as Map;
+      final n = (r['unread'] as num?)?.toInt() ?? 0;
+      if (n != unread) {
+        unread = n;
+        notifyListeners();
+      }
+    } catch (_) {}
+  }
 
   Map get user => me ?? const {};
   Map get company => (user['company'] as Map?) ?? const {};
@@ -83,11 +96,9 @@ class Session extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> login(String email, String password) async =>
-      _apply(await api.post('/mobile/auth/tenant/token', {'email': email, 'password': password, 'device': device}) as Map);
+  Future<void> login(String email, String password) async => _apply(await api.post('/mobile/auth/tenant/token', {'email': email, 'password': password, 'device': device}) as Map);
 
-  Future<void> choose(String companyId) async =>
-      _apply(await api.post('/mobile/auth/tenant/token/select', {'ticket': ticket, 'company': companyId}) as Map);
+  Future<void> choose(String companyId) async => _apply(await api.post('/mobile/auth/tenant/token/select', {'ticket': ticket, 'company': companyId}) as Map);
 
   void cancelSelect() {
     ticket = null;

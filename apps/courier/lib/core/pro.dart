@@ -86,36 +86,38 @@ class ProCard extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(bottom: 12),
     child: Material(
-      color: color,
-      borderRadius: BorderRadius.circular(16),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(16),
-        onTap: onTap,
-        child: Container(
-          width: double.infinity,
-          padding: padding,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: C.border),
-            boxShadow: const [BoxShadow(color: Color(0x0A000000), blurRadius: 8, offset: Offset(0, 2))],
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (title != null) ...[
-                Row(
-                  children: [
-                    if (icon != null) ...[Icon(icon, size: 18, color: C.primary), const SizedBox(width: 8)],
-                    Expanded(
-                      child: Text(title!, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
-                    ),
-                    ?trailing,
-                  ],
-                ),
-                const SizedBox(height: 12),
+      type: MaterialType.transparency,
+      child: Ink(
+        decoration: BoxDecoration(
+          color: color,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: C.border),
+          boxShadow: const [BoxShadow(color: Color(0x0A000000), blurRadius: 8, offset: Offset(0, 2))],
+        ),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: onTap,
+          child: Container(
+            width: double.infinity,
+            padding: padding,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (title != null) ...[
+                  Row(
+                    children: [
+                      if (icon != null) ...[Icon(icon, size: 18, color: C.primary), const SizedBox(width: 8)],
+                      Expanded(
+                        child: Text(title!, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+                      ),
+                      ?trailing,
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                ],
+                ...children,
               ],
-              ...children,
-            ],
+            ),
           ),
         ),
       ),

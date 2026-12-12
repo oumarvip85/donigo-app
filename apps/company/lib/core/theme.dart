@@ -23,21 +23,11 @@ class C {
   static const infoSoft = Color(0xFFEAF1FF);
   static const switchOff = Color(0xFFB8BDCA);
   // Séries de graphiques (palette validée en phase D)
-  static const series = [
-    Color(0xFFD10AA4),
-    Color(0xFFB86E00),
-    Color(0xFF2458A6),
-    Color(0xFF8A8F9C),
-  ];
+  static const series = [Color(0xFFD10AA4), Color(0xFFB86E00), Color(0xFF2458A6), Color(0xFF8A8F9C)];
 }
 
 ThemeData buildTheme() {
-  final scheme = ColorScheme.fromSeed(
-    seedColor: C.primary,
-    primary: C.primaryDark,
-    surface: C.surface,
-    error: C.error,
-  );
+  final scheme = ColorScheme.fromSeed(seedColor: C.primary, primary: C.primaryDark, surface: C.surface, error: C.error);
   OutlineInputBorder b(Color c, [double w = 1]) => OutlineInputBorder(
     borderRadius: BorderRadius.circular(10),
     borderSide: BorderSide(color: c, width: w),
@@ -52,11 +42,7 @@ ThemeData buildTheme() {
       elevation: 0,
       scrolledUnderElevation: 0.5,
       centerTitle: false,
-      titleTextStyle: TextStyle(
-        color: C.text,
-        fontSize: 18,
-        fontWeight: FontWeight.w700,
-      ),
+      titleTextStyle: TextStyle(color: C.text, fontSize: 18, fontWeight: FontWeight.w700),
     ),
     textTheme: const TextTheme(
       bodyMedium: TextStyle(color: C.text, fontSize: 15),
@@ -76,16 +62,10 @@ ThemeData buildTheme() {
     ),
     switchTheme: SwitchThemeData(
       thumbColor: const WidgetStatePropertyAll(Colors.white),
-      trackColor: WidgetStateProperty.resolveWith(
-        (s) => s.contains(WidgetState.selected) ? C.primary : C.switchOff,
-      ),
+      trackColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? C.primary : C.switchOff),
       trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
     ),
-    checkboxTheme: CheckboxThemeData(
-      fillColor: WidgetStateProperty.resolveWith(
-        (s) => s.contains(WidgetState.selected) ? C.primary : null,
-      ),
-    ),
+    checkboxTheme: CheckboxThemeData(fillColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? C.primary : null)),
     snackBarTheme: const SnackBarThemeData(behavior: SnackBarBehavior.floating),
     dividerTheme: const DividerThemeData(color: C.border, space: 1),
   );

@@ -24,18 +24,30 @@ class Logo extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     children: [
       Container(
-        width: 56,
-        height: 56,
-        decoration: BoxDecoration(gradient: const LinearGradient(colors: [C.plum, C.heroEnd]), borderRadius: BorderRadius.circular(14)),
-        child: const Icon(Icons.apartment, color: Colors.white, size: 30),
+        width: 84,
+        height: 84,
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(colors: [C.plum, C.heroEnd, C.primary], begin: Alignment.bottomLeft, end: Alignment.topRight),
+          borderRadius: BorderRadius.circular(24),
+          boxShadow: [BoxShadow(color: C.primary.withValues(alpha: .3), blurRadius: 18, offset: const Offset(0, 8))],
+        ),
+        child: const Icon(Icons.apartment, color: Colors.white, size: 44),
       ),
-      const SizedBox(height: 10),
+      const SizedBox(height: 16),
       Semantics(
         header: true,
-        child: const Text('Entreprises de livraison', textAlign: TextAlign.center, style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+        child: const Text(
+          'Entreprises de livraison',
+          textAlign: TextAlign.center,
+          style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
+        ),
       ),
       const SizedBox(height: 4),
-      const Text('Missions, livreurs et réclamations au quotidien', textAlign: TextAlign.center, style: TextStyle(color: C.muted)),
+      const Text(
+        'Missions, livreurs et réclamations au quotidien',
+        textAlign: TextAlign.center,
+        style: TextStyle(color: C.muted),
+      ),
     ],
   );
 }
@@ -97,8 +109,7 @@ class _LoginScreenState extends State<LoginScreen> {
       ),
     );
     if (ok != true || !mounted) return;
-    await act(context, () => context.session.api.post('/mobile/auth/tenant/forgot', {'email': c.text.trim()}),
-        success: 'Si un compte correspond, un e-mail vient de vous être envoyé.');
+    await act(context, () => context.session.api.post('/mobile/auth/tenant/forgot', {'email': c.text.trim()}), success: 'Si un compte correspond, un e-mail vient de vous être envoyé.');
   }
 
   @override

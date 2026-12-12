@@ -30,6 +30,8 @@ class CompanyMobileTest extends TenantTestCase
         $this->getJson('/api/v1/mobile/tenant/me', $this->bearer($t))->assertOk()->assertJsonPath('user.role_key', 'tenant_admin');
         $this->getJson('/api/v1/mobile/tenant/dashboard', $this->bearer($t))->assertOk()->assertJsonPath('kpis.missions_today', 1);
         $this->getJson('/api/v1/mobile/tenant/missions/'.$sa->public_id, $this->bearer($t))->assertOk();
+        // fond de carte : indisponible tant que la cartographie n'est pas configurée, mais la route répond
+        $this->getJson('/api/v1/mobile/tenant/geo/config?platform=android', $this->bearer($t))->assertOk()->assertJsonPath('data.available', false)->assertJsonPath('data.country', 'CI');
         // le jeton n'ouvre ni la console web ni l'espace d'un autre tenant
         $this->getJson('/api/v1/tenant/me', $this->bearer($t))->assertStatus(401);
         $this->getJson('/api/v1/platform/me', $this->bearer($t))->assertStatus(401);

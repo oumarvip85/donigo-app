@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\GeoController;
 use App\Http\Controllers\Api\Tenant\AuthController as TAuth;
 use App\Http\Controllers\Api\Tenant\ClientController as Cli;
 use App\Http\Controllers\Api\Tenant\FinanceController as Fin;
@@ -20,6 +21,7 @@ Route::get('search', [Ops::class, 'search']);
 // Opérations
 Route::get('dashboard', [Ops::class, 'dashboard'])->middleware('tperm:dashboard.read');
 Route::get('map', [Ops::class, 'map'])->middleware('tperm:dashboard.read');
+Route::get('geo/config', [GeoController::class, 'config'])->middleware('tperm:dashboard.read'); // fond de carte (clé publique de la plateforme demandée)
 Route::get('missions', [Ops::class, 'missions'])->middleware('tperm:missions.read');
 Route::get('missions/{id}', [Ops::class, 'show'])->middleware('tperm:missions.read');
 Route::get('missions/{id}/proofs/{proof}', [Ops::class, 'proof'])->middleware('tperm:missions.read');

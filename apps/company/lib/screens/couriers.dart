@@ -2,13 +2,13 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/api.dart';
+import '../core/pro.dart';
 import '../core/session.dart';
 import '../core/theme.dart';
 import '../core/ui.dart';
 import '../router.dart';
 import 'common.dart';
 
-const vehicles = {'foot': 'À pied', 'bike': 'Vélo', 'moto': 'Moto', 'car': 'Voiture', 'van': 'Camionnette'};
 const courierStatus = {'approved': 'Actif', 'pending': 'En vérification', 'suspended': 'Suspendu par la plateforme', 'rejected': 'Refusé'};
 
 /// Flotte : livreurs approuvés par la plateforme et ajoutés avec leur accord (D43).
@@ -28,9 +28,7 @@ class _CouriersScreenState extends State<CouriersScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Livreurs'),
-        actions: [
-          if (s.can('couriers.invite')) IconButton(tooltip: 'Ajouter un livreur', icon: const Icon(Icons.person_add_alt_1), onPressed: () => _invite(context)),
-        ],
+        actions: [if (s.can('couriers.invite')) IconButton(tooltip: 'Ajouter un livreur', icon: const Icon(Icons.person_add_alt_1), onPressed: () => _invite(context))],
       ),
       body: Loader(
         key: key,
@@ -39,96 +37,129 @@ class _CouriersScreenState extends State<CouriersScreen> {
         builder: (context, d, reload) {
           final k = d['kpis'] as Map;
           final rows = (d['data'] as List?) ?? const [];
+          final inv = (d['invitations'] as List?) ?? const [];
           return ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              KpiGrid([
-                Kpi('En ligne', '${k['online']}'),
-                Kpi('Hors ligne', '${k['offline']}'),
-                Kpi('Invitations', '${((d['invitations'] as List?) ?? const []).length}'),
-                Kpi('Suspendus', '${k['suspended']}', onTap: () {
-                  setState(() => filter = 'suspended');
-                  reload();
-                }),
-              ]),
-              const SizedBox(height: 12),
-              Wrap(
-                spacing: 8,
-                children: [
-                  for (final e in {'approved': 'Actifs', 'suspended': 'Suspendus'}.entries)
-                    ChoiceChip(
-                      label: Text(e.value),
-                      selected: filter == e.key,
-                      selectedColor: C.primarySoft,
-                      onSelected: (_) {
-                        setState(() => filter = e.key);
-                        reload();
-                      },
+              HeroBanner(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('Votre flotte', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+                    Text('${k['online']} livreur${(k['online'] ?? 0) > 1 ? 's' : ''} en ligne', style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
+                    const SizedBox(height: 14),
+                    Row(
+                      children: [
+                        Expanded(child: PinkStat('Hors ligne', '${k['offline']}')),
+                        const SizedBox(width: 8),
+                        Expanded(child: PinkStat('Invitations', '${inv.length}')),
+                        const SizedBox(width: 8),
+                        Expanded(child: PinkStat('Suspendus', '${k['suspended']}')),
+                      ],
                     ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              for (final i in (d['invitations'] as List?) ?? const [])
-                Box(
-                  color: C.primarySoft,
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text('${i['name']}', style: const TextStyle(fontWeight: FontWeight.w700)),
-                            Text('Invitation en attente · expire le ${Fmt.date(i['expires_at'])}', style: const TextStyle(color: C.muted, fontSize: 12)),
-                          ],
+                    if (s.can('dashboard.read')) ...[
+                      const SizedBox(height: 14),
+                      SizedBox(
+                        width: double.infinity,
+                        child: TextButton.icon(
+                          style: TextButton.styleFrom(
+                            backgroundColor: Colors.white,
+                            foregroundColor: C.primary,
+                            minimumSize: const Size(0, 46),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                          ),
+                          onPressed: () => context.push('/carte'),
+                          icon: const Icon(Icons.map_outlined),
+                          label: const Text('Voir sur la carte', style: TextStyle(fontWeight: FontWeight.w800)),
                         ),
                       ),
-                      if (s.can('couriers.invite'))
-                        TextButton(
-                          onPressed: () async {
-                            final r = await act(context, () => s.api.delete(Session.t('/couriers/invitations/${i['id']}')), success: 'Invitation annulée.');
-                            if (r != null) reload();
-                          },
-                          child: const Text('Annuler'),
-                        ),
                     ],
-                  ),
+                  ],
+                ),
+              ),
+              PillTabs(
+                tabs: const {'approved': 'Actifs', 'suspended': 'Suspendus'},
+                value: filter,
+                onChanged: (v) {
+                  setState(() => filter = v);
+                  reload();
+                },
+              ),
+              const SizedBox(height: 12),
+              for (final i in inv)
+                ProCard(
+                  color: C.primarySoft,
+                  padding: const EdgeInsets.all(14),
+                  children: [
+                    Row(
+                      children: [
+                        const Icon(Icons.mark_email_unread_outlined, color: C.primary),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text('${i['name']}', style: const TextStyle(fontWeight: FontWeight.w800)),
+                              Text('Invitation en attente · expire le ${Fmt.date(i['expires_at'])}', style: const TextStyle(color: C.muted, fontSize: 12)),
+                            ],
+                          ),
+                        ),
+                        if (s.can('couriers.invite'))
+                          TextButton(
+                            onPressed: () async {
+                              final r = await act(context, () => s.api.delete(Session.t('/couriers/invitations/${i['id']}')), success: 'Invitation annulée.');
+                              if (r != null) reload();
+                            },
+                            child: const Text('Annuler'),
+                          ),
+                      ],
+                    ),
+                  ],
                 ),
               if (rows.isEmpty)
-                const Empty(
-                  title: 'Aucun livreur',
-                  text: 'Ajoutez un livreur avec son e-mail ou son numéro. Il doit être inscrit dans l’application Donigo Livreur et approuvé par la plateforme ; il accepte ensuite votre invitation.',
-                  icon: Icons.groups_outlined,
+                ProCard(
+                  children: [
+                    Empty(
+                      title: filter == 'suspended' ? 'Aucun livreur suspendu' : 'Aucun livreur',
+                      text: filter == 'suspended' ? null : 'Ajoutez un livreur avec son e-mail ou son numéro. Il doit être inscrit dans l’application Donigo Livreur et approuvé par la plateforme ; il accepte ensuite votre invitation.',
+                      icon: Icons.groups_outlined,
+                    ),
+                    if (filter == 'approved' && s.can('couriers.invite')) Btn('Ajouter un livreur', icon: Icons.person_add_alt_1, onPressed: () => _invite(context)),
+                  ],
                 ),
               for (final c in rows)
-                Box(
-                  onTap: () => context.push('/livreurs/${c['id']}'),
-                  child: Row(
-                    children: [
-                      CircleAvatar(
-                        backgroundColor: c['online'] == true ? C.successSoft : C.primarySoft,
-                        child: Icon(Icons.delivery_dining, color: c['online'] == true ? C.success : C.muted),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text('${c['name']}', style: const TextStyle(fontWeight: FontWeight.w700)),
-                            Text(
-                              [
-                                vehicles[c['vehicle']] ?? '${c['vehicle'] ?? ''}',
-                                if (c['zone'] != null) '${c['zone']}',
-                                if (c['rating'] != null) '★ ${c['rating']}',
-                                c['status'] == 'approved' ? (c['online'] == true ? 'En ligne' : (c['last_seen'] != null ? 'Vu ${Fmt.dt(c['last_seen'])}' : 'Hors ligne')) : (courierStatus[c['status']] ?? '${c['status']}'),
-                              ].join(' · '),
-                              style: const TextStyle(color: C.muted),
-                            ),
-                          ],
+                ProCard(
+                  padding: const EdgeInsets.all(14),
+                  onTap: () async {
+                    await context.push('/livreurs/${c['id']}');
+                    reload();
+                  },
+                  children: [
+                    Row(
+                      children: [
+                        Avatar('${c['name']}', online: c['status'] == 'approved' ? c['online'] == true : null),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text('${c['name']}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+                              const SizedBox(height: 2),
+                              Text(joinDot([vehicles[c['vehicle']] ?? c['vehicle'], c['zone'], if (c['rating'] != null) '★ ${c['rating']}']), style: const TextStyle(color: C.muted, fontSize: 13)),
+                              const SizedBox(height: 4),
+                              c['status'] == 'approved'
+                                  ? Text(
+                                      c['online'] == true ? 'En ligne' : (c['last_seen'] != null ? 'Vu ${Fmt.dt(c['last_seen'])}' : 'Hors ligne'),
+                                      style: TextStyle(color: c['online'] == true ? C.success : C.muted, fontWeight: FontWeight.w700, fontSize: 12.5),
+                                    )
+                                  : Pill(courierStatus[c['status']] ?? '${c['status']}', tone: c['status'] == 'suspended' ? Tone.error : Tone.warn),
+                            ],
+                          ),
                         ),
-                      ),
-                      const Icon(Icons.chevron_right),
-                    ],
-                  ),
+                        const Icon(Icons.chevron_right, color: C.muted),
+                      ],
+                    ),
+                  ],
                 ),
             ],
           );
@@ -214,56 +245,100 @@ class CourierScreen extends StatelessWidget {
           final c = d['c'] as Map;
           final k = (c['kpis'] as Map?) ?? const {};
           final missions = d['m'] as List;
+          final ok = c['status'] == 'approved';
           return ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              Row(
-                children: [
-                  Expanded(child: Text('${c['name']}', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800))),
-                  Pill(courierStatus[c['status']] ?? '${c['status']}', tone: c['status'] == 'approved' ? Tone.success : (c['status'] == 'suspended' ? Tone.error : Tone.warn)),
-                ],
-              ),
-              const SizedBox(height: 12),
-              Box(
-                child: Column(
-                  children: [
-                    KV('Disponibilité', c['online'] == true ? 'En ligne' : 'Hors ligne'),
-                    if (c['last_seen'] != null) KV('Dernière position', Fmt.dt(c['last_seen'])),
-                    KV('Véhicule', vehicles[c['vehicle']] ?? '${c['vehicle'] ?? '—'}'),
-                    if (c['zone'] != null) KV('Zone', '${c['zone']}'),
-                    KV('Téléphone', '${c['phone'] ?? '—'}'),
-                    KV('Missions réalisées', '${k['delivered'] ?? c['missions'] ?? 0}'),
-                    KV('Ponctualité', k['punctuality'] == null ? '—' : '${k['punctuality']} %'),
-                    KV('Note', c['rating'] == null ? '—' : '★ ${c['rating']} (${k['reviews'] ?? 0} avis)'),
-                    if (c['suspension_reason'] != null) KV('Motif de suspension', '${c['suspension_reason']}'),
-                  ],
-                ),
-              ),
-              if (c['status'] == 'suspended') const Alert('Suspendu par la plateforme : aucune nouvelle mission.', tone: Tone.error),
-              Box(
+              HeroBanner(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('Colis des particuliers'),
-                      subtitle: Text(c['marketplace_opt_in'] == true ? 'Accord du livreur : activé' : 'Accord du livreur : pas encore activé dans son application'),
-                      value: c['marketplace'] == true,
-                      onChanged: s.can('couriers.verify') && (c['status'] == 'approved' || c['marketplace'] == true)
-                          ? (v) async {
-                              final r = await act(context, () => s.api.post(Session.t('/couriers/$id/marketplace'), {'allowed': v}), success: v ? 'Autorisé.' : 'Désactivé.');
-                              if (r != null) reload();
-                            }
-                          : null,
+                    Row(
+                      children: [
+                        Avatar('${c['name']}', size: 58, onPink: true),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text('${c['name']}', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+                              Text(fmtPhone(c['phone'] ?? '—'), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500)),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      children: [
+                        PinkTag(courierStatus[c['status']] ?? '${c['status']}', icon: ok ? Icons.verified : Icons.block),
+                        if (ok) PinkTag(c['online'] == true ? 'En ligne' : 'Hors ligne', icon: Icons.circle),
+                        PinkTag(vehicles[c['vehicle']] ?? '${c['vehicle'] ?? '—'}', icon: vehicleIcons[c['vehicle']] ?? Icons.delivery_dining),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+                    Row(
+                      children: [
+                        Expanded(child: PinkStat('Livraisons', '${k['delivered'] ?? c['missions'] ?? 0}')),
+                        const SizedBox(width: 8),
+                        Expanded(child: PinkStat('Ponctualité', k['punctuality'] == null ? '—' : '${k['punctuality']} %')),
+                        const SizedBox(width: 8),
+                        Expanded(child: PinkStat('Note', c['rating'] == null ? '—' : '★ ${c['rating']}')),
+                      ],
                     ),
                   ],
                 ),
               ),
-              H('Missions en cours (${missions.length})'),
-              if (missions.isEmpty) const Text('Aucune mission en cours.', style: TextStyle(color: C.muted)),
-              for (final m in missions) MissionTile(m as Map),
-              const SizedBox(height: 12),
-              if (s.can('couriers.suspend')) Btn('Retirer de la flotte', kind: K.r, onPressed: () => _release(context)),
+              if (c['status'] == 'suspended')
+                const Padding(
+                  padding: EdgeInsets.only(bottom: 12),
+                  child: Alert('Suspendu par la plateforme : aucune nouvelle mission.', tone: Tone.error),
+                ),
+              ProCard(
+                title: 'Informations',
+                icon: Icons.badge_outlined,
+                children: [
+                  infoRows([
+                    (Icons.wifi_tethering, 'Disponibilité', c['online'] == true ? 'En ligne' : 'Hors ligne'),
+                    if (c['last_seen'] != null) (Icons.my_location, 'Dernière position', Fmt.dt(c['last_seen'])),
+                    if (c['zone'] != null) (Icons.map_outlined, 'Zone', '${c['zone']}'),
+                    (Icons.star_outline, 'Avis', c['rating'] == null ? '—' : '★ ${c['rating']} · ${k['reviews'] ?? 0} avis'),
+                    if (c['suspension_reason'] != null) (Icons.block, 'Motif de suspension', '${c['suspension_reason']}'),
+                  ]),
+                ],
+              ),
+              ProCard(
+                title: 'Colis des particuliers',
+                icon: Icons.storefront_outlined,
+                trailing: Switch(
+                  value: c['marketplace'] == true,
+                  onChanged: s.can('couriers.verify') && (ok || c['marketplace'] == true)
+                      ? (v) async {
+                          final r = await act(context, () => s.api.post(Session.t('/couriers/$id/marketplace'), {'allowed': v}), success: v ? 'Autorisé.' : 'Désactivé.');
+                          if (r != null) reload();
+                        }
+                      : null,
+                ),
+                children: [
+                  Text(
+                    c['marketplace_opt_in'] == true ? 'Accord du livreur : activé dans son application.' : 'Accord du livreur : pas encore activé dans son application.',
+                    style: const TextStyle(color: C.muted, fontSize: 13),
+                  ),
+                ],
+              ),
+              Padding(
+                padding: const EdgeInsets.only(top: 4, bottom: 8),
+                child: Text('Missions en cours (${missions.length})', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17)),
+              ),
+              if (missions.isEmpty)
+                const ProCard(
+                  children: [Text('Aucune mission en cours.', style: TextStyle(color: C.muted))],
+                ),
+              for (final m in missions) MissionTile(m as Map, onReturn: reload),
+              const SizedBox(height: 8),
+              if (s.can('couriers.suspend')) Btn('Retirer de la flotte', kind: K.o, icon: Icons.person_remove_outlined, onPressed: () => _release(context)),
             ],
           );
         },
@@ -287,7 +362,11 @@ class CourierScreen extends StatelessWidget {
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(d), child: const Text('Retour')),
-          FilledButton(style: FilledButton.styleFrom(backgroundColor: C.error), onPressed: () => Navigator.pop(d, c.text.trim()), child: const Text('Retirer')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: C.error),
+            onPressed: () => Navigator.pop(d, c.text.trim()),
+            child: const Text('Retirer'),
+          ),
         ],
       ),
     );
