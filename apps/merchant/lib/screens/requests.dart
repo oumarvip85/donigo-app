@@ -768,14 +768,16 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
     ),
   );
 
-  Widget _payTile(String value, String label, bool available) => CheckboxListTile(
+  /// Choix unique (boutons radio) : un seul moment de paiement par demande, jamais les deux.
+  Widget _payTile(String value, String label, bool available) => ListTile(
     contentPadding: EdgeInsets.zero,
-    controlAffinity: ListTileControlAffinity.leading,
-    activeColor: C.primary,
-    value: pay == value,
-    onChanged: available ? (v) => setState(() => pay = value) : null,
+    enabled: available,
+    leading: Icon(pay == value ? Icons.radio_button_checked : Icons.radio_button_unchecked, color: !available ? C.border : (pay == value ? C.primary : C.muted)),
+    onTap: available ? () => setState(() => pay = value) : null,
     title: Text(label),
     subtitle: available ? null : const Text('Indisponible pour le moment'),
+    selected: pay == value,
+    selectedColor: C.text,
   );
 
   List<Widget> _step0() => [
@@ -895,7 +897,7 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
         help: cfg!['min_price_xof'] != null ? 'Minimum ${Fmt.xof(cfg!['min_price_xof'])}. Un livreur peut accepter ou proposer un autre prix.' : 'Un livreur peut accepter ou proposer un autre prix.',
         error: fields['proposed_price_xof'],
       ),
-      _section('Paiement en espèces'),
+      _section('Paiement en espèces (un seul choix)'),
       _payTile('cash_pickup', 'Payer à la collecte', modes['cash_pickup']?['available'] == true),
       _payTile('cash_delivery', 'Payer à la livraison', modes['cash_delivery']?['available'] == true),
       if (modes['prepaid']?['available'] == true) _payTile('prepaid', '${modes['prepaid']!['label']}', true),

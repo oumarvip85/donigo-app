@@ -33,6 +33,8 @@ class MarketplaceTest extends TenantTestCase
 
         $this->bt($stok)->postJson('/api/v1/sender/requests', $this->payload(['proposed_price_xof' => 300]))->assertStatus(422)->assertJsonPath('error.code', 'price_too_low');
         $this->bt($stok)->postJson('/api/v1/sender/requests', $this->payload(['payment_mode' => 'prepaid']))->assertStatus(422)->assertJsonPath('error.code', 'payment_unavailable');
+        // un seul mode de paiement : les deux espèces à la fois sont refusées
+        $this->bt($stok)->postJson('/api/v1/sender/requests', $this->payload(['payment_mode' => ['cash_pickup', 'cash_delivery']]))->assertStatus(422);
         $id = $this->bt($stok)->postJson('/api/v1/sender/requests', $this->payload())->assertCreated()->assertJsonPath('data.status', 'searching')->assertJsonPath('data.search.couriers_contacted', 1)->json('data.id');
 
         // vague 1 : le plus proche seulement ; aucune adresse ni contact avant attribution
