@@ -49,7 +49,7 @@ import { post, del, fmt, download } from '../../admin/api.js';
 import { can, Btn, Kpi, Badge, Field, Chips, Modal, DataTable, Pager, useList, useAction } from '../../admin/ui.js';
 
 const route = useRoute(), router = useRouter();
-const VEH = { foot: 'À pied', bike: 'Vélo', moto: 'Moto', car: 'Voiture', van: 'Fourgon' };
+const VEH = { foot: 'À pied', bike: 'Vélo', moto: 'Moto', car: 'Voiture', van: 'Camionnette' };
 const vehicles = Object.entries(VEH).map(([value, label]) => ({ value, label }));
 const { filters, res, loading, error, load, filtered, reset, go } = useList('/tenant/couriers', { q: '', zone: '', vehicle: '', status: route.query.status ? [route.query.status] : [] });
 const cols = [{ key: 'name', label: 'Livreur' }, { key: 'phone', label: 'Téléphone' }, { key: 'vehicle', label: 'Véhicule' }, { key: 'missions', label: 'Missions', right: true }, { key: 'rating', label: 'Note', right: true }, { key: 'online', label: 'Disponibilité' }, { key: 'status', label: 'Vérification' }, { key: 'actions', label: 'Actions' }];

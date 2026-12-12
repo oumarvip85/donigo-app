@@ -75,7 +75,7 @@ import { get, put } from '../../admin/api.js';
 import { can, Btn, Field, Switch, Tabs, Confirm, useAction } from '../../admin/ui.js';
 
 const DAYS = { mon: 'Lundi', tue: 'Mardi', wed: 'Mercredi', thu: 'Jeudi', fri: 'Vendredi', sat: 'Samedi', sun: 'Dimanche' };
-const VEH = { foot: 'À pied', bike: 'Vélo', moto: 'Moto', car: 'Voiture', van: 'Fourgon' };
+const VEH = { foot: 'À pied', bike: 'Vélo', moto: 'Moto', car: 'Voiture', van: 'Camionnette' };
 const DOCS = { identity: "Pièce d'identité", license: 'Permis', insurance: 'Assurance', vehicle: 'Carte grise', selfie: 'Photo du visage' };
 const PROOFS = { photo: 'Photo de remise', otp: 'Code de remise (SMS)', signature: 'Signature' };
 const MAP = { general: 'general', hours: 'hours', dispatch: 'dispatch', pay: 'courier_pay', requirements: 'courier_requirements', proof: 'proof', notifications: 'notifications', security: 'security', pickup: 'pickup' };

@@ -29,7 +29,7 @@ use Illuminate\Http\Request;
 class SenderController extends Controller
 {
     /** Véhicules proposés à l'expéditeur (valeurs = véhicule déclaré par le livreur). */
-    public const VEHICLES = ['bike' => 'Vélo', 'moto' => 'Moto', 'car' => 'Camionnette', 'van' => 'Fourgon'];
+    public const VEHICLES = ['bike' => 'Vélo', 'moto' => 'Moto', 'car' => 'Voiture', 'van' => 'Camionnette'];
 
     public const CATEGORIES = ['documents' => 'Documents', 'clothes' => 'Vêtements', 'electronics' => 'Électronique', 'food' => 'Alimentation', 'other' => 'Autre'];
 

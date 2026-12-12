@@ -88,7 +88,7 @@ import { get, post, fmt } from '../../admin/api.js';
 import { can, Btn, Badge, Field, Modal, statusLabel, useLoad, useAction } from '../../admin/ui.js';
 
 const route = useRoute();
-const VEH = { foot: 'À pied', bike: 'Vélo', moto: 'Moto', car: 'Voiture', van: 'Fourgon' };
+const VEH = { foot: 'À pied', bike: 'Vélo', moto: 'Moto', car: 'Voiture', van: 'Camionnette' };
 const PROOF = { photo: 'Photo', otp: 'Code de remise', signature: 'Signature', receipt: 'Reçu', code: 'Code' };
 const STAGE = { pickup: 'Collecte', delivery: 'Remise', return: 'Retour', failed: 'Tentative' };
 const TITLES = { cancel: 'Annuler la mission', incident: 'Signaler un incident', reschedule: 'Programmer une relivraison', return: "Retour à l'expéditeur", confirm_return: 'Confirmer le retour' };
