@@ -66,4 +66,4 @@
 | Paiements (Orange Money, MTN MoMo, Moov, Wave, carte) | BLOQUÉ, non configurés | Aucun encaissement ni versement automatique ; reversements confirmés manuellement avec preuve. |
 | SMS, push | BLOQUÉ | Diffusion limitée au canal in-app. |
 | Cartographie | CONFIGURÉE par le propriétaire (Intégrations > Cartographie) ; utilisée par l'app Expéditeur (D45) | Si Places API non activée : repli Geocoding (moins de suggestions) ; si Map Tiles non activée : fond OpenStreetMap. |
-| Dépôt Git distant | CONFIGURÉ : github.com/oumtra47-ui/donigo (privé), branche main, push après chaque étape validée | Sauvegarde distante sans secrets (.env exclu). |
+| Dépôt Git distant | CONFIGURÉ (12/12/2026) : github.com/oumarvip85/donigo-app, branche main (ancien compte oumtra47-ui suspendu) ; dépôt actuellement PUBLIC ; copie git bundle complète protégée (Require all denied) sur l'hébergement Hostinger | Sauvegarde distante sans secrets (.env exclu). Builds Android numérotées run + 100 pour rester au-dessus de la build 19 déjà installée. |
