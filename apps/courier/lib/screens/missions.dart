@@ -315,7 +315,7 @@ class _MissionScreenState extends State<MissionScreen> {
     );
   }
 
-  Widget _place(bool pickup, Map p, bool active) => Column(
+  Widget _place(bool pickup, Map p, bool active, String? status) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       Row(
@@ -366,7 +366,13 @@ class _MissionScreenState extends State<MissionScreen> {
         Row(
           children: [
             Expanded(
-              child: Btn('Suivre l’itinéraire', icon: Icons.navigation_outlined, small: true, onPressed: () => navigate(p, pickup)),
+              child: routeOpen(status, pickup)
+                  ? Btn('Suivre l’itinéraire', icon: Icons.navigation_outlined, small: true, onPressed: () => navigate(p, pickup))
+                  : Semantics(
+                      label: pickup ? 'Itinéraire de collecte verrouillé : colis déjà collecté' : 'Itinéraire de livraison verrouillé jusqu’à la collecte',
+                      excludeSemantics: true,
+                      child: Btn(pickup ? 'Collecte terminée' : 'Après la collecte', icon: Icons.lock_outline, kind: K.o, small: true),
+                    ),
             ),
             if (p['phone'] != null) ...[
               const SizedBox(width: 10),
@@ -463,7 +469,7 @@ class _MissionScreenState extends State<MissionScreen> {
             ProCard(
               title: 'Itinéraire',
               icon: Icons.route,
-              children: [_place(true, (m['pickup'] as Map?) ?? {}, active), const Divider(height: 28), _place(false, (m['dropoff'] as Map?) ?? {}, active)],
+              children: [_place(true, (m['pickup'] as Map?) ?? {}, active, '${m['status']}'), const Divider(height: 28), _place(false, (m['dropoff'] as Map?) ?? {}, active, '${m['status']}')],
             ),
             ProCard(
               title: 'Colis et paiement',
@@ -505,4 +511,11 @@ class _MissionScreenState extends State<MissionScreen> {
       },
     ),
   );
+}
+
+/// Étape de la course : seul l'itinéraire de l'étape en cours est ouvert (collecte avant, livraison après la collecte ; retour vers l'expéditeur).
+bool routeOpen(String? status, bool pickup) {
+  const before = ['ASSIGNED', 'EN_ROUTE_PICKUP', 'ARRIVED_PICKUP', 'RETURN_PENDING', 'RETURNING'];
+  const after = ['COLLECTED', 'EN_ROUTE_DROPOFF', 'ARRIVED_DROPOFF', 'FAILED_ATTEMPT', 'RESCHEDULED'];
+  return pickup ? before.contains(status) : after.contains(status);
 }

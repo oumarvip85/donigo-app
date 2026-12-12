@@ -12,8 +12,8 @@ class Settings
         'localization' => ['language' => 'fr-CI', 'currency' => 'XOF', 'timezone' => 'Africa/Abidjan', 'phone_prefix' => '+225', 'cities' => ['Abidjan']],
         'finance' => ['default_commission_bps' => null, 'payout_min_xof' => 0, 'payout_requires_two_people' => true, 'invoice_due_days' => 15],
         // D26 — place de marché : paramètres d'exploitation (aucun prix : l'expéditeur propose, le livreur accepte ou contre-propose)
-        'marketplace' => ['enabled' => false, 'commission_bps' => null, 'min_price_xof' => null, 'wave_size' => 5, 'wave_seconds' => 30, 'radius_km' => 3, 'radius_step_km' => 3,
-            'max_radius_km' => 15, 'offer_ttl_seconds' => 60, 'counter_ttl_seconds' => 180, 'gps_stale_minutes' => 5, 'search_minutes' => 20, 'booking_min_minutes' => 60,
+        'marketplace' => ['enabled' => false, 'commission_bps' => null, 'min_price_xof' => null, 'wave_seconds' => 30,
+            'max_radius_km' => 15, 'offer_ttl_seconds' => 60, 'gps_stale_minutes' => 5, 'search_minutes' => 20, 'booking_min_minutes' => 60,
             'reminder_minutes' => [60, 15], 'max_active_missions' => 1],
         'security' => ['session_idle_minutes' => 30, 'invitation_ttl_hours' => 72, 'mfa_required_platform' => true, 'password_min_length' => 12],
         'partners' => [

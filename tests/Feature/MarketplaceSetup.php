@@ -54,8 +54,8 @@ trait MarketplaceSetup
     private function settings(array $over = []): void
     {
         $v = $this->as($this->owner)->getJson('/api/v1/platform/settings')->json('sections.marketplace.version');
-        $this->as($this->owner)->putJson('/api/v1/platform/settings/marketplace', $over + ['enabled' => true, 'commission_bps' => 1000, 'min_price_xof' => 500, 'wave_size' => 1, 'wave_seconds' => 30,
-            'radius_km' => 3, 'radius_step_km' => 5, 'max_radius_km' => 20, 'offer_ttl_seconds' => 60, 'counter_ttl_seconds' => 180, 'gps_stale_minutes' => 5, 'search_minutes' => 20,
+        $this->as($this->owner)->putJson('/api/v1/platform/settings/marketplace', $over + ['enabled' => true, 'commission_bps' => 1000, 'min_price_xof' => 500, 'wave_seconds' => 30,
+            'max_radius_km' => 20, 'offer_ttl_seconds' => 60, 'gps_stale_minutes' => 5, 'search_minutes' => 20,
             'booking_min_minutes' => 60, 'reminder_minutes' => [60, 15], 'max_active_missions' => 1, 'version' => $v, 'confirm_sensitive' => true])->assertOk();
     }
 

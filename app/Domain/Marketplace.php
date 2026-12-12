@@ -20,13 +20,17 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 
 /**
- * Place de marché (D26) : l'expéditeur propose un prix, la demande est proposée par vagues aux livreurs
- * éligibles les plus proches ; acceptation, refus ou contre-offre ; un seul gagnant (verrou + statut).
+ * Place de marché (D26, D49) : l'expéditeur propose un prix, la demande est diffusée d'un coup à tous les livreurs
+ * éligibles dans le rayon maximum, du plus proche au plus éloigné ; les livreurs devenus disponibles ensuite la reçoivent
+ * à la diffusion suivante. Acceptation, refus ou contre-offre (20 s) ; un seul gagnant (verrou + statut), offres retirées chez les autres.
  * Aucune adresse précise ni contact avant attribution.
  */
 class Marketplace
 {
     public const OPEN_OFFER = ['sent', 'countered'];
+
+    /** Durée d'affichage d'une contre-offre chez l'expéditeur (D49). */
+    public const COUNTER_TTL = 20;
 
     public static function cfg(): array
     {
@@ -101,9 +105,9 @@ class Marketplace
                 return $r;
             }
             $cfg = self::cfg();
-            $radius = min((float) $cfg['radius_km'] + $r->wave * (float) $cfg['radius_step_km'], (float) $cfg['max_radius_km']) * 1000;
-            $picked = collect(self::eligible($r, $cfg))->filter(fn ($c) => $c['distance_m'] === null ? $c['zone_match'] : $c['distance_m'] <= $radius)
-                ->take((int) $cfg['wave_size']);
+            $radius = (float) $cfg['max_radius_km'] * 1000;
+            // diffusion à tous les livreurs disponibles du rayon, du plus proche au plus éloigné (ordre d'envoi des notifications)
+            $picked = collect(self::eligible($r, $cfg))->filter(fn ($c) => $c['distance_m'] === null ? $c['zone_match'] : $c['distance_m'] <= $radius);
             foreach ($picked as $c) {
                 RequestOffer::create(['request_id' => $r->id, 'courier_id' => $c['courier']->id, 'wave' => $r->wave + 1, 'distance_m' => $c['distance_m'], 'status' => 'sent',
                     'expires_at' => now()->addSeconds((int) ($r->mode === 'scheduled' ? max((int) $cfg['offer_ttl_seconds'], 600) : $cfg['offer_ttl_seconds']))]);
@@ -192,7 +196,7 @@ class Marketplace
                 if (! $price || $price <= $r->proposed_price_xof) {
                     throw DomainError::rule('counter_too_low', 'La contre-offre doit être supérieure au prix proposé.');
                 }
-                $o->update(['status' => 'countered', 'counter_price_xof' => $price, 'responded_at' => now(), 'expires_at' => now()->addSeconds((int) self::cfg()['counter_ttl_seconds'])]);
+                $o->update(['status' => 'countered', 'counter_price_xof' => $price, 'responded_at' => now(), 'expires_at' => now()->addSeconds(self::COUNTER_TTL)]);
                 Tenant::notifyUser($r->sender, 'request', 'Contre-offre pour '.$r->reference, 's:/demandes/'.$r->public_id, number_format($price, 0, ',', ' ').' F CFA proposés par un livreur');
                 Platform::emit('request.countered', 'delivery_request', $r->public_id);
 
@@ -251,6 +255,35 @@ class Marketplace
         });
     }
 
+    /** L'expéditeur écarte une contre-offre : elle disparaît de son écran, le livreur n'est plus sollicité pour cette demande. */
+    public static function rejectCounter(DeliveryRequest $req, RequestOffer $offer, User $by): DeliveryRequest
+    {
+        return DB::transaction(function () use ($req, $offer, $by) {
+            $r = DeliveryRequest::lockForUpdate()->find($req->id);
+            $o = RequestOffer::lockForUpdate()->find($offer->id);
+            if ($o->request_id !== $r->id) {
+                throw DomainError::forbidden('not_your_offer', 'Contre-offre inconnue.');
+            }
+            if ($o->status !== 'countered') {
+                throw DomainError::conflict('offer_expired', 'Cette contre-offre n\'est plus affichée.');
+            }
+            $o->update(['status' => 'rejected']);
+            Platform::audit($by, 'request.counter_rejected', 'delivery_request', $r->public_id, after: ['price' => $o->counter_price_xof], role: '—');
+            if ($c = CourierProfile::with('user')->find($o->courier_id)) {
+                $c->user && Tenant::notifyUser($c->user, 'offer', 'Contre-offre refusée', null, $r->pickup_commune.' → '.$r->dropoff_commune.' : '.number_format($o->counter_price_xof, 0, ',', ' ').' F CFA');
+            }
+
+            return $r;
+        });
+    }
+
+    /** Contre-offres encore affichées chez l'expéditeur : son prix est alors verrouillé (D49). */
+    public static function pendingCounters(DeliveryRequest $r): int
+    {
+        return RequestOffer::where('request_id', $r->id)->where('status', 'countered')->where('expires_at', '>', now())->count();
+    }
+
+    /** Nouveau prix (hausse ou baisse) ou relance d'une demande expirée. */
     public static function raise(DeliveryRequest $req, int $price, User $by): DeliveryRequest
     {
         $r = DB::transaction(function () use ($req, $price, $by) {
@@ -258,21 +291,27 @@ class Marketplace
             if (! in_array($r->status, ['searching', 'expired'], true)) {
                 throw DomainError::conflict('request_closed', 'Demande déjà attribuée ou annulée.');
             }
-            if ($price <= $r->proposed_price_xof && $r->status === 'searching') {
-                throw DomainError::rule('price_not_higher', 'Le nouveau prix doit être supérieur au prix actuel.');
+            $cfg = self::cfg();
+            if ($r->status === 'searching' && self::pendingCounters($r) > 0) {
+                throw DomainError::conflict('counters_pending', 'Des propositions de livreurs sont affichées : acceptez-les, refusez-les ou attendez leur fin avant de changer votre prix.');
+            }
+            if ($price === (int) $r->proposed_price_xof && $r->status === 'searching') {
+                throw DomainError::rule('price_unchanged', 'Choisissez un prix différent du prix actuel.');
+            }
+            if ($cfg['min_price_xof'] && $price < $cfg['min_price_xof']) {
+                throw DomainError::rule('price_too_low', 'Prix minimum : '.number_format($cfg['min_price_xof'], 0, ',', ' ').' F CFA.');
             }
             $before = $r->proposed_price_xof;
-            $cfg = self::cfg();
             $extra = [];
             if ($r->status === 'expired') { // relance : nouvelle recherche complète
                 if ($r->mode === 'scheduled' && $r->scheduled_at->lt(now()->addMinutes((int) $cfg['booking_min_minutes']))) {
                     throw DomainError::rule('too_soon', 'Heure programmée trop proche : créez une nouvelle demande.');
                 }
-                RequestOffer::where('request_id', $r->id)->whereIn('status', ['declined', 'expired', 'withdrawn'])->delete();
+                RequestOffer::where('request_id', $r->id)->whereIn('status', ['declined', 'expired', 'withdrawn', 'rejected'])->delete();
                 $extra = ['status' => 'searching', 'wave' => 0, 'expires_at' => $r->mode === 'scheduled' ? $r->scheduled_at->copy()->subMinutes(30) : now()->addMinutes((int) $cfg['search_minutes'])];
             } else {
-                // les livreurs ayant refusé ou laissé expirer peuvent être sollicités de nouveau au nouveau prix
-                RequestOffer::where('request_id', $r->id)->whereIn('status', ['declined', 'expired'])->delete();
+                // les livreurs ayant refusé, laissé expirer ou vu leur contre-offre écartée sont sollicités de nouveau au nouveau prix
+                RequestOffer::where('request_id', $r->id)->whereIn('status', ['declined', 'expired', 'rejected'])->delete();
             }
             $r->update($extra + ['proposed_price_xof' => $price, 'next_wave_at' => now(), 'version' => $r->version + 1]);
             Platform::audit($by, 'request.price_raised', 'delivery_request', $r->public_id, ['price' => $before], ['price' => $price], role: '—');

@@ -883,19 +883,44 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
     ),
   ];
 
+  void _stepPrice(int delta) {
+    final cur = int.tryParse(c['price']!.text.replaceAll(RegExp(r'\D'), '')) ?? 0;
+    final min = (cfg?['min_price_xof'] as num?)?.toInt() ?? 0;
+    setState(() => c['price']!.text = '${stepPrice(cur, delta, min)}');
+  }
+
   List<Widget> _step2() {
     final modes = {for (final m in (cfg!['payment_modes'] as List)) '${m['value']}': m as Map};
     return [
       _recap(full: true),
       _section('Votre prix'),
-      Field(
-        'Prix proposé (F CFA)',
-        controller: c['price'],
-        required: true,
-        keyboard: TextInputType.number,
-        formatters: [FilteringTextInputFormatter.digitsOnly],
-        help: cfg!['min_price_xof'] != null ? 'Minimum ${Fmt.xof(cfg!['min_price_xof'])}. Un livreur peut accepter ou proposer un autre prix.' : 'Un livreur peut accepter ou proposer un autre prix.',
-        error: fields['proposed_price_xof'],
+      Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 22),
+            child: PriceStepButton(add: false, onPressed: () => _stepPrice(-priceStep)),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Field(
+              'Prix proposé (F CFA)',
+              controller: c['price'],
+              required: true,
+              keyboard: TextInputType.number,
+              formatters: [FilteringTextInputFormatter.digitsOnly],
+              help: cfg!['min_price_xof'] != null
+                  ? 'Minimum ${Fmt.xof(cfg!['min_price_xof'])}. − / + : 100 F CFA. Un livreur peut accepter ou proposer un autre prix.'
+                  : '− / + : 100 F CFA. Un livreur peut accepter ou proposer un autre prix.',
+              error: fields['proposed_price_xof'],
+            ),
+          ),
+          const SizedBox(width: 8),
+          Padding(
+            padding: const EdgeInsets.only(top: 22),
+            child: PriceStepButton(add: true, onPressed: () => _stepPrice(priceStep)),
+          ),
+        ],
       ),
       _section('Paiement en espèces (un seul choix)'),
       _payTile('cash_pickup', 'Payer à la collecte', modes['cash_pickup']?['available'] == true),
@@ -964,17 +989,29 @@ class _RequestScreenState extends State<RequestScreen> {
   Map? d;
   Object? error;
   GeoConfig? geo;
-  Timer? _poll;
+  Timer? _poll, _tick;
   bool busy = false;
+  int? draft; // prix en cours de réglage (− / +) avant « Mettre à jour l'offre »
+  final Set<String> _gone = {};
+  final Map<String, int> _leftMs = {}; // temps d'affichage restant de chaque contre-offre (durée donnée par le serveur, décomptée ici)
 
   @override
   void initState() {
     super.initState();
     load();
-    _poll = Timer.periodic(const Duration(seconds: 5), (_) {
+    var n = 0;
+    _poll = Timer.periodic(const Duration(seconds: 2), (_) {
       final st = d?['status'];
       final ship = (d?['shipment'] as Map?)?['status'];
-      if (st == 'searching' || (st == 'matched' && !['DELIVERED', 'CANCELLED', 'RETURNED'].contains(ship))) load();
+      // recherche : toutes les 2 s (contre-offres de 20 s) ; suivi : toutes les 6 s
+      if (st == 'searching' || (st == 'matched' && !['DELIVERED', 'CANCELLED', 'RETURNED'].contains(ship) && n++ % 3 == 0)) load();
+    });
+    _tick = Timer.periodic(const Duration(milliseconds: 250), (_) {
+      if (!mounted || _leftMs.isEmpty) return;
+      setState(() {
+        _leftMs.updateAll((_, v) => v - 250);
+        _leftMs.removeWhere((id, v) => v <= 0 && _gone.add(id));
+      });
     });
   }
 
@@ -990,7 +1027,29 @@ class _RequestScreenState extends State<RequestScreen> {
   @override
   void dispose() {
     _poll?.cancel();
+    _tick?.cancel();
     super.dispose();
+  }
+
+  /// Contre-offres encore affichées (20 s chacune à partir de leur envoi).
+  List<Map> get liveCounters {
+    return [
+      for (final o in ((d?['counters'] as List?) ?? const []).cast<Map>())
+        if ((_leftMs['${o['id']}'] ?? 0) > 0) o,
+    ];
+  }
+
+  void _syncDeadlines(Map data) {
+    final ids = <String>{};
+    for (final o in ((data['counters'] as List?) ?? const []).cast<Map>()) {
+      final id = '${o['id']}';
+      ids.add(id);
+      final left = ((o['seconds_left'] as num?)?.toInt() ?? 0) * 1000;
+      // première vue : durée fixée ; ensuite seulement raccourcie (jamais rallongée) ; une offre échue ne revient pas
+      final cur = _leftMs[id];
+      if (cur == null ? !_gone.contains(id) : left < cur) _leftMs[id] = left;
+    }
+    _leftMs.removeWhere((id, _) => !ids.contains(id));
   }
 
   Future<void> load() async {
@@ -1001,6 +1060,7 @@ class _RequestScreenState extends State<RequestScreen> {
       if (mounted)
         setState(() {
           d = r['data'] as Map;
+          _syncDeadlines(d!);
           error = null;
         });
     } catch (e) {
@@ -1011,7 +1071,11 @@ class _RequestScreenState extends State<RequestScreen> {
   Future<void> post(String path, Map body, String ok) async {
     setState(() => busy = true);
     final r = await act(context, () => context.session.api.post('/sender/requests/${widget.id}$path', body), success: ok);
-    if (r is Map && r['data'] is Map && mounted) setState(() => d = r['data'] as Map);
+    if (r is Map && r['data'] is Map && mounted)
+      setState(() {
+        d = r['data'] as Map;
+        _syncDeadlines(d!);
+      });
     await load();
     if (mounted) setState(() => busy = false);
   }
@@ -1068,7 +1132,7 @@ class _RequestScreenState extends State<RequestScreen> {
   /// Recherche en cours : carte plein écran, ondes sur la collecte, panneau de suivi en bas.
   Widget _searching(Map d) {
     final search = d['search'] as Map?;
-    final counters = (d['counters'] as List?) ?? [];
+    final counters = liveCounters;
     final from = _pt(d['pickup'] as Map?), to = _pt(d['dropoff'] as Map?);
     final start = DateTime.tryParse('${search?['started_at']}'), end = DateTime.tryParse('${search?['expires_at']}');
     final frac = start == null || end == null || !end.isAfter(start) ? null : (DateTime.now().difference(start).inSeconds / end.difference(start).inSeconds).clamp(0.03, 1.0);
@@ -1180,10 +1244,22 @@ class _RequestScreenState extends State<RequestScreen> {
                           padding: const EdgeInsets.only(top: 6),
                           child: Text('Collecte programmée le ${Fmt.dt(d['scheduled_at'])}.', style: const TextStyle(fontWeight: FontWeight.w700)),
                         ),
-                      if (counters.isNotEmpty) ...[const SizedBox(height: 12), const H('Propositions de livreurs')],
-                      for (final o in counters) _counter(o as Map),
+                      if (counters.isNotEmpty) ...[
+                        const SizedBox(height: 14),
+                        Text('Contre-propositions des livreurs (${counters.length})', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+                        const SizedBox(height: 8),
+                        for (final o in counters)
+                          CounterCard(
+                            key: ValueKey(o['id']),
+                            offer: o,
+                            leftMs: _leftMs['${o['id']}'] ?? 0,
+                            busy: busy,
+                            onAccept: () => post('/counters/${o['id']}/accept', {}, 'Proposition acceptée : le livreur arrive.'),
+                            onReject: () => post('/counters/${o['id']}/reject', {}, 'Proposition refusée.'),
+                          ),
+                      ],
                       const SizedBox(height: 14),
-                      Btn('Augmenter le prix', loading: busy, onPressed: raise),
+                      _offerPanel(d, locked: counters.isNotEmpty),
                       const SizedBox(height: 8),
                       Btn('Annuler la recherche', kind: K.o, onPressed: busy ? null : cancel),
                     ],
@@ -1197,26 +1273,77 @@ class _RequestScreenState extends State<RequestScreen> {
     );
   }
 
-  Widget _counter(Map o) => Box(
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text('${o['courier']['name']} propose ${Fmt.xof(o['price_xof'])}', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
-        Text(
-          [
-            _veh[o['courier']['vehicle']] ?? o['courier']['vehicle'],
-            if (o['courier']['rating'] != null) 'note ${o['courier']['rating']}',
-            '${o['courier']['missions'] ?? 0} course(s)',
-            'à ${_dist(o['distance_m'])}',
-            'valable jusqu’à ${Fmt.time(o['expires_at'])}',
-          ].join(' · '),
-          style: const TextStyle(color: C.muted),
-        ),
-        const SizedBox(height: 8),
-        Btn('Accepter ${Fmt.xof(o['price_xof'])}', kind: K.g, loading: busy, onPressed: () => post('/counters/${o['id']}/accept', {}, 'Proposition acceptée : le livreur arrive.')),
-      ],
-    ),
-  );
+  /// « Votre offre » : − / + par pas de 100 F CFA, verrouillés tant que des contre-propositions sont affichées.
+  Widget _offerPanel(Map d, {required bool locked}) {
+    final cur = (d['proposed_price_xof'] as num).toInt();
+    final min = (d['min_price_xof'] as num?)?.toInt() ?? 0;
+    final step = (d['price_step_xof'] as num?)?.toInt() ?? priceStep;
+    final v = draft ?? cur;
+    final canEdit = !locked && !busy;
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(color: C.primarySoft.withValues(alpha: .45), borderRadius: BorderRadius.circular(16)),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              const Text('Votre offre', style: TextStyle(fontWeight: FontWeight.w800)),
+              const SizedBox(width: 8),
+              const Spacer(),
+              if (locked) const Icon(Icons.lock_outline, size: 16, color: C.muted),
+              if (locked) const SizedBox(width: 4),
+              if (locked)
+                const Flexible(
+                  child: Text(
+                    'Prix verrouillé',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: C.muted, fontSize: 12),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              PriceStepButton(add: false, onPressed: canEdit && stepPrice(v, -step, min) != v ? () => setState(() => draft = stepPrice(v, -step, min)) : null),
+              Expanded(
+                child: Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    Fmt.xof(v),
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w900),
+                  ),
+                ),
+              ),
+              PriceStepButton(add: true, onPressed: canEdit ? () => setState(() => draft = stepPrice(v, step, min)) : null),
+            ],
+          ),
+          if (locked)
+            const Padding(
+              padding: EdgeInsets.only(top: 6),
+              child: Text(
+                'Répondez aux propositions ou attendez leur fin pour modifier votre prix.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: C.muted, fontSize: 12),
+              ),
+            ),
+          if (!locked && v != cur) ...[
+            const SizedBox(height: 10),
+            Btn(
+              'Mettre à jour l’offre (${Fmt.xof(v)})',
+              loading: busy,
+              onPressed: () async {
+                await post('/raise', {'price_xof': v}, 'Nouveau prix envoyé aux livreurs.');
+                if (mounted) setState(() => draft = null);
+              },
+            ),
+          ],
+        ],
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -2056,4 +2183,168 @@ class _CopyCode extends StatelessWidget {
       ),
     ],
   );
+}
+
+const priceStep = 100;
+
+/// Prix après un appui sur − ou + : pas de 100 F CFA, jamais sous le minimum de la plateforme.
+int stepPrice(int current, int delta, int min) {
+  final next = current + delta;
+  final floor = min > 0 ? min : priceStep;
+  return next < floor ? (current < floor ? floor : current) : next;
+}
+
+class PriceStepButton extends StatelessWidget {
+  const PriceStepButton({super.key, required this.add, this.onPressed});
+  final bool add;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final on = onPressed != null;
+    return Semantics(
+      button: true,
+      enabled: on,
+      label: add ? 'Augmenter de 100 F CFA' : 'Diminuer de 100 F CFA',
+      excludeSemantics: true,
+      child: Material(
+        color: on ? C.primarySoft : C.border.withValues(alpha: .5),
+        shape: const CircleBorder(),
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: onPressed,
+          child: SizedBox(width: 48, height: 48, child: Icon(add ? Icons.add : Icons.remove, color: on ? C.primary : C.muted)),
+        ),
+      ),
+    );
+  }
+}
+
+/// Contre-proposition d'un livreur : visible 20 s ; la barre du bouton « Accepter » se vide jusqu'à la fin.
+class CounterCard extends StatelessWidget {
+  const CounterCard({super.key, required this.offer, required this.leftMs, required this.onAccept, required this.onReject, this.busy = false});
+  final Map offer;
+  final int leftMs;
+  final VoidCallback onAccept, onReject;
+  final bool busy;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = (offer['courier'] as Map?) ?? const {};
+    final ttl = ((offer['ttl_seconds'] as num?) ?? 20).toInt();
+    final ms = leftMs.clamp(0, ttl * 1000);
+    final left = (ms / 1000).ceil();
+    final name = '${c['name'] ?? 'Livreur'}';
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: C.surface,
+        borderRadius: BorderRadius.circular(14),
+        boxShadow: const [BoxShadow(color: Color(0x1A000000), blurRadius: 10, offset: Offset(0, 2))],
+      ),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              CircleAvatar(
+                radius: 20,
+                backgroundColor: C.primarySoft,
+                child: Text(
+                  name.isEmpty ? '?' : name.characters.first.toUpperCase(),
+                  style: const TextStyle(color: C.primary, fontWeight: FontWeight.w800),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontWeight: FontWeight.w800),
+                          ),
+                        ),
+                        if (c['rating'] != null) ...[
+                          const SizedBox(width: 4),
+                          const Icon(Icons.star_rounded, size: 16, color: Color(0xFFF5A623)),
+                          Text('${c['rating']}', style: const TextStyle(fontSize: 13)),
+                        ],
+                      ],
+                    ),
+                    Text(
+                      [_veh[c['vehicle']] ?? '${c['vehicle'] ?? ''}', if (offer['distance_m'] != null) _dist(offer['distance_m'] as num)].where((x) => x.isNotEmpty).join(' • '),
+                      style: const TextStyle(color: C.muted, fontSize: 13),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text(Fmt.xof(offer['price_xof']), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: SizedBox(
+                  height: 38,
+                  child: TextButton(
+                    style: TextButton.styleFrom(
+                      backgroundColor: C.border.withValues(alpha: .6),
+                      foregroundColor: C.text,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                    ),
+                    onPressed: busy ? null : onReject,
+                    child: const Text('Refuser', style: TextStyle(fontWeight: FontWeight.w700)),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                flex: 2,
+                child: Semantics(
+                  button: true,
+                  label: 'Accepter ${Fmt.xof(offer['price_xof'])}, encore $left secondes',
+                  excludeSemantics: true,
+                  child: SizedBox(
+                    height: 38,
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(8),
+                      child: Material(
+                        color: C.primary.withValues(alpha: .35),
+                        child: InkWell(
+                          onTap: busy ? null : onAccept,
+                          child: Stack(
+                            children: [
+                              // temps restant : la barre se vide en 20 s
+                              FractionallySizedBox(
+                                widthFactor: ms / (ttl * 1000),
+                                child: const ColoredBox(color: C.primary, child: SizedBox.expand()),
+                              ),
+                              Center(
+                                child: Text(
+                                  'Accepter · ${left}s',
+                                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
 }

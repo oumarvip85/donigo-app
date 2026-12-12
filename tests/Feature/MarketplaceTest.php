@@ -35,23 +35,46 @@ class MarketplaceTest extends TenantTestCase
         $this->bt($stok)->postJson('/api/v1/sender/requests', $this->payload(['payment_mode' => 'prepaid']))->assertStatus(422)->assertJsonPath('error.code', 'payment_unavailable');
         // un seul mode de paiement : les deux espèces à la fois sont refusées
         $this->bt($stok)->postJson('/api/v1/sender/requests', $this->payload(['payment_mode' => ['cash_pickup', 'cash_delivery']]))->assertStatus(422);
-        $id = $this->bt($stok)->postJson('/api/v1/sender/requests', $this->payload())->assertCreated()->assertJsonPath('data.status', 'searching')->assertJsonPath('data.search.couriers_contacted', 1)->json('data.id');
+        $id = $this->bt($stok)->postJson('/api/v1/sender/requests', $this->payload())->assertCreated()->assertJsonPath('data.status', 'searching')->assertJsonPath('data.search.couriers_contacted', 2)->json('data.id');
 
-        // vague 1 : le plus proche seulement ; aucune adresse ni contact avant attribution
-        $this->bt($ftok)->getJson('/api/v1/courier/offers')->assertOk()->assertJsonCount(0, 'data');
+        // D49 : diffusion immédiate à tous les livreurs disponibles du rayon, du plus proche au plus éloigné ; aucune adresse ni contact avant attribution
+        $this->assertSame([$near->id, $far->id], RequestOffer::orderBy('id')->pluck('courier_id')->all());
         $offer = $this->bt($ntok)->getJson('/api/v1/courier/offers')->assertOk()->assertJsonCount(1, 'data')->json('data.0');
         $this->assertSame(['Cocody', 'Marcory', 2000, 1800], [$offer['pickup_commune'], $offer['dropoff_commune'], $offer['price_xof'], $offer['net_xof']]);
         $this->assertArrayNotHasKey('pickup_label', $offer);
         $this->assertStringNotContainsString('0102030405', json_encode($offer));
         $this->assertLessThan(300, $offer['distance_to_pickup_m']);
+        $foffer = $this->bt($ftok)->getJson('/api/v1/courier/offers')->assertJsonCount(1, 'data')->json('data.0.id');
 
-        // contre-offre du plus proche, visible par l'expéditeur
+        // contre-offre du plus proche : affichée 20 s chez l'expéditeur, prix verrouillé pendant l'affichage
         $this->bt($ntok)->postJson('/api/v1/courier/offers/'.$offer['id'], ['action' => 'counter', 'price_xof' => 1500])->assertStatus(422)->assertJsonPath('error.code', 'counter_too_low');
         $this->bt($ntok)->postJson('/api/v1/courier/offers/'.$offer['id'], ['action' => 'counter', 'price_xof' => 2500])->assertOk();
-        $counter = $this->bt($stok)->getJson("/api/v1/sender/requests/$id")->assertJsonPath('data.counters.0.price_xof', 2500)->assertJsonPath('data.counters.0.courier.name', 'Ibrahim')->json('data.counters.0.id');
-
-        // vague 2 (rayon élargi) : le second livreur reçoit la demande au prix initial et l'accepte
-        $this->travel(31)->seconds();
+        $d = $this->bt($stok)->getJson("/api/v1/sender/requests/$id")->assertJsonPath('data.counters.0.price_xof', 2500)->assertJsonPath('data.counters.0.courier.name', 'Ibrahim')
+            ->assertJsonPath('data.counters.0.ttl_seconds', 20)->assertJsonPath('data.price_locked', true)->assertJsonPath('data.price_step_xof', 100)->json('data');
+        $counter = $d['counters'][0]['id'];
+        $this->assertTrue($d['counters'][0]['seconds_left'] > 0 && $d['counters'][0]['seconds_left'] <= 20);
+        $this->bt($stok)->postJson("/api/v1/sender/requests/$id/raise", ['price_xof' => 2100])->assertStatus(409)->assertJsonPath('error.code', 'counters_pending');
+        $this->travel(21)->seconds();
+        $this->bt($stok)->getJson("/api/v1/sender/requests/$id")->assertJsonCount(0, 'data.counters')->assertJsonPath('data.price_locked', false);
+        $this->bt($stok)->postJson("/api/v1/sender/requests/$id/counters/$counter/accept")->assertStatus(409)->assertJsonPath('error.code', 'offer_expired');
+        // prix modifiable de nouveau : baisse de 100 acceptée, pas sous le minimum ni identique
+        $this->bt($stok)->postJson("/api/v1/sender/requests/$id/raise", ['price_xof' => 400])->assertStatus(422)->assertJsonPath('error.code', 'price_too_low');
+        $this->bt($stok)->postJson("/api/v1/sender/requests/$id/raise", ['price_xof' => 1900])->assertOk()->assertJsonPath('data.proposed_price_xof', 1900);
+        $this->bt($stok)->postJson("/api/v1/sender/requests/$id/raise", ['price_xof' => 1900])->assertStatus(422)->assertJsonPath('error.code', 'price_unchanged');
+        $this->bt($stok)->postJson("/api/v1/sender/requests/$id/raise", ['price_xof' => 2000])->assertOk();
+        // le livreur dont la contre-offre a expiré est sollicité de nouveau au nouveau prix ; nouvelle contre-offre refusée par l'expéditeur
+        $offer = $this->bt($ntok)->getJson('/api/v1/courier/offers')->assertJsonCount(1, 'data')->json('data.0');
+        $this->bt($ntok)->postJson('/api/v1/courier/offers/'.$offer['id'], ['action' => 'counter', 'price_xof' => 2600])->assertOk();
+        $c2 = $this->bt($stok)->getJson("/api/v1/sender/requests/$id")->json('data.counters.0.id');
+        $this->bt($stok)->postJson("/api/v1/sender/requests/$id/counters/$c2/reject")->assertOk()->assertJsonCount(0, 'data.counters')->assertJsonPath('data.price_locked', false);
+        $this->bt($stok)->postJson("/api/v1/sender/requests/$id/counters/$c2/accept")->assertStatus(409);
+        $this->bt($ntok)->getJson('/api/v1/courier/offers')->assertJsonCount(0, 'data');
+        // nouvelle contre-offre du plus proche, puis acceptation directe par l'autre livreur : un seul gagnant
+        $this->bt($stok)->postJson("/api/v1/sender/requests/$id/raise", ['price_xof' => 2100])->assertOk();
+        $this->bt($stok)->postJson("/api/v1/sender/requests/$id/raise", ['price_xof' => 2000])->assertOk();
+        $offer = $this->bt($ntok)->getJson('/api/v1/courier/offers')->json('data.0');
+        $this->bt($ntok)->postJson('/api/v1/courier/offers/'.$offer['id'], ['action' => 'counter', 'price_xof' => 2500])->assertOk();
+        $counter = $this->bt($stok)->getJson("/api/v1/sender/requests/$id")->json('data.counters.0.id');
         $foffer = $this->bt($ftok)->getJson('/api/v1/courier/offers')->assertJsonCount(1, 'data')->json('data.0.id');
         $this->bt($ftok)->postJson('/api/v1/courier/offers/'.$foffer, ['action' => 'accept'])->assertOk()->assertJsonPath('status', 'matched');
         // un seul gagnant : la contre-offre ne peut plus être acceptée, ni l'offre reprise
@@ -101,7 +124,7 @@ class MarketplaceTest extends TenantTestCase
     public function test_counter_accepted_raise_expiry_and_salaried_authorization(): void
     {
         $this->network();
-        $this->settings(['wave_size' => 5]);
+        $this->settings();
         [$stok] = $this->sender();
         [$ind, $itok] = $this->independent('Awa', 5.3605, -3.9902);
         // salarié d'une entreprise partenaire : pas d'offre sans autorisation de son entreprise

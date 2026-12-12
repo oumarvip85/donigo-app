@@ -141,6 +141,14 @@ class SenderController extends Controller
         return response()->json(['data' => $this->detail(Marketplace::acceptCounter($req, $o, $r->user()))]);
     }
 
+    public function rejectCounter(Request $r, string $id, string $offer)
+    {
+        $req = $this->find($r, $id);
+        $o = RequestOffer::where(['public_id' => $offer, 'request_id' => $req->id])->firstOrFail();
+
+        return response()->json(['data' => $this->detail(Marketplace::rejectCounter($req, $o, $r->user()))]);
+    }
+
     public function cancel(Request $r, string $id)
     {
         $d = $r->validate(['reason' => 'required|string|min:3|max:500']);
@@ -256,12 +264,16 @@ class SenderController extends Controller
     {
         $q->refresh();
         $offers = RequestOffer::where('request_id', $q->id)->get();
-        $counters = $q->status === 'searching' ? $offers->where('status', 'countered')->filter(fn ($o) => $o->expires_at->isFuture())->map(function ($o) {
+        // contre-offres affichées 20 s chacune à partir de leur envoi (D49) ; seconds_left calculé par le serveur (horloges des téléphones non fiables)
+        $counters = $q->status === 'searching' ? $offers->where('status', 'countered')->filter(fn ($o) => $o->expires_at->isFuture())->map(function ($o) use ($q) {
             $c = CourierProfile::with('user:id,first_name,name')->find($o->courier_id);
+            $pos = Dispatch::lastPosition($c->id);
+            $dist = $pos && $q->pickup_lat !== null ? Dispatch::haversine((float) $pos->lat, (float) $pos->lng, (float) $q->pickup_lat, (float) $q->pickup_lng) : $o->distance_m;
 
-            return ['id' => $o->public_id, 'price_xof' => $o->counter_price_xof, 'expires_at' => $o->expires_at, 'distance_m' => $o->distance_m,
+            return ['id' => $o->public_id, 'price_xof' => $o->counter_price_xof, 'expires_at' => $o->expires_at, 'sent_at' => $o->responded_at, 'distance_m' => $dist,
+                'seconds_left' => max(0, (int) ceil(now()->diffInMilliseconds($o->expires_at, false) / 1000)), 'ttl_seconds' => Marketplace::COUNTER_TTL,
                 'courier' => ['name' => $c->user->first_name ?: explode(' ', $c->user->name)[0], 'vehicle' => $c->vehicle, 'rating' => $c->rating_x100 ? round($c->rating_x100 / 100, 2) : null, 'missions' => $c->missions_count]];
-        })->sortBy('price_xof')->values() : [];
+        })->sortBy('sent_at')->values() : [];
         $s = $q->shipment;
         $courier = null;
         if ($s && $q->matched_courier_id) {
@@ -282,7 +294,7 @@ class SenderController extends Controller
             'parcel' => ['size' => $q->parcel_size, 'description' => $q->parcel_description, 'weight_g' => $q->weight_g, 'fragile' => $q->fragile],
             'proposed_price_xof' => $q->proposed_price_xof, 'agreed_price_xof' => $q->agreed_price_xof, 'payment_mode' => $q->payment_mode,
             'search' => $q->status === 'searching' ? ['wave' => $q->wave, 'couriers_contacted' => $offers->count(), 'declined' => $offers->where('status', 'declined')->count(), 'expires_at' => $q->expires_at, 'started_at' => $q->created_at] : null,
-            'counters' => $counters, 'courier' => $courier, 'cancel_reason' => $q->cancel_reason,
+            'counters' => $counters, 'price_locked' => count($counters) > 0, 'price_step_xof' => 100, 'min_price_xof' => Marketplace::cfg()['min_price_xof'], 'courier' => $courier, 'cancel_reason' => $q->cancel_reason,
             'content' => ['category' => $q->content_category, 'category_label' => self::CATEGORIES[$q->content_category] ?? null, 'declared_value_xof' => $q->declared_value_xof],
             'delivery_code' => $q->delivery_code && (! $s || ! in_array($s->status, ['DELIVERED', 'CANCELLED', 'RETURNED'], true)) ? Crypt::decryptString($q->delivery_code) : null,
             'delivery_code_required' => (bool) $q->delivery_code,

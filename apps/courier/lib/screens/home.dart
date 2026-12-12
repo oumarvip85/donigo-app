@@ -41,7 +41,7 @@ class _HomeScreenState extends State<HomeScreen> {
     _tick = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted && offers.isNotEmpty) setState(() {});
     });
-    _poll = Timer.periodic(const Duration(seconds: 6), (_) => refresh());
+    _poll = Timer.periodic(const Duration(seconds: 4), (_) => refresh());
     WidgetsBinding.instance.addPostFrameCallback((_) => refresh());
   }
 

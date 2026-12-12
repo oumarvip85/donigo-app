@@ -57,6 +57,7 @@ Route::prefix('sender')->middleware('token:sender')->group(function () {
     Route::get('requests/{id}', [Snd::class, 'show'])->middleware('throttle:120,1,marketplace:requests-id');
     Route::post('requests/{id}/raise', [Snd::class, 'raise'])->middleware('throttle:20,1,marketplace:requests-id-raise');
     Route::post('requests/{id}/counters/{offer}/accept', [Snd::class, 'acceptCounter'])->middleware('throttle:20,1,marketplace:requests-id-counters-offer-accept');
+    Route::post('requests/{id}/counters/{offer}/reject', [Snd::class, 'rejectCounter'])->middleware('throttle:60,1,marketplace:requests-id-counters-offer-reject');
     Route::post('requests/{id}/cancel', [Snd::class, 'cancel'])->middleware('throttle:20,1,marketplace:requests-id-cancel');
     Route::get('requests/{id}/messages', [Snd::class, 'messages'])->middleware('throttle:120,1,marketplace:s-messages');
     Route::post('requests/{id}/messages', [Snd::class, 'sendMessage'])->middleware('throttle:30,1,marketplace:s-messages-send');

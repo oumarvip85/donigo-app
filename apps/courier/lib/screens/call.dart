@@ -31,8 +31,10 @@ class _IncomingOfferScreenState extends State<IncomingOfferScreen> with SingleTi
     super.initState();
     OfferCall.showing = true;
     _load();
-    tick = Timer.periodic(const Duration(seconds: 1), (_) {
+    tick = Timer.periodic(const Duration(seconds: 1), (t) {
       if (!mounted || offer == null) return;
+      // D49 : la demande est diffusée à tous ; dès qu'un autre livreur l'accepte, elle disparaît ici (vérification toutes les 3 s)
+      if (t.tick % 3 == 0 && !busy) _recheck();
       if (left <= 0) {
         OfferCall.stop();
         setState(() => offer = null);
@@ -78,6 +80,18 @@ class _IncomingOfferScreenState extends State<IncomingOfferScreen> with SingleTi
       OfferCall.stop();
     }
     if (mounted) setState(() => loading = false);
+  }
+
+  Future<void> _recheck() async {
+    final id = offer?['id'];
+    try {
+      final r = await context.session.api.get('/courier/offers') as Map;
+      final still = ((r['data'] as List?) ?? const []).cast<Map>().any((o) => o['id'] == id && o['status'] != 'countered');
+      if (!still && mounted && offer?['id'] == id && !busy) {
+        OfferCall.stop();
+        setState(() => offer = null);
+      }
+    } catch (_) {}
   }
 
   void _close() {

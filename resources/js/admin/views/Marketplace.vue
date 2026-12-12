@@ -30,13 +30,9 @@
           <Field v-model="commissionPct" label="Commission plateforme (%)" type="number" min="0" max="50" step="0.1" :required="v.enabled" help="Prélevée sur le prix convenu, due par le livreur." :error="errors.commission_bps" />
           <Field v-model="v.min_price_xof" label="Prix minimum proposé (FCFA)" type="number" min="0" help="Vide = aucun minimum." :error="errors.min_price_xof" />
           <Field v-model="v.max_active_missions" label="Missions simultanées par livreur" type="number" min="1" max="10" :error="errors.max_active_missions" />
-          <Field v-model="v.wave_size" label="Livreurs par vague" type="number" min="1" max="50" :error="errors.wave_size" />
-          <Field v-model="v.wave_seconds" label="Délai entre vagues (s)" type="number" min="10" max="600" :error="errors.wave_seconds" />
+          <Field v-model="v.wave_seconds" label="Rediffusion aux nouveaux livreurs disponibles (s)" type="number" min="10" max="600" :error="errors.wave_seconds" />
           <Field v-model="v.offer_ttl_seconds" label="Durée d’une offre (s)" type="number" min="15" max="900" :error="errors.offer_ttl_seconds" />
-          <Field v-model="v.radius_km" label="Rayon initial (km)" type="number" min="0.5" max="50" step="0.5" :error="errors.radius_km" />
-          <Field v-model="v.radius_step_km" label="Élargissement par vague (km)" type="number" min="0" max="50" step="0.5" :error="errors.radius_step_km" />
-          <Field v-model="v.max_radius_km" label="Rayon maximum (km)" type="number" min="1" max="200" :error="errors.max_radius_km" />
-          <Field v-model="v.counter_ttl_seconds" label="Validité d’une contre-offre (s)" type="number" min="30" max="3600" :error="errors.counter_ttl_seconds" />
+          <Field v-model="v.max_radius_km" label="Rayon de diffusion (km)" help="Tous les livreurs disponibles du rayon reçoivent la demande, du plus proche au plus éloigné." type="number" min="1" max="200" :error="errors.max_radius_km" />
           <Field v-model="v.gps_stale_minutes" label="Position GPS valable (min)" type="number" min="1" max="60" :error="errors.gps_stale_minutes" />
           <Field v-model="v.search_minutes" label="Durée de recherche immédiate (min)" type="number" min="2" max="240" :error="errors.search_minutes" />
           <Field v-model="v.booking_min_minutes" label="Délai minimum d’une réservation (min)" type="number" min="15" max="10080" :error="errors.booking_min_minutes" />

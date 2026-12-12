@@ -72,9 +72,10 @@ class _NavigateScreenState extends State<NavigateScreen> {
     setState(() {
       gpsError = null;
       me = pos;
-      if (p.heading > 0) heading = p.heading;
+      // cap GPS fiable seulement en mouvement ; à l'arrêt : direction à prendre sur le tracé (ou vers la destination)
+      heading = p.speed >= 1.5 && p.heading >= 0 ? p.heading : navBearing(pos, route?.points, widget.target);
     });
-    if (follow && ready) map.move(pos, map.camera.zoom < 15 ? 17 : map.camera.zoom);
+    if (follow && ready) _camera(pos);
     // nouveau calcul : premier point, déplacement > 60 m, ou toutes les 45 s
     const d = Distance();
     final moved = _routeFrom == null ? double.infinity : d.as(LengthUnit.Meter, _routeFrom!, pos);
@@ -90,16 +91,26 @@ class _NavigateScreenState extends State<NavigateScreen> {
     setState(() {
       if (r != null) route = r;
       routeFailed = r == null && route == null;
+      if (r != null && me != null && _routeAt != null) heading = navBearing(me!, r.points, widget.target);
     });
+    if (follow && ready && me != null) _camera(me!);
+  }
+
+  /// Vue « comme Google Maps » : carte orientée dans le sens de la marche, position du livreur dans le bas de l'écran.
+  void _camera(LatLng pos, {double? zoom}) {
+    final h = MediaQuery.sizeOf(context).height;
+    map.rotate(-heading);
+    map.move(pos, zoom ?? (map.camera.zoom < 15 ? 17 : map.camera.zoom), offset: Offset(0, h * navOffsetRatio));
   }
 
   void _recenter() {
     setState(() => follow = true);
-    if (me != null) map.move(me!, 17);
+    if (me != null) _camera(me!, zoom: 17);
   }
 
   void _overview() {
     setState(() => follow = false);
+    map.rotate(0);
     final pts = [?me, widget.target, ...?route?.points];
     map.fitCamera(CameraFit.coordinates(coordinates: pts, padding: const EdgeInsets.fromLTRB(50, 190, 50, 170), maxZoom: 17));
   }
@@ -129,7 +140,7 @@ class _NavigateScreenState extends State<NavigateScreen> {
                 backgroundColor: C.primarySoft,
                 onMapReady: () {
                   ready = true;
-                  if (me != null) map.move(me!, 17);
+                  if (me != null) _camera(me!, zoom: 17);
                 },
                 onPositionChanged: (_, gesture) {
                   if (gesture && follow) setState(() => follow = false);
@@ -331,4 +342,30 @@ class _NavigateScreenState extends State<NavigateScreen> {
       onPressed: f,
     ),
   );
+}
+
+/// Part de la hauteur d'écran entre le centre de la carte et la position du livreur (vers le bas).
+const navOffsetRatio = 0.28;
+
+/// Direction à suivre (degrés, 0 = nord) : point du tracé situé ~40 m devant la position la plus proche, sinon la destination.
+double navBearing(LatLng me, List<LatLng>? route, LatLng target) {
+  const d = Distance();
+  LatLng ahead = target;
+  if (route != null && route.length > 1) {
+    var best = 0;
+    var bestD = double.infinity;
+    for (var i = 0; i < route.length; i++) {
+      final x = d.as(LengthUnit.Meter, me, route[i]);
+      if (x < bestD) (bestD, best) = (x, i);
+    }
+    ahead = route.last;
+    for (var i = best; i < route.length; i++) {
+      if (d.as(LengthUnit.Meter, me, route[i]) >= 40) {
+        ahead = route[i];
+        break;
+      }
+    }
+  }
+  if (d.as(LengthUnit.Meter, me, ahead) < 1) return 0;
+  return (d.bearing(me, ahead) + 360) % 360;
 }

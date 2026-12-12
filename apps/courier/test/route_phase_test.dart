@@ -1,0 +1,29 @@
+import 'package:donigo_livreur/screens/missions.dart';
+import 'package:donigo_livreur/screens/navigate.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:latlong2/latlong.dart';
+
+void main() {
+  test('itinéraire : collecte seule avant le colis, livraison seule après', () {
+    for (final s in ['ASSIGNED', 'EN_ROUTE_PICKUP', 'ARRIVED_PICKUP']) {
+      expect(routeOpen(s, true), isTrue, reason: s);
+      expect(routeOpen(s, false), isFalse, reason: s);
+    }
+    for (final s in ['COLLECTED', 'EN_ROUTE_DROPOFF', 'ARRIVED_DROPOFF', 'FAILED_ATTEMPT']) {
+      expect(routeOpen(s, true), isFalse, reason: s);
+      expect(routeOpen(s, false), isTrue, reason: s);
+    }
+    expect(routeOpen('DELIVERED', true) || routeOpen('DELIVERED', false), isFalse);
+  });
+
+  test('cap de navigation : direction du tracé devant le livreur, sinon destination', () {
+    const me = LatLng(5.3600, -4.0000);
+    // tracé vers le nord puis l'est : au départ, on regarde le nord
+    final route = [me, const LatLng(5.3605, -4.0000), const LatLng(5.3610, -4.0000), const LatLng(5.3610, -3.9990)];
+    expect(navBearing(me, route, const LatLng(5.3610, -3.9990)), closeTo(0, 3));
+    // sans tracé : plein est vers la destination
+    expect(navBearing(me, null, const LatLng(5.3600, -3.9900)), closeTo(90, 1));
+    // destination au sud-ouest
+    expect(navBearing(me, null, const LatLng(5.3500, -4.0100)), inInclusiveRange(220, 230));
+  });
+}
