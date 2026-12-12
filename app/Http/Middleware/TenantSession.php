@@ -38,6 +38,7 @@ class TenantSession
 
                 return Platform::error('session_expired', 'Session expirée.', 401);
             }
+            \App\Support\MobileToken::slide($token);
             Auth::setUser($user);
             $request->setUserResolver(fn () => $user);
         } else {

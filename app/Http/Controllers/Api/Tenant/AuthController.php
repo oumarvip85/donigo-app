@@ -148,7 +148,7 @@ class AuthController extends Controller
         $user->failed_logins = 0;
         $user->last_login_at = now();
         $user->save();
-        $t = $user->createToken('d:'.mb_substr($device, 0, 60), ['tenant:'.$c->id, 'sv:'.$user->session_version], now()->addHours(self::TOKEN_HOURS));
+        $t = $user->createToken('d:'.mb_substr($device, 0, 60), ['tenant:'.$c->id, 'sv:'.$user->session_version], \App\Support\MobileToken::expiry($device, self::TOKEN_HOURS));
         Platform::audit($user, 'tenant.login', 'user', $user->public_id, companyId: $c->id, role: Membership::where(['user_id' => $user->id, 'scope' => 'tenant', 'scope_id' => $c->id])->first()?->role?->name);
 
         return response()->json(['token' => ['value' => $t->plainTextToken, 'expires_at' => $t->accessToken->expires_at], 'user' => $this->me($user, $c)]);
@@ -203,7 +203,7 @@ class AuthController extends Controller
     {
         $old = $r->user()->currentAccessToken();
         $c = Tenant::company($r);
-        $t = $r->user()->createToken($old->name, ['tenant:'.$c->id, 'sv:'.$r->user()->session_version], now()->addHours(self::TOKEN_HOURS));
+        $t = $r->user()->createToken($old->name, ['tenant:'.$c->id, 'sv:'.$r->user()->session_version], \App\Support\MobileToken::expiry(substr($old->name, 2), self::TOKEN_HOURS));
         $old->delete();
 
         return response()->json(['token' => ['value' => $t->plainTextToken, 'expires_at' => $t->accessToken->expires_at]]);

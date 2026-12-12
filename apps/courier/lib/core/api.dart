@@ -25,7 +25,7 @@ class UploadFile {
   final Uint8List bytes;
 }
 
-/// Client typé de l'API livreur : jeton porteur (72 h), clé d'idempotence sur chaque écriture, déconnexion sur 401.
+/// Client typé de l'API livreur : jeton porteur persistant (365 j glissants), clé d'idempotence sur chaque écriture, déconnexion sur 401.
 class Api {
   Api({String? base, http.Client? client})
     : base = base ?? (kIsWeb ? Uri.base.origin : const String.fromEnvironment('API_BASE', defaultValue: 'https://donigo.prix2gros.fr')),

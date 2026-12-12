@@ -48,7 +48,7 @@ class CourierController extends Controller
 
     private function token(User $u, string $device): array
     {
-        $t = $u->createToken('l:'.mb_substr($device, 0, 60), ['courier'], now()->addHours(self::TTL_HOURS));
+        $t = $u->createToken('l:'.mb_substr($device, 0, 60), ['courier'], \App\Support\MobileToken::expiry($device, self::TTL_HOURS));
 
         return ['value' => $t->plainTextToken, 'expires_at' => $t->accessToken->expires_at];
     }

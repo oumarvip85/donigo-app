@@ -113,7 +113,7 @@ class AuthController extends Controller
             in_array('onboarding', $abilities, true) => self::ONBOARDING_TTL_HOURS,
             default => self::ORG_TTL_HOURS,
         };
-        $t = $u->createToken('b:'.mb_substr($device, 0, 60), $abilities, now()->addHours($ttl));
+        $t = $u->createToken('b:'.mb_substr($device, 0, 60), $abilities, \App\Support\MobileToken::expiry($device, $ttl));
 
         return ['value' => $t->plainTextToken, 'expires_at' => $t->accessToken->expires_at];
     }

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -49,13 +50,43 @@ class Session extends ChangeNotifier {
     final parts = v.split('|');
     api.token = parts[0];
     api.expiresAt = DateTime.tryParse(parts[1]);
+    await _resume();
+  }
+
+  /// Session persistante : seule une déconnexion volontaire ou un jeton révoqué (401) ramène à la connexion.
+  /// Hors réseau, le dernier profil connu est affiché et le rechargement est retenté.
+  Future<void> _resume() async {
     try {
       await reload();
+    } on ApiError catch (e) {
+      if (api.token == null) return; // 401 : session révoquée, déjà effacée
+      if (e.status == 0 || e.status >= 500) {
+        await _offline();
+      } else {
+        _clear();
+        notifyListeners();
+      }
     } catch (_) {
-      stage = Stage.out;
-      notifyListeners();
+      if (api.token != null) await _offline();
     }
   }
+
+  Future<void> _offline() async {
+    if (stage != Stage.app && stage != Stage.verify) {
+      final c = await _store?.read(key: 'l_me');
+      if (c != null) {
+        try {
+          setMe(jsonDecode(c) as Map);
+        } catch (_) {}
+      }
+    }
+    _retry?.cancel();
+    _retry = Timer(const Duration(seconds: 10), () {
+      if (api.token != null) _resume();
+    });
+  }
+
+  Timer? _retry;
 
   Future<void> reload() async {
     final r = await api.get('/courier/me') as Map;
@@ -65,6 +96,7 @@ class Session extends ChangeNotifier {
   void setMe(Map m) {
     me = Map<String, dynamic>.from(m);
     if (api.token != null) {
+      _store?.write(key: 'l_me', value: jsonEncode(me));
       stage = me['email_verified'] == true ? Stage.app : Stage.verify;
     }
     _syncTracking();
@@ -142,6 +174,8 @@ class Session extends ChangeNotifier {
     api.expiresAt = null;
     me = {};
     stage = Stage.out;
+    _retry?.cancel();
     _store?.delete(key: 'l_token');
+    _store?.delete(key: 'l_me');
   }
 }

@@ -30,6 +30,7 @@ class MerchantSession
 
             return Platform::error('session_expired', 'Session expirée.', 401);
         }
+        \App\Support\MobileToken::slide($token);
         $orgAbility = collect($token->abilities)->first(fn ($a) => str_starts_with($a, 'merchant:'));
         if ($mode === 'onboarding') {
             if (! $orgAbility && ! $token->can('onboarding')) {
