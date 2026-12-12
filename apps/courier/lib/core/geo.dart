@@ -17,6 +17,9 @@ const _androidCert = '2CF5C36597B77959D8879ADD9696A350DF9003CA';
 final ciBounds = LatLngBounds(const LatLng(4.2, -8.7), const LatLng(10.8, -2.4));
 const abidjan = LatLng(5.3236, -4.0237);
 
+/// Coordonnée JSON tolérante : nombre ou chaîne décimale (« 5.345600 », valeur DECIMAL MySQL).
+double? asCoord(Object? v) => v is num ? v.toDouble() : (v is String ? double.tryParse(v) : null);
+
 /// Configuration carte du serveur (fournisseur + clé publique restreinte). Mise en cache pour la session.
 class GeoConfig {
   GeoConfig(this.available, this.provider, this.key);

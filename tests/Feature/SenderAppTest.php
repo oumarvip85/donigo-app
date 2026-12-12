@@ -48,7 +48,8 @@ class SenderAppTest extends TenantTestCase
     private function toDropoff(string $ctok, Shipment $s, string $code): void
     {
         $this->act($ctok, $s, 'start_pickup')->assertOk();
-        $this->act($ctok, $s, 'collect', ['code' => $code])->assertOk();
+        $this->act($ctok, $s, 'collect', ['code' => $code])->assertStatus(422)->assertJsonPath('error.code', 'pickup_photo_required');
+        $this->act($ctok, $s, 'collect', ['code' => $code, 'photo' => \Illuminate\Http\UploadedFile::fake()->image('colis.jpg')])->assertOk();
         $this->act($ctok, $s, 'start_dropoff')->assertOk();
     }
 
@@ -63,6 +64,9 @@ class SenderAppTest extends TenantTestCase
         // code de remise jamais exposé au livreur
         $m = $this->bt($ctok)->getJson("/api/v1/courier/missions/{$s->public_id}")->assertOk()->assertJsonPath('data.proof_policy', ['photo', 'otp'])->json('data');
         $this->assertStringNotContainsString($dc, json_encode($m));
+        // coordonnées numériques (une chaîne bloquait « Suivre l'itinéraire » dans l'application livreur)
+        $this->assertIsFloat($m['pickup']['lat']);
+        $this->assertIsFloat($m['dropoff']['lng']);
 
         // messagerie : expéditeur ↔ livreur, idempotence, lu, notification
         $this->bt($stok)->postJson("/api/v1/sender/requests/$id/messages", [])->assertStatus(422)->assertJsonPath('error.code', 'empty_message');
@@ -88,11 +92,15 @@ class SenderAppTest extends TenantTestCase
 
         $d = $this->bt($stok)->getJson("/api/v1/sender/requests/$id")->assertJsonPath('data.delivery_code', null)->assertJsonPath('data.after_sale.can_review', true)
             ->assertJsonPath('data.after_sale.receipt_available', true)->json('data');
-        $photo = collect($d['after_sale']['proofs'])->firstWhere('type', 'photo');
-        $this->assertSame('delivery', $photo['stage']);
+        $photo = collect($d['after_sale']['proofs'])->first(fn ($p) => $p['type'] === 'photo' && $p['stage'] === 'delivery');
+        $this->assertNotNull($photo);
+        // photo du colis prise à la collecte : visible par l'expéditeur
+        $pk = collect($d['after_sale']['proofs'])->first(fn ($p) => $p['type'] === 'photo' && $p['stage'] === 'pickup');
+        $this->assertTrue($pk['has_file']);
+        $this->bt($stok)->get("/api/v1/sender/requests/$id/proofs/{$pk['id']}")->assertOk();
         $this->assertTrue(collect($d['after_sale']['proofs'])->contains('type', 'otp'));
         $this->bt($stok)->get("/api/v1/sender/requests/$id/proofs/{$photo['id']}")->assertOk();
-        $pickupProof = Proof::where(['shipment_id' => $s->id, 'stage' => 'pickup'])->first();
+        $pickupProof = Proof::where(['shipment_id' => $s->id, 'stage' => 'pickup', 'type' => 'code'])->first();
         $this->bt($stok)->get("/api/v1/sender/requests/$id/proofs/{$pickupProof->public_id}")->assertNotFound();
 
         // avis unique, note du livreur recalculée

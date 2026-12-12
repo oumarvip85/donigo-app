@@ -255,12 +255,12 @@ class TenantGateTest extends TenantTestCase
         ShipmentFlow::courierAction($s, $l, 'start_pickup');
         ShipmentFlow::courierAction($s, $l, 'arrive_pickup');
         try {
-            ShipmentFlow::courierAction($s, $l, 'collect', ['code' => 'LIV-0000-00000']);
+            ShipmentFlow::courierAction($s, $l, 'collect', ['code' => 'LIV-0000-00000', 'photo' => \Illuminate\Http\UploadedFile::fake()->image('colis.jpg')]);
             $this->fail();
         } catch (\App\Support\DomainError $e) {
             $this->assertSame('bad_pickup_code', $e->errorCode);
         }
-        ShipmentFlow::courierAction($s, $l, 'collect', ['code' => $s->reference]);
+        ShipmentFlow::courierAction($s, $l, 'collect', ['code' => $s->reference, 'photo' => \Illuminate\Http\UploadedFile::fake()->image('colis.jpg')]);
         $this->asTenant($admin, $c)->postJson("/api/v1/tenant/missions/{$s->public_id}/actions", ['action' => 'cancel', 'reason' => 'Client injoignable'])->assertStatus(422)->assertJsonPath('error.code', 'cancel_after_pickup');
         ShipmentFlow::courierAction($s, $l, 'start_dropoff');
         try {
@@ -278,7 +278,7 @@ class TenantGateTest extends TenantTestCase
         $this->assertSame(intdiv((int) $s->price_xof * 6000, 10000), \App\Domain\TenantFinance::courierDue($l->id));
         $d = $this->asTenant($admin, $c)->getJson("/api/v1/tenant/missions/{$s->public_id}")->assertOk();
         $this->assertGreaterThanOrEqual(7, count($d->json('data.timeline')));
-        $this->assertCount(2, $d->json('data.proofs'));
+        $this->assertCount(3, $d->json('data.proofs')); // code + photo de collecte + photo de remise
         $proof = collect($d->json('data.proofs'))->firstWhere('has_file', true)['id'];
         $this->asTenant($admin, $c)->get("/api/v1/tenant/missions/{$s->public_id}/proofs/$proof")->assertOk();
         $this->assertSame(0, (int) LedgerPosting::sum('amount'));
@@ -300,7 +300,7 @@ class TenantGateTest extends TenantTestCase
         foreach (['start_pickup', 'arrive_pickup'] as $a) {
             ShipmentFlow::courierAction($s, $l, $a);
         }
-        ShipmentFlow::courierAction($s, $l, 'collect', ['code' => $s->reference]);
+        ShipmentFlow::courierAction($s, $l, 'collect', ['code' => $s->reference, 'photo' => \Illuminate\Http\UploadedFile::fake()->image('colis.jpg')]);
         ShipmentFlow::courierAction($s, $l, 'start_dropoff');
         ShipmentFlow::courierAction($s, $l, 'fail_attempt', ['reason' => 'Destinataire absent']);
         $inc = $this->asTenant($admin, $c)->getJson('/api/v1/tenant/incidents')->assertOk()->assertJsonPath('kpis.open', 1)->json('data.0');
@@ -357,7 +357,7 @@ class TenantGateTest extends TenantTestCase
         foreach (['start_pickup', 'arrive_pickup'] as $a) {
             ShipmentFlow::courierAction($s, $l, $a);
         }
-        ShipmentFlow::courierAction($s, $l, 'collect', ['code' => $s->reference]);
+        ShipmentFlow::courierAction($s, $l, 'collect', ['code' => $s->reference, 'photo' => \Illuminate\Http\UploadedFile::fake()->image('colis.jpg')]);
         ShipmentFlow::courierAction($s, $l, 'start_dropoff');
         try {
             ShipmentFlow::courierAction($s, $l, 'deliver', ['photo' => UploadedFile::fake()->image('p.jpg')]);
@@ -412,7 +412,7 @@ class TenantGateTest extends TenantTestCase
         foreach (['start_pickup', 'arrive_pickup'] as $a) {
             ShipmentFlow::courierAction($s, $l, $a);
         }
-        ShipmentFlow::courierAction($s, $l, 'collect', ['code' => $s->reference]);
+        ShipmentFlow::courierAction($s, $l, 'collect', ['code' => $s->reference, 'photo' => \Illuminate\Http\UploadedFile::fake()->image('colis.jpg')]);
         ShipmentFlow::courierAction($s, $l, 'start_dropoff');
         ShipmentFlow::courierAction($s, $l, 'deliver', ['photo' => UploadedFile::fake()->image('p.jpg')]);
         $this->asTenant($acc, $c)->getJson('/api/v1/tenant/payouts/couriers')->assertOk()->assertJsonPath('kpis.due_xof', 800);
@@ -535,7 +535,7 @@ class TenantGateTest extends TenantTestCase
         $t = $this->asTenant($admin, $c)->postJson('/api/v1/tenant/tours', ['day' => now()->toDateString(), 'stops' => [['shipment' => $s1->public_id, 'kind' => 'pickup'], ['shipment' => $s2->public_id, 'kind' => 'pickup'], ['shipment' => $s1->public_id, 'kind' => 'dropoff'], ['shipment' => $s2->public_id, 'kind' => 'dropoff']]])->assertCreated()->json('data');
         $this->asTenant($admin, $c)->postJson("/api/v1/tenant/tours/{$t['id']}/assign", ['courier' => $l->public_id, 'version' => $t['version']])->assertOk()->assertJsonPath('assigned', 2);
         ShipmentFlow::courierAction($s1->fresh(), $l, 'start_pickup');
-        ShipmentFlow::courierAction($s1->fresh(), $l, 'collect', ['code' => $s1->reference]);
+        ShipmentFlow::courierAction($s1->fresh(), $l, 'collect', ['code' => $s1->reference, 'photo' => \Illuminate\Http\UploadedFile::fake()->image('colis.jpg')]);
         $t = $this->asTenant($admin, $c)->getJson('/api/v1/tenant/tours')->json('data.0');
         // arrêt terminé non déplaçable
         $this->asTenant($admin, $c)->putJson("/api/v1/tenant/tours/{$t['id']}", ['day' => now()->toDateString(), 'version' => $t['version'], 'stops' => [['shipment' => $s2->public_id, 'kind' => 'pickup'], ['shipment' => $s1->public_id, 'kind' => 'pickup'], ['shipment' => $s1->public_id, 'kind' => 'dropoff'], ['shipment' => $s2->public_id, 'kind' => 'dropoff']]])->assertStatus(422);

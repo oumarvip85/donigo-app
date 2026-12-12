@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../core/api.dart';
+import '../core/geo.dart';
 import '../core/pro.dart';
 import '../core/theme.dart';
 import '../core/ui.dart';
@@ -137,7 +138,7 @@ class _MissionsScreenState extends State<MissionsScreen> {
 const actionLabels = {
   'start_pickup': ('Je pars vers la collecte', Icons.directions_bike),
   'arrive_pickup': ('Je suis au point de collecte', Icons.place),
-  'collect': ('Colis récupéré (code)', Icons.inventory_2),
+  'collect': ('Colis récupéré (code + photo)', Icons.inventory_2),
   'start_dropoff': ('Je pars livrer', Icons.local_shipping),
   'arrive_dropoff': ('Je suis à destination', Icons.flag),
   'deliver': ('Colis livré (photo)', Icons.check_circle),
@@ -165,9 +166,14 @@ class _MissionScreenState extends State<MissionScreen> {
 
   /// Navigation dans l'application (carte Donigo + tracé routier) ; lien externe seulement sans coordonnées.
   void navigate(Map p, bool pickup) {
-    final lat = (p['lat'] as num?)?.toDouble(), lng = (p['lng'] as num?)?.toDouble();
+    final lat = asCoord(p['lat']), lng = asCoord(p['lng']);
     if (lat == null || lng == null) {
-      open('${p['navigation_url']}');
+      final url = p['navigation_url'];
+      if (url is String && url.isNotEmpty) {
+        open(url);
+      } else {
+        toast(context, 'Adresse sans position sur la carte : appelez le contact.', error: true);
+      }
       return;
     }
     Navigator.of(context).push(
@@ -191,6 +197,9 @@ class _MissionScreenState extends State<MissionScreen> {
       final code = await _ask('Code de collecte', 'Demandez à l’expéditeur le code à 6 chiffres affiché dans son application.', 'Code', number: true);
       if (code == null) return;
       extra['code'] = code;
+      if (!mounted) return;
+      photo = await _cameraPhoto('Photo du colis obligatoire', 'Photographiez le colis remis par l’expéditeur avec l’appareil photo (la galerie n’est pas acceptée).');
+      if (photo == null) return;
     } else if (a == 'fail_attempt') {
       final r = await _ask('Livraison impossible', 'Indiquez le motif (destinataire absent, adresse introuvable…).', 'Motif');
       if (r == null) return;
@@ -248,7 +257,8 @@ class _MissionScreenState extends State<MissionScreen> {
       final ph = photo;
       if (ph != null) {
         final bytes = await ph.readAsBytes();
-        final name = ph.name.toLowerCase().endsWith('.png') ? 'remise.png' : 'remise.jpg';
+        final base = a == 'collect' ? 'colis' : 'remise';
+        final name = ph.name.toLowerCase().endsWith('.png') ? '$base.png' : '$base.jpg';
         return api.multipart('/courier/missions/${widget.id}/actions', {'action': a, ...extra}, [UploadFile('photo', name, bytes)]);
       }
       return api.post('/courier/missions/${widget.id}/actions', {'action': a, ...extra});
@@ -257,6 +267,29 @@ class _MissionScreenState extends State<MissionScreen> {
     if (r != null) {
       key.currentState?.reload();
       if (mounted) context.session.reload().catchError((_) {});
+    }
+  }
+
+  /// Photo prise uniquement avec l'appareil photo du téléphone (aucun accès à la galerie).
+  Future<XFile?> _cameraPhoto(String title, String text) async {
+    final go = await showDialog<bool>(
+      context: context,
+      builder: (d) => AlertDialog(
+        icon: const Icon(Icons.photo_camera_outlined, color: C.primary, size: 32),
+        title: Text(title),
+        content: Text(text),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(d), child: const Text('Annuler')),
+          FilledButton.icon(onPressed: () => Navigator.pop(d, true), icon: const Icon(Icons.photo_camera), label: const Text('Prendre la photo')),
+        ],
+      ),
+    );
+    if (go != true) return null;
+    try {
+      return await ImagePicker().pickImage(source: ImageSource.camera, preferredCameraDevice: CameraDevice.rear, maxWidth: 1600, imageQuality: 80);
+    } catch (_) {
+      if (mounted) toast(context, 'Appareil photo indisponible : autorisez l’accès à la caméra dans les réglages du téléphone.', error: true);
+      return null;
     }
   }
 

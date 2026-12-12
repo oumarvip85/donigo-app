@@ -201,8 +201,14 @@ class ShipmentFlow
                 if (! hash_equals((string) ($s->pickup_code ?: $s->reference), trim((string) ($d['code'] ?? '')))) {
                     throw DomainError::rule('bad_pickup_code', 'Code de collecte incorrect.');
                 }
+                // photo du colis prise à la collecte (appareil photo dans l'application) : preuve de l'état du colis remis
+                $photo = $d['photo'] ?? null;
+                if (! $photo instanceof UploadedFile) {
+                    throw DomainError::rule('pickup_photo_required', 'Photo du colis exigée à la collecte.');
+                }
                 $extra['collected_at'] = now();
                 Proof::create(['shipment_id' => $s->id, 'stage' => 'pickup', 'type' => 'code', 'meta' => ['matched' => true], 'actor_type' => 'courier', 'actor_id' => $c->id, 'created_at' => now()]);
+                self::storeProof($s, 'pickup', 'photo', $photo, 'courier', $c->id);
                 TourStop::where(['shipment_id' => $s->id, 'kind' => 'pickup'])->update(['status' => 'done']);
             }
             if ($action === 'deliver') {

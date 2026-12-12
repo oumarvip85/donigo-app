@@ -82,7 +82,7 @@ class MarketplaceTest extends TenantTestCase
             $a === 'collect' ? $resp->assertStatus(422) : $resp->assertOk();
         }
         $this->bt($ftok)->postJson('/api/v1/courier/position', ['lat' => 5.355, 'lng' => -3.989])->assertOk();
-        $this->bt($ftok)->postJson("/api/v1/courier/missions/{$s->public_id}/actions", ['action' => 'collect', 'code' => $code])->assertOk()->assertJsonPath('data.status', 'COLLECTED');
+        $this->bt($ftok)->post("/api/v1/courier/missions/{$s->public_id}/actions", ['action' => 'collect', 'code' => $code, 'photo' => \Illuminate\Http\UploadedFile::fake()->image('colis.jpg')], ["Accept" => "application/json"])->assertOk()->assertJsonPath('data.status', 'COLLECTED');
         $this->bt($stok)->postJson("/api/v1/sender/requests/$id/cancel", ['reason' => 'Changement'])->assertStatus(409)->assertJsonPath('error.code', 'too_late');
         $this->bt($ftok)->postJson("/api/v1/courier/missions/{$s->public_id}/actions", ['action' => 'start_dropoff'])->assertOk();
         $this->bt($ftok)->postJson("/api/v1/courier/missions/{$s->public_id}/actions", ['action' => 'deliver'])->assertStatus(422)->assertJsonPath('error.code', 'proof_required');

@@ -410,7 +410,7 @@ class MerchantGateTest extends TenantTestCase
         foreach (['start_pickup', 'arrive_pickup'] as $a) {
             ShipmentFlow::courierAction($s, $cp, $a);
         }
-        ShipmentFlow::courierAction($s, $cp, 'collect', ['code' => $s->reference]);
+        ShipmentFlow::courierAction($s, $cp, 'collect', ['code' => $s->reference, 'photo' => \Illuminate\Http\UploadedFile::fake()->image('colis.jpg')]);
         ShipmentFlow::courierAction($s, $cp, 'start_dropoff');
         ShipmentFlow::courierAction($s, $cp, 'deliver', ['photo' => UploadedFile::fake()->image('p.jpg'), 'cod_collected_xof' => 10000, 'cod_method' => 'cash']);
         $cod = CodCollection::where('shipment_id', $s->id)->firstOrFail();

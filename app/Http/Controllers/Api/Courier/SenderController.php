@@ -183,7 +183,7 @@ class SenderController extends Controller
     public function proof(Request $r, string $id, string $proof)
     {
         $s = $this->shipment($r, $id);
-        $p = Proof::where('shipment_id', $s->id)->where('public_id', $proof)->whereIn('stage', ['delivery', 'attempt', 'return'])->whereNotNull('path')->firstOrFail();
+        $p = Proof::where('shipment_id', $s->id)->where('public_id', $proof)->whereIn('stage', ['pickup', 'delivery', 'attempt', 'return'])->whereNotNull('path')->firstOrFail();
 
         return Storage::disk('local')->response($p->path, null, ['Cache-Control' => 'private, no-store']);
     }
@@ -298,7 +298,7 @@ class SenderController extends Controller
     /** Preuves, évaluation, reçu, messagerie, réclamation et décision après échec : tout ce que l'expéditeur peut voir ou faire une fois la course attribuée. */
     private function afterSale(Shipment $s): array
     {
-        $proofs = Proof::where('shipment_id', $s->id)->whereIn('stage', ['delivery', 'attempt', 'return'])->orderBy('id')->get();
+        $proofs = Proof::where('shipment_id', $s->id)->whereIn('stage', ['pickup', 'delivery', 'attempt', 'return'])->orderBy('id')->get();
         $review = Review::where('shipment_id', $s->id)->first();
         $claim = \App\Models\Claim::where('shipment_id', $s->id)->latest('id')->first();
         $fail = $s->status === 'FAILED_ATTEMPT' ? ShipmentEvent::where(['shipment_id' => $s->id, 'type' => 'fail_attempt'])->latest('id')->first() : null;

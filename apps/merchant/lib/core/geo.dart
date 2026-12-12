@@ -13,6 +13,9 @@ import 'api.dart';
 import 'theme.dart';
 import 'ui.dart';
 
+/// Coordonnée JSON tolérante : nombre ou chaîne décimale (« 5.345600 », valeur DECIMAL MySQL).
+double? asCoord(Object? v) => v is num ? v.toDouble() : (v is String ? double.tryParse(v) : null);
+
 /// Identité de l'application Android, exigée par Google pour une clé restreinte au package (tuiles de carte).
 const _androidPackage = 'ci.donigo.expediteur';
 const _androidCert = '2CF5C36597B77959D8879ADD9696A350DF9003CA';
@@ -67,15 +70,8 @@ class Place {
   Place copy({String? title, String? subtitle, String? commune, String? notes}) =>
       Place(title: title ?? this.title, subtitle: subtitle ?? this.subtitle, commune: commune ?? this.commune, lat: lat, lng: lng, notes: notes ?? this.notes, gps: gps, accuracy: accuracy);
 
-  static Place fromApi(Map d, {bool gps = false, int? accuracy}) => Place(
-    title: '${d['title'] ?? ''}',
-    subtitle: '${d['subtitle'] ?? ''}',
-    commune: d['commune'] as String?,
-    lat: (d['lat'] as num).toDouble(),
-    lng: (d['lng'] as num).toDouble(),
-    gps: gps,
-    accuracy: accuracy,
-  );
+  static Place fromApi(Map d, {bool gps = false, int? accuracy}) =>
+      Place(title: '${d['title'] ?? ''}', subtitle: '${d['subtitle'] ?? ''}', commune: d['commune'] as String?, lat: asCoord(d['lat'])!, lng: asCoord(d['lng'])!, gps: gps, accuracy: accuracy);
 }
 
 /// Configuration carte du serveur (fournisseur + clé publique restreinte). Mise en cache pour la session.
@@ -242,8 +238,13 @@ class RouteMap extends StatefulWidget {
     this.pulse = false,
     this.padding,
     this.path,
+    this.vehicle,
   });
   final GeoConfig cfg;
+
+  /// Véhicule du livreur (moto, bike, car, van, foot) : le point de départ devient une icône 3D animée
+  /// qui glisse le long du tracé entre deux positions reçues.
+  final String? vehicle;
 
   /// Tracé routier réel (fournisseur cartographique) ; sans lui, simple trait pointillé entre les deux points.
   final List<LatLng>? path;
@@ -263,14 +264,135 @@ class RouteMap extends StatefulWidget {
   State<RouteMap> createState() => _RouteMapState();
 }
 
-class _RouteMapState extends State<RouteMap> {
+class _RouteMapState extends State<RouteMap> with TickerProviderStateMixin {
   final map = MapController();
+
+  // --- Véhicule animé : déplacement fluide le long du tracé entre deux positions GPS ---
+  late final _move = AnimationController(vsync: this, duration: const Duration(seconds: 9));
+  late final _bob = AnimationController(vsync: this, duration: const Duration(milliseconds: 700));
+  List<LatLng> _leg = const [];
+  List<double> _cum = const [0];
+  bool _east = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.from != null) _leg = [widget.from!];
+    _move.addStatusListener((st) {
+      if (st == AnimationStatus.completed || st == AnimationStatus.dismissed) _bob.stop();
+    });
+  }
+
+  @override
+  void didUpdateWidget(RouteMap old) {
+    super.didUpdateWidget(old);
+    final to = widget.from;
+    if (widget.vehicle == null || to == null) return;
+    if (_leg.isEmpty) {
+      _leg = [to];
+      _cum = const [0];
+      return;
+    }
+    final start = _vehicleAt(_move.value).$1;
+    if (start == to) return;
+    const d = Distance();
+    // saut important (première position, reprise après coupure) : placement direct
+    if (d.as(LengthUnit.Meter, start, to) > 3000) {
+      _setLeg([to]);
+      _move.value = 1;
+      return;
+    }
+    _setLeg(_subPath(widget.path, start, to));
+    _move.forward(from: 0);
+    _bob.repeat(reverse: true);
+  }
+
+  void _setLeg(List<LatLng> pts) {
+    const d = Distance();
+    final c = <double>[0];
+    for (var i = 1; i < pts.length; i++) {
+      c.add(c.last + d.as(LengthUnit.Meter, pts[i - 1], pts[i]));
+    }
+    _leg = pts;
+    _cum = c;
+  }
+
+  /// Portion du tracé routier entre deux positions (points les plus proches) ; sinon ligne droite.
+  static List<LatLng> _subPath(List<LatLng>? path, LatLng a, LatLng b) {
+    if (path == null || path.length < 2) return [a, b];
+    const d = Distance();
+    int near(LatLng p) {
+      var best = 0;
+      var bd = double.infinity;
+      for (var i = 0; i < path.length; i++) {
+        final x = d.as(LengthUnit.Meter, p, path[i]);
+        if (x < bd) {
+          bd = x;
+          best = i;
+        }
+      }
+      return bd < 150 ? best : -1;
+    }
+
+    final i0 = near(a), i1 = near(b);
+    if (i0 < 0 || i1 < 0 || i1 <= i0) return [a, b];
+    return [a, ...path.sublist(i0 + 1, i1 + 1), b];
+  }
+
+  /// Position affichée à l'avancement t (0..1) et orientation (vers l'est ?).
+  (LatLng, bool) _vehicleAt(double t) {
+    if (_leg.isEmpty) return (widget.from ?? abidjan, _east);
+    if (_leg.length == 1 || _cum.last == 0) return (_leg.last, _east);
+    final target = _cum.last * t.clamp(0, 1);
+    var i = 1;
+    while (i < _cum.length - 1 && _cum[i] < target) {
+      i++;
+    }
+    final a = _leg[i - 1], b = _leg[i];
+    final seg = _cum[i] - _cum[i - 1];
+    final f = seg == 0 ? 1.0 : ((target - _cum[i - 1]) / seg).clamp(0.0, 1.0);
+    if ((b.longitude - a.longitude).abs() > 1e-6) _east = b.longitude > a.longitude;
+    return (LatLng(a.latitude + (b.latitude - a.latitude) * f, a.longitude + (b.longitude - a.longitude) * f), _east);
+  }
+
+  @override
+  void dispose() {
+    _move.dispose();
+    _bob.dispose();
+    super.dispose();
+  }
 
   CameraFit get _fit {
     final pts = [?widget.from, ?widget.to];
     return pts.length == 2
         ? CameraFit.coordinates(coordinates: pts, padding: widget.padding ?? const EdgeInsets.fromLTRB(48, 48, 64, 48), maxZoom: 16)
         : CameraFit.coordinates(coordinates: pts.isEmpty ? [abidjan] : pts, maxZoom: pts.isEmpty ? 11 : 15.5);
+  }
+
+  String get _mapKey {
+    final from = widget.from, to = widget.to;
+    return widget.vehicle != null ? 'v|${to?.latitude},${to?.longitude}' : '${from?.latitude},${from?.longitude}|${to?.latitude},${to?.longitude}';
+  }
+
+  // Options mémorisées tant que la carte n'est pas recréée : une nouvelle instance à chaque rendu
+  // déclencherait une ré-application des contraintes de caméra (assertion flutter_map).
+  MapOptions? _opts;
+  String? _optsKey;
+  MapOptions _options() {
+    final k = '$_mapKey|${widget.controls}';
+    if (_opts != null && _optsKey == k) return _opts!;
+    _optsKey = k;
+    final pts = [?widget.from, ?widget.to];
+    return _opts = MapOptions(
+      // centre initial dans les limites (le défaut de flutter_map est hors Côte d'Ivoire) ; le cadrage suit
+      initialCenter: pts.isEmpty ? abidjan : pts.first,
+      initialCameraFit: _fit,
+      minZoom: 6,
+      maxZoom: 19,
+      cameraConstraint: CameraConstraint.containCenter(bounds: ciBounds),
+      interactionOptions: InteractionOptions(flags: widget.controls ? InteractiveFlag.all & ~InteractiveFlag.rotate : InteractiveFlag.none),
+      backgroundColor: C.primarySoft,
+    );
   }
 
   void _zoom(double d) => map.move(map.camera.center, (map.camera.zoom + d).clamp(6, 19));
@@ -301,16 +423,9 @@ class _RouteMapState extends State<RouteMap> {
         child: Stack(
           children: [
             FlutterMap(
-              key: ValueKey('${from?.latitude},${from?.longitude}|${to?.latitude},${to?.longitude}'),
+              key: ValueKey(_mapKey),
               mapController: map,
-              options: MapOptions(
-                initialCameraFit: _fit,
-                minZoom: 6,
-                maxZoom: 19,
-                cameraConstraint: CameraConstraint.containCenter(bounds: ciBounds),
-                interactionOptions: InteractionOptions(flags: widget.controls ? InteractiveFlag.all & ~InteractiveFlag.rotate : InteractiveFlag.none),
-                backgroundColor: C.primarySoft,
-              ),
+              options: _options(),
               children: [
                 MapTiles(widget.cfg),
                 if (widget.path != null && widget.path!.length > 1)
@@ -333,7 +448,7 @@ class _RouteMapState extends State<RouteMap> {
                   ),
                 MarkerLayer(
                   markers: [
-                    if (from != null && (widget.fromLabel ?? '').isNotEmpty)
+                    if (from != null && widget.vehicle == null && (widget.fromLabel ?? '').isNotEmpty)
                       Marker(
                         point: from,
                         width: 230,
@@ -342,10 +457,36 @@ class _RouteMapState extends State<RouteMap> {
                         child: Align(alignment: Alignment.centerLeft, child: _chip(widget.fromLabel!)),
                       ),
                     if (from != null && widget.pulse) Marker(point: from, width: 120, height: 120, child: const _Pulse()),
-                    if (from != null) dot(from, C.success, icon: Icons.arrow_upward),
+                    if (from != null && widget.vehicle == null) dot(from, C.success, icon: Icons.arrow_upward),
                     if (to != null) dot(to, C.primary, icon: Icons.arrow_downward),
                   ],
                 ),
+                if (from != null && widget.vehicle != null)
+                  AnimatedBuilder(
+                    animation: Listenable.merge([_move, _bob]),
+                    builder: (_, _) {
+                      final (p, east) = _vehicleAt(_move.value);
+                      return MarkerLayer(
+                        markers: [
+                          if ((widget.fromLabel ?? '').isNotEmpty)
+                            Marker(
+                              point: p,
+                              width: 230,
+                              height: 30,
+                              alignment: const Alignment(0, -3.2),
+                              child: Center(child: _chip(widget.fromLabel!)),
+                            ),
+                          Marker(
+                            point: p,
+                            width: 64,
+                            height: 64,
+                            alignment: const Alignment(0, -0.55),
+                            child: VehicleIcon(widget.vehicle!, east: east, bob: _bob.value),
+                          ),
+                        ],
+                      );
+                    },
+                  ),
                 _attr(widget.cfg),
               ],
             ),
@@ -366,6 +507,52 @@ class _RouteMapState extends State<RouteMap> {
               ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Icône 3D du véhicule du livreur (avec ombre au sol) ; retournée selon le sens de la marche.
+class VehicleIcon extends StatelessWidget {
+  const VehicleIcon(this.vehicle, {super.key, this.east = false, this.bob = 0});
+  final String vehicle;
+  final bool east;
+
+  /// 0..1 : léger rebond pendant le déplacement (moteur, chaussée).
+  final double bob;
+
+  static const _assets = {'moto', 'bike', 'car', 'van', 'foot'};
+  static const _labels = {'moto': 'Livreur à moto', 'bike': 'Livreur à vélo', 'car': 'Livreur en voiture', 'van': 'Livreur en camionnette', 'foot': 'Livreur à pied'};
+
+  @override
+  Widget build(BuildContext context) {
+    final v = _assets.contains(vehicle) ? vehicle : 'moto';
+    // toutes les images regardent vers la gauche : retournées quand le livreur va vers l'est
+    final flip = east;
+    return Semantics(
+      label: _labels[v],
+      child: Stack(
+        alignment: Alignment.bottomCenter,
+        children: [
+          Positioned(
+            bottom: 2,
+            child: Container(
+              width: 40,
+              height: 9,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(20),
+                gradient: RadialGradient(colors: [Colors.black.withValues(alpha: .35), Colors.black.withValues(alpha: 0)]),
+              ),
+            ),
+          ),
+          Transform.translate(
+            offset: Offset(0, -2.5 * bob),
+            child: Transform.flip(
+              flipX: flip,
+              child: Image.asset('assets/couriers/$v.png', width: 58, height: 58, filterQuality: FilterQuality.medium),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -657,7 +844,7 @@ class _PlacePickerState extends State<PlacePicker> {
       );
       return;
     }
-    _moveTo(Place(title: '${a['label']}', subtitle: '${a['address']}', commune: '${a['commune']}', lat: (a['lat'] as num).toDouble(), lng: (a['lng'] as num).toDouble(), notes: a['notes'] as String?));
+    _moveTo(Place(title: '${a['label']}', subtitle: '${a['address']}', commune: '${a['commune']}', lat: asCoord(a['lat'])!, lng: asCoord(a['lng'])!, notes: a['notes'] as String?));
     if (a['notes'] != null) notes.text = '${a['notes']}';
   }
 

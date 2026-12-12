@@ -21,7 +21,9 @@ class Shipment extends Model
     }
     protected function casts(): array
     {
-        return ['snapshot' => 'array', 'due_at' => 'datetime', 'collected_at' => 'datetime', 'delivered_at' => 'datetime', 'incident_open' => 'boolean'];
+        return ['snapshot' => 'array', 'due_at' => 'datetime', 'collected_at' => 'datetime', 'delivered_at' => 'datetime', 'incident_open' => 'boolean',
+            // coordonnées décimales : JSON numérique (MySQL renvoie des chaînes)
+            'origin_lat' => 'float', 'origin_lng' => 'float', 'dest_lat' => 'float', 'dest_lng' => 'float'];
     }
 
     public function serviceLevel(): \Illuminate\Database\Eloquent\Relations\BelongsTo

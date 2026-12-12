@@ -1034,7 +1034,7 @@ class _AddressEditScreenState extends State<AddressEditScreen> {
       k: TextEditingController(text: widget.initial?[k] == null ? (k == 'phone' ? '+225' : '') : '${widget.initial![k]}'),
   };
   late bool def = widget.initial?['is_default'] == true;
-  late double? lat = (widget.initial?['lat'] as num?)?.toDouble(), lng = (widget.initial?['lng'] as num?)?.toDouble();
+  late double? lat = asCoord(widget.initial?['lat']), lng = asCoord(widget.initial?['lng']);
   bool busy = false;
   Map<String, String> fields = {};
   String? err;
@@ -1238,7 +1238,7 @@ class _RecipientEditScreenState extends State<RecipientEditScreen> {
     for (final k in ['first_name', 'last_name', 'phone', 'commune', 'address', 'landmark', 'notes'])
       k: TextEditingController(text: widget.initial?[k] == null ? (k == 'phone' ? '+225' : '') : '${widget.initial![k]}'),
   };
-  late double? lat = (widget.initial?['lat'] as num?)?.toDouble(), lng = (widget.initial?['lng'] as num?)?.toDouble();
+  late double? lat = asCoord(widget.initial?['lat']), lng = asCoord(widget.initial?['lng']);
   bool busy = false;
 
   Future<void> pickOnMap() async {

@@ -319,16 +319,16 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
           c['pickup_contact']!.text = '${p['contact'] ?? ''}';
           c['pickup_phone']!.text = '${p['phone'] ?? '+225'}';
           c['pickup_notes']!.text = '${p['notes'] ?? ''}';
-          lat = (p['lat'] as num?)?.toDouble();
-          lng = (p['lng'] as num?)?.toDouble();
+          lat = asCoord(p['lat']);
+          lng = asCoord(p['lng']);
           c['dropoff_label']!.text = '${d['label']}';
           c['dropoff_commune']!.text = '${d['commune']}';
           c['recipient_name']!.text = '${d['recipient'] ?? ''}';
           c['recipient_phone']!.text = _local('${d['phone'] ?? ''}');
           if (prev['vehicle_type'] != null) vehicle = '${prev['vehicle_type']}';
           c['dropoff_notes']!.text = '${d['notes'] ?? ''}';
-          dLat = (d['lat'] as num?)?.toDouble();
-          dLng = (d['lng'] as num?)?.toDouble();
+          dLat = asCoord(d['lat']);
+          dLng = asCoord(d['lng']);
           c['parcel_description']!.text = '${pa['description'] ?? ''}';
           size = '${pa['size'] ?? 'small'}';
           fragile = pa['fragile'] == true;
@@ -354,8 +354,8 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
     if (a['contact_name'] != null) c['pickup_contact']!.text = '${a['contact_name']}';
     if (a['phone'] != null) c['pickup_phone']!.text = '${a['phone']}';
     if (a['notes'] != null) c['pickup_notes']!.text = '${a['notes']}';
-    lat = (a['lat'] as num?)?.toDouble();
-    lng = (a['lng'] as num?)?.toDouble();
+    lat = asCoord(a['lat']);
+    lng = asCoord(a['lng']);
     accuracy = null;
   }
 
@@ -363,8 +363,8 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
     c['dropoff_label']!.text = [a['address'], if (a['landmark'] != null) a['landmark']].join(', ');
     c['dropoff_commune']!.text = '${a['commune']}';
     if (a['notes'] != null) c['dropoff_notes']!.text = '${a['notes']}';
-    dLat = (a['lat'] as num?)?.toDouble();
-    dLng = (a['lng'] as num?)?.toDouble();
+    dLat = asCoord(a['lat']);
+    dLng = asCoord(a['lng']);
   }
 
   void useRecipient(Map r) {
@@ -374,8 +374,8 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
     if (r['commune'] != null) c['dropoff_commune']!.text = '${r['commune']}';
     if (r['notes'] != null) c['dropoff_notes']!.text = '${r['notes']}';
     if (r['address'] != null) {
-      dLat = (r['lat'] as num?)?.toDouble();
-      dLng = (r['lng'] as num?)?.toDouble();
+      dLat = asCoord(r['lat']);
+      dLng = asCoord(r['lng']);
     }
     remember = false;
   }
@@ -1667,6 +1667,25 @@ class _RequestScreenState extends State<RequestScreen> {
     ),
   );
 
+  /// Photo du colis prise par le livreur à la collecte (appareil photo uniquement).
+  List<Widget> _pickupPhoto(Map after) {
+    final p = ((after['proofs'] as List?) ?? const []).where((p) => p['has_file'] == true && p['stage'] == 'pickup').toList();
+    if (p.isEmpty) return const [];
+    return [
+      _card(null, [
+        const Row(
+          children: [
+            Icon(Icons.inventory_2_outlined, size: 18),
+            SizedBox(width: 8),
+            Text('Photo du colis à la collecte', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+          ],
+        ),
+        const SizedBox(height: 10),
+        AuthImage('/sender/requests/${widget.id}/proofs/${p.last['id']}', label: 'Photo du colis à la collecte', height: 170),
+      ]),
+    ];
+  }
+
   Widget _proofCard(Map d, Map s, Map after) {
     final proofs = (after['proofs'] as List).where((p) => p['has_file'] == true && p['stage'] == 'delivery').toList();
     return _card(null, [
@@ -1766,11 +1785,7 @@ class _RequestScreenState extends State<RequestScreen> {
               children: [
                 const Text('Code de collecte à donner au livreur', style: TextStyle(color: C.plum)),
                 const SizedBox(height: 6),
-                Text(
-                  '${s['pickup_code']}',
-                  semanticsLabel: 'Code ${'${s['pickup_code']}'.split('').join(' ')}',
-                  style: const TextStyle(fontSize: 32, fontWeight: FontWeight.w800, letterSpacing: 6),
-                ),
+                _CopyCode('${s['pickup_code']}', size: 32, what: 'Code de collecte'),
                 const Text('Ne le communiquez qu’au livreur venu récupérer le colis.', style: TextStyle(color: C.muted, fontSize: 12)),
               ],
             ),
@@ -1782,11 +1797,7 @@ class _RequestScreenState extends State<RequestScreen> {
               children: [
                 const Text('Code de remise à transmettre au destinataire', style: TextStyle(color: C.plum)),
                 const SizedBox(height: 6),
-                Text(
-                  '${d['delivery_code']}',
-                  semanticsLabel: 'Code de remise ${'${d['delivery_code']}'.split('').join(' ')}',
-                  style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800, letterSpacing: 6),
-                ),
+                _CopyCode('${d['delivery_code']}', size: 28, what: 'Code de remise'),
                 const Text('Le livreur ne le connaît pas : le destinataire le lui donne à la remise.', style: TextStyle(color: C.muted, fontSize: 12)),
               ],
             ),
@@ -1835,6 +1846,7 @@ class _RequestScreenState extends State<RequestScreen> {
         if (['RETURN_PENDING', 'RETURNING'].contains(ship)) const Alert('Le livreur rapporte le colis à l’adresse de collecte. Préparez-vous à le récupérer.', tone: Tone.warn),
         if (ship == 'RETURNED') const Alert('Colis rapporté à l’adresse de collecte.', tone: Tone.neutral),
         if (after != null && ship == 'DELIVERED') _proofCard(d, s!, after),
+        if (after != null) ..._pickupPhoto(after),
         if (after != null && ship == 'RETURNED')
           for (final p in (after['proofs'] as List).where((p) => p['has_file'] == true && p['stage'] == 'return'))
             Padding(
@@ -1969,7 +1981,16 @@ class _TrackScreenState extends State<_TrackScreen> {
           : Column(
               children: [
                 Expanded(
-                  child: RouteMap(cfg: widget.geo, from: from, to: target, fromLabel: '${c?['name'] ?? 'Livreur'}', radius: 0, padding: const EdgeInsets.all(60), path: route?.points),
+                  child: RouteMap(
+                    cfg: widget.geo,
+                    from: from,
+                    to: target,
+                    fromLabel: '${c?['name'] ?? 'Livreur'}',
+                    radius: 0,
+                    padding: const EdgeInsets.all(60),
+                    path: route?.points,
+                    vehicle: '${c?['vehicle'] ?? 'moto'}',
+                  ),
                 ),
                 SafeArea(
                   top: false,
@@ -2004,4 +2025,35 @@ class _TrackScreenState extends State<_TrackScreen> {
             ),
     );
   }
+}
+
+/// Code à 6 chiffres avec bouton « Copier » (presse-papiers) pour le transmettre facilement.
+class _CopyCode extends StatelessWidget {
+  const _CopyCode(this.code, {required this.size, required this.what});
+  final String code;
+  final double size;
+  final String what;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    mainAxisAlignment: MainAxisAlignment.center,
+    children: [
+      Flexible(
+        child: Text(
+          code,
+          semanticsLabel: '$what ${code.split('').join(' ')}',
+          style: TextStyle(fontSize: size, fontWeight: FontWeight.w800, letterSpacing: 6),
+        ),
+      ),
+      const SizedBox(width: 6),
+      IconButton.filledTonal(
+        tooltip: 'Copier le code',
+        icon: const Icon(Icons.copy_rounded),
+        onPressed: () async {
+          await Clipboard.setData(ClipboardData(text: code));
+          if (context.mounted) toast(context, '$what copié.');
+        },
+      ),
+    ],
+  );
 }
