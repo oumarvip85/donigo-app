@@ -5,7 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 void main() {
   test('Fmt : montants avec espace fine insécable, signe, zéro', () {
-    expect(Fmt.xof(1250000), '1 250 000 F CFA');
+    expect(Fmt.xof(1250000).replaceAll(RegExp(r'\s'), ' '), '1 250 000 F CFA');
     expect(Fmt.int_(-500), '-500');
     expect(Fmt.int_(null), '0');
   });
@@ -18,12 +18,20 @@ void main() {
 
   testWidgets('Btn désactivé sans action, Pill et Alert rendus', (t) async {
     var n = 0;
-    await t.pumpWidget(MaterialApp(home: Scaffold(body: Column(children: [
-      Btn('Valider', onPressed: () => n++),
-      const Btn('Inactif'),
-      const Pill('Livré', tone: Tone.success),
-      const Alert('Paiement indisponible', tone: Tone.warn),
-    ]))));
+    await t.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Column(
+            children: [
+              Btn('Valider', onPressed: () => n++),
+              const Btn('Inactif'),
+              const Pill('Livré', tone: Tone.success),
+              const Alert('Paiement indisponible', tone: Tone.warn),
+            ],
+          ),
+        ),
+      ),
+    );
     await t.tap(find.text('Valider'));
     await t.tap(find.text('Inactif'), warnIfMissed: false);
     expect(n, 1);

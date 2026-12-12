@@ -180,7 +180,8 @@ class SenderAppTest extends TenantTestCase
         // sans espace : l'organisation est proposée ; avec space=sender : espace personnel
         $this->assertNotSame('personal', $this->bt(null)->postJson('/api/v1/merchant/auth/login', ['email' => $u->email, 'password' => 'Sender-Passw0rd1'])->assertOk()->json('step'));
         $r = $this->bt(null)->postJson('/api/v1/merchant/auth/login', ['email' => $u->email, 'password' => 'Sender-Passw0rd1', 'space' => 'sender'])->assertOk()->assertJsonPath('step', 'personal');
-        $this->assertNull($r->json('token.expires_at')); // application mobile : session sans expiration
+        // application mobile : fenêtre d'inactivité glissante (90 j par défaut), renouvelée à l'usage
+        $this->assertTrue(\Illuminate\Support\Carbon::parse($r->json('token.expires_at'))->gt(now()->addDays(80)));
         $this->bt($r->json('token.value'))->getJson('/api/v1/sender/profile')->assertOk()->assertJsonPath('data.email', $u->email);
         $this->bt(null)->postJson('/api/v1/merchant/auth/login', ['email' => $u->email, 'password' => 'Sender-Passw0rd1', 'space' => 'admin'])->assertStatus(422);
     }

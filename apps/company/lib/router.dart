@@ -39,12 +39,7 @@ GoRouter buildRouter(Session s) => GoRouter(
     }
   },
   routes: [
-    GoRoute(
-      path: '/chargement',
-      builder: (c, st) => const Scaffold(
-        body: Center(child: CircularProgressIndicator(color: C.primary)),
-      ),
-    ),
+    GoRoute(path: '/chargement', builder: (c, st) => const RestoreScreen()),
     GoRoute(path: '/connexion', builder: (c, st) => const LoginScreen()),
     GoRoute(path: '/choix', builder: (c, st) => const SelectCompanyScreen()),
     StatefulShellRoute.indexedStack(
@@ -168,6 +163,50 @@ class HomeShell extends StatelessWidget {
                   ),
               ],
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Écran de restauration de session : jamais d'écran de connexion provisoire ; en cas de réseau, serveur
+/// ou coffre indisponible, la session est conservée et l'utilisateur peut réessayer.
+class RestoreScreen extends StatelessWidget {
+  const RestoreScreen({super.key});
+  @override
+  Widget build(BuildContext context) {
+    final s = SessionScope.of(context);
+    final issue = s.restoreIssue;
+    return Scaffold(
+      body: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(32),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (issue == null) const CircularProgressIndicator(color: C.primary) else const Icon(Icons.cloud_off_outlined, size: 48, color: C.primary),
+              const SizedBox(height: 20),
+              Text(
+                issue == null ? 'Restauration de votre session…' : 'Votre session est conservée.',
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+              ),
+              if (issue != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  '$issue\nNouvel essai automatique.',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: C.muted),
+                ),
+                const SizedBox(height: 20),
+                FilledButton(
+                  style: FilledButton.styleFrom(backgroundColor: C.primary, foregroundColor: Colors.white),
+                  onPressed: s.retryNow,
+                  child: const Text('Réessayer'),
+                ),
+              ],
+            ],
           ),
         ),
       ),

@@ -1,28 +1,29 @@
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
 import 'api.dart';
 import 'push.dart';
-import 'vault.dart';
+import 'session_store.dart';
 
 enum Stage { loading, out, select, app }
 
 /// Session de l'application Entreprise : jeton porteur « tenant » (stockage sécurisé du téléphone),
 /// profil, rôle et permissions de l'entreprise choisie.
 class Session extends ChangeNotifier {
-  Session(this.api, {Vault? storage}) : _store = kIsWeb ? null : (storage ?? Vault()) {
+  Session(this.api, {SessionStore? storage}) : _store = kIsWeb ? null : (storage ?? SessionStore('d')) {
     api.onUnauthorized = () {
+      _gen++;
+      debugPrint('auth: session_revoked');
       _clear();
       expired = true;
       notifyListeners();
     };
-    api.onToken = (t, exp) => _store?.write('d_token', '$t|${exp?.toIso8601String() ?? ''}');
+    api.onToken = (t, exp) => _saving = _store?.save(t, exp);
   }
 
   final Api api;
-  final Vault? _store;
+  final SessionStore? _store;
   Stage stage = Stage.loading;
   Map<String, dynamic>? me;
   bool expired = false;
@@ -52,79 +53,113 @@ class Session extends ChangeNotifier {
 
   String get device => kIsWeb ? 'web' : defaultTargetPlatform.name;
 
+  /// Problème pendant la restauration (réseau, serveur, coffre) : affiché sur l'écran de chargement, sans déconnexion.
+  String? restoreIssue;
+  int _gen = 0;
+  Future<void>? _saving;
+  Timer? _retry;
+  int _attempt = 0;
+
+  /// Restauration : seule une déconnexion volontaire ou un refus confirmé par le serveur (jeton inconnu, révoqué,
+  /// expiré, accès retiré) ramène à la connexion. Aucune rotation de jeton côté application (renouvelé par le serveur).
   Future<void> restore() async {
-    final v = await _store?.read('d_token');
-    if (v == null || !v.contains('|')) {
+    debugPrint('auth: auth_restore_started');
+    restoreIssue = null;
+    StoredSession? s;
+    try {
+      s = await _store?.read();
+    } on SessionStorageException catch (e) {
+      debugPrint('auth: secure_storage_read_failed ${e.reason}');
+      restoreIssue = 'Lecture de la session impossible sur ce téléphone pour le moment.';
+      notifyListeners();
+      _retryLater(restore);
+      return;
+    }
+    debugPrint('auth: session_present ${s != null}');
+    if (s == null) {
       stage = Stage.out;
       notifyListeners();
       return;
     }
-    final parts = v.split('|');
-    api.token = parts[0];
-    api.expiresAt = DateTime.tryParse(parts[1]);
-    try {
-      // rotation du jeton à moins de 24 h de son expiration
-      if (api.expiresAt != null && api.expiresAt!.difference(DateTime.now()).inHours < 24) {
-        final r = await api.post(t('/token/refresh')) as Map;
-        api.setToken(r['token'] as Map?);
-      }
-      await reload();
-    } on ApiError catch (e) {
-      if (api.token == null) return; // 401 : session révoquée, déjà effacée
-      // seul un 401 (session révoquée, traité par onUnauthorized) déconnecte ; toute autre erreur : nouvel essai
-      if (e.status != 401) await _offline();
-    } catch (_) {
-      if (api.token != null) await _offline();
+    api.token = s.token;
+    api.expiresAt = s.expiresAt;
+    final cached = await _store?.readProfile();
+    if (cached != null && stage == Stage.loading) {
+      me = cached;
+      stage = Stage.app;
+      notifyListeners();
     }
+    await _resume();
   }
 
-  /// Session persistante : hors réseau, dernier profil connu affiché et nouvelle tentative.
-  Future<void> _offline() async {
-    if (me == null) {
-      final c = await _store?.read('d_me');
-      if (c != null) {
-        try {
-          me = Map<String, dynamic>.from(jsonDecode(c) as Map);
-          stage = Stage.app;
-          notifyListeners();
-        } catch (_) {}
-      }
-    }
+  /// Réessai manuel depuis l'écran de chargement.
+  void retryNow() {
     _retry?.cancel();
-    _retry = Timer(const Duration(seconds: 10), () async {
-      if (api.token == null) return;
-      try {
-        await reload();
-      } on ApiError catch (e) {
-        if (api.token != null && e.status != 401) await _offline();
-      } catch (_) {
-        if (api.token != null) await _offline();
-      }
-    });
+    _attempt = 0;
+    api.token == null ? restore() : _resume();
   }
 
-  Timer? _retry;
+  Future<void> _resume() async {
+    final g = _gen;
+    try {
+      await reload();
+      if (g != _gen) return;
+      restoreIssue = null;
+      _attempt = 0;
+      debugPrint('auth: auth_restore_completed');
+    } on ApiError catch (e) {
+      if (g != _gen || api.token == null) return; // fin de session confirmée : déjà traitée
+      debugPrint('auth: refresh_retryable_error ${e.status} ${e.code}');
+      restoreIssue = e.message;
+      notifyListeners();
+      _retryLater(_resume);
+    } catch (e) {
+      if (g != _gen || api.token == null) return;
+      debugPrint('auth: refresh_retryable_error ${e.runtimeType}');
+      restoreIssue = 'Connexion impossible. Nouvel essai automatique…';
+      notifyListeners();
+      _retryLater(_resume);
+    }
+  }
+
+  void _retryLater(Future<void> Function() f) {
+    _retry?.cancel();
+    final secs = [5, 10, 20, 30, 60][_attempt.clamp(0, 4)];
+    _attempt++;
+    _retry = Timer(Duration(seconds: secs), f);
+  }
 
   void _saveMe() {
-    if (me != null) _store?.write('d_me', jsonEncode(me));
+    if (me != null) _store?.saveProfile(me!);
   }
 
   Future<void> reload() async {
+    final g = _gen;
     final r = await api.get(t('/me')) as Map;
+    if (g != _gen) return;
     me = Map<String, dynamic>.from(r['user'] as Map);
     stage = Stage.app;
     _saveMe();
     notifyListeners();
   }
 
-  void _apply(Map r) {
+  /// Connexion : la session doit être durablement enregistrée (écriture relue) avant d'entrer.
+  Future<void> _apply(Map r) async {
     expired = false;
     if (r['step'] == 'select') {
       ticket = '${r['ticket']}';
       companies = (r['companies'] as List?) ?? const [];
       stage = Stage.select;
     } else {
+      _gen++;
       api.setToken(r['token'] as Map?);
+      try {
+        await _saving;
+      } on SessionStorageException {
+        api.token = null;
+        throw ApiError(0, 'storage', 'Impossible d’enregistrer la session sur ce téléphone. Réessayez.');
+      }
+      restoreIssue = null;
       me = Map<String, dynamic>.from(r['user'] as Map);
       _saveMe();
       ticket = null;
@@ -145,6 +180,9 @@ class Session extends ChangeNotifier {
   }
 
   Future<void> logout() async {
+    debugPrint('auth: logout_requested');
+    _gen++;
+    _retry?.cancel();
     await Push.unregister(api, t('/devices'));
     try {
       await api.post(t('/logout'));
@@ -159,7 +197,13 @@ class Session extends ChangeNotifier {
     me = null;
     stage = Stage.out;
     _retry?.cancel();
-    _store?.delete('d_token');
-    _store?.delete('d_me');
+    restoreIssue = null;
+    _store?.clear();
+  }
+
+  @override
+  void dispose() {
+    _retry?.cancel();
+    super.dispose();
   }
 }

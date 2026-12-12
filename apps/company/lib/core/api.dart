@@ -18,6 +18,15 @@ class ApiError implements Exception {
   String toString() => message;
 }
 
+/// Codes de l'API signifiant que la session n'est plus valable côté serveur.
+const sessionEndCodes = {'unauthenticated', 'session_expired', 'session_revoked'};
+
+bool sessionEnded(Object? body) {
+  if (body is! Map) return false;
+  final e = body['error'];
+  return e is Map && sessionEndCodes.contains(e['code']);
+}
+
 class UploadFile {
   UploadFile(this.field, this.name, this.bytes);
   final String field;
@@ -25,7 +34,7 @@ class UploadFile {
   final Uint8List bytes;
 }
 
-/// Client typé de l'API livreur : jeton porteur persistant (365 j glissants), clé d'idempotence sur chaque écriture, déconnexion sur 401.
+/// Client typé de l'API livreur : jeton porteur de session (renouvelé côté serveur), clé d'idempotence sur chaque écriture, déconnexion sur 401.
 class Api {
   Api({String? base, http.Client? client})
     : base = base ?? (kIsWeb ? Uri.base.origin : const String.fromEnvironment('API_BASE', defaultValue: 'https://donigo.prix2gros.fr')),
@@ -73,7 +82,9 @@ class Api {
     if (f is Map) {
       f.forEach((k, v) => fields['$k'] = v is List && v.isNotEmpty ? '${v.first}' : '$v');
     }
-    if (r.statusCode == 401 && token != null) {
+    // Fin de session UNIQUEMENT si le serveur Donigo le confirme (jeton inconnu, révoqué ou expiré) ;
+    // un 401 sans réponse JSON de l'API (proxy, portail Wi-Fi) ne déconnecte pas.
+    if (r.statusCode == 401 && token != null && sessionEnded(body)) {
       token = null;
       onUnauthorized?.call();
     }

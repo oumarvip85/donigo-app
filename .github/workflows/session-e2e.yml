@@ -1,0 +1,118 @@
+# Recette de persistance des sessions Android sur émulateur (builds release signés avec la clé de publication).
+# Backend de recette isolé : SQLite local, APP_ENV=e2e, comptes de test créés par « php artisan e2e:accounts ».
+# Aucune donnée de production, aucun secret affiché. Ancienne version = android-18 (commit 9562a9f) pour la mise à jour par-dessus.
+name: Recette sessions Android
+
+on:
+  workflow_dispatch:
+    inputs:
+      old_ref:
+        description: "Commit de la version précédente publiée"
+        default: "9562a9f"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: session-e2e
+  cancel-in-progress: true
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        app:
+          - { dir: merchant, p: b, pkg: ci.donigo.expediteur }
+          - { dir: courier, p: l, pkg: ci.donigo.livreur }
+          - { dir: company, p: d, pkg: ci.donigo.entreprise }
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.50.3"
+          channel: stable
+          cache: true
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.2"
+          extensions: mbstring, pdo_sqlite, sqlite3, intl, bcmath, gd, zip
+          coverage: none
+      - name: Backend de recette
+        run: |
+          composer install --no-interaction --no-progress --prefer-dist
+          cp e2e/env.e2e .env
+          php artisan key:generate --force
+          rm -f /tmp/donigo-e2e.sqlite && touch /tmp/donigo-e2e.sqlite
+          php artisan migrate --force > /dev/null
+          php artisan e2e:accounts
+      - name: Clé de publication
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          printf '%s' "$KEYSTORE_B64" | tr -d ' \r\n' | base64 -d > "$RUNNER_TEMP/upload.jks"
+          chmod 600 "$RUNNER_TEMP/upload.jks"
+          printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' "$RUNNER_TEMP/upload.jks" "$STORE_PASSWORD" "$KEY_ALIAS" "$KEY_PASSWORD" > "$RUNNER_TEMP/key.properties"
+          chmod 600 "$RUNNER_TEMP/key.properties"
+      - name: APK ancienne version, nouvelle version et version suivante
+        env:
+          OLD_REF: ${{ inputs.old_ref }}
+          DIR: ${{ matrix.app.dir }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/apk"
+          build() { # $1 racine du dépôt, $2 numéro de version, $3 nom
+            ( cd "$1/apps/$DIR"
+              cp "$RUNNER_TEMP/key.properties" android/key.properties
+              # recette uniquement : backend local en HTTP (10.0.2.2 = hôte de l'émulateur)
+              sed -i '0,/<application/s//<application android:usesCleartextTraffic="true"/' android/app/src/main/AndroidManifest.xml
+              flutter pub get > /dev/null
+              flutter build apk --release --dart-define=API_BASE=http://10.0.2.2:8000 --build-number=$2
+              cp build/app/outputs/flutter-apk/app-release.apk "$RUNNER_TEMP/apk/$3.apk"
+              rm -f android/key.properties )
+          }
+          git worktree add "$RUNNER_TEMP/old" "$OLD_REF"
+          build "$RUNNER_TEMP/old" 100 old
+          build "$GITHUB_WORKSPACE" 101 new
+          git -C "$GITHUB_WORKSPACE" checkout -- "apps/$DIR/android/app/src/main/AndroidManifest.xml"
+          build "$GITHUB_WORKSPACE" 102 new2
+          git -C "$GITHUB_WORKSPACE" checkout -- "apps/$DIR/android/app/src/main/AndroidManifest.xml"
+          rm -f "$RUNNER_TEMP/key.properties" "$RUNNER_TEMP/upload.jks"
+          sha256sum "$RUNNER_TEMP"/apk/*.apk
+      - name: KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Recette sur émulateur
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          ram-size: 4096M
+          disk-size: 6000M
+          emulator-options: -no-window -no-snapshot -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          script: bash e2e/run.sh ${{ matrix.app.p }} ${{ matrix.app.pkg }} ${{ runner.temp }}/apk/old.apk ${{ runner.temp }}/apk/new.apk ${{ runner.temp }}/apk/new2.apk ${{ runner.temp }}/out/${{ matrix.app.dir }}
+      - name: Synthèse
+        if: always()
+        run: |
+          f="$RUNNER_TEMP/out/${{ matrix.app.dir }}/results.tsv"
+          [ -f "$f" ] && { echo "### ${{ matrix.app.pkg }}"; echo; echo "| Test | Résultat | Constat |"; echo "|---|---|---|"; sed 's/|/\//g; s/\t/ | /g; s/^/| /; s/$/ |/' "$f"; } >> "$GITHUB_STEP_SUMMARY" || true
+          sha256sum "$RUNNER_TEMP"/apk/*.apk > "$RUNNER_TEMP/out/${{ matrix.app.dir }}/apk-sha256.txt" 2>/dev/null || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: recette-${{ matrix.app.dir }}
+          path: ${{ runner.temp }}/out
+          retention-days: 30

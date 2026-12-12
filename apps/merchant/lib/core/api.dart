@@ -25,6 +25,15 @@ class Download {
   final String mime;
 }
 
+/// Codes de l'API signifiant que la session n'est plus valable côté serveur.
+const sessionEndCodes = {'unauthenticated', 'session_expired', 'session_revoked'};
+
+bool sessionEnded(Object? body) {
+  if (body is! Map) return false;
+  final e = body['error'];
+  return e is Map && sessionEndCodes.contains(e['code']);
+}
+
 class UploadFile {
   UploadFile(this.field, this.name, this.bytes);
   final String field;
@@ -73,6 +82,8 @@ class Api {
   }
 
   Future<void> _maybeRefresh(String path) async {
+    // Mobile : session renouvelée par le serveur à l'usage, aucune rotation côté client (pas de rotation concurrente).
+    if (!kIsWeb) return;
     if (token == null || expiresAt == null || path.startsWith('/merchant/auth') || path.startsWith('/merchant/onboarding')) return;
     if (expiresAt!.difference(DateTime.now()).inMinutes > 30) return;
     _refreshing ??= () async {
@@ -97,7 +108,9 @@ class Api {
     if (f is Map) {
       f.forEach((k, v) => fields['$k'] = v is List && v.isNotEmpty ? '${v.first}' : '$v');
     }
-    if (r.statusCode == 401 && token != null) {
+    // Fin de session UNIQUEMENT si le serveur Donigo le confirme (jeton inconnu, révoqué ou expiré) ;
+    // un 401 sans réponse JSON de l'API (proxy, portail Wi-Fi) ne déconnecte pas.
+    if (r.statusCode == 401 && token != null && sessionEnded(body)) {
       token = null;
       onUnauthorized?.call();
     }
