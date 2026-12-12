@@ -11,7 +11,7 @@ on:
         default: "9562a9f"
 
 permissions:
-  contents: read
+  contents: write  # preuves de recette publiées en pré-version « recette-* » (les artefacts restent aussi disponibles)
 
 concurrency:
   group: session-e2e
@@ -108,7 +108,8 @@ jobs:
           api-level: 34
           target: google_apis
           arch: x86_64
-          ram-size: 4096M
+          profile: pixel_6
+          ram-size: 3072M
           disk-size: 6000M
           emulator-options: -no-window -no-snapshot -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
@@ -119,6 +120,16 @@ jobs:
           f="$RUNNER_TEMP/out/${{ matrix.app.dir }}/results.tsv"
           [ -f "$f" ] && { echo "### ${{ matrix.app.pkg }}"; echo; echo "| Test | Résultat | Constat |"; echo "|---|---|---|"; sed 's/|/\//g; s/\t/ | /g; s/^/| /; s/$/ |/' "$f"; } >> "$GITHUB_STEP_SUMMARY" || true
           sha256sum "$RUNNER_TEMP"/apk/*.apk > "$RUNNER_TEMP/out/${{ matrix.app.dir }}/apk-sha256.txt" 2>/dev/null || true
+      - name: Publier les preuves (pré-version)
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: recette-${{ github.run_id }}-${{ matrix.app.dir }}
+        run: |
+          [ -d "$RUNNER_TEMP/out" ] || exit 0
+          cp -f "$RUNNER_TEMP"/out/backend-*.log "$RUNNER_TEMP/out/${{ matrix.app.dir }}/" 2>/dev/null || true
+          (cd "$RUNNER_TEMP/out" && zip -qr "$RUNNER_TEMP/$TAG.zip" .)
+          gh release create "$TAG" "$RUNNER_TEMP/$TAG.zip" --prerelease --title "$TAG" --notes "Preuves de recette des sessions Android (émulateur). Aucune donnée de production." -R "$GITHUB_REPOSITORY"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

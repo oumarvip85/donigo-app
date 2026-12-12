@@ -108,6 +108,8 @@ def login(pkg, email, pw):
         print('bouton introuvable')
         return 1
     s = wait(pkg, {'in'}, 60)
+    if s != 'in':
+        print('écran : ' + ' | '.join(label(n) for n in nodes(dump()) if label(n))[:600], file=sys.stderr)
     print(s)
     return 0 if s == 'in' else 1
 
@@ -137,7 +139,9 @@ def logout(pkg):
 
 if __name__ == '__main__':
     cmd, pkg = sys.argv[1], sys.argv[2]
-    if cmd == 'state':
+    if cmd == 'screen':
+        print(' | '.join(label(n) for n in nodes(dump()) if label(n)))
+    elif cmd == 'state':
         print(state(pkg))
     elif cmd == 'wait':
         s = wait(pkg, set(sys.argv[3].split(',')), int(sys.argv[4]))

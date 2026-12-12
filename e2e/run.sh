@@ -56,11 +56,16 @@ if login | grep -q '^in$'; then
   launch; s=$(st in,login,restoring 90); shot T12
   res T12 "$([ "$s" = in ] && echo PASS || echo FAIL)" "ancienne APK connectée -> adb install -r nouvelle : état « $s » ($(tr -d '\n' < "$OUT/install-new.txt"))"
 else
+  echo "--- diagnostic connexion ancienne version"; $D screen "$PKG"; tail -20 "$OUT/../backend-$P.log"; shot old-echec-connexion
   res R0 FAIL "connexion impossible avec l'ancienne version"
   adb install -r "$NEW" > /dev/null; launch; login > /dev/null
   res T12 "NON TESTÉ" "connexion initiale de l'ancienne version impossible"
 fi
 [ "$(st in 20)" = in ] || login > /dev/null
+if [ "$(st in 30)" != in ]; then
+  echo "--- diagnostic connexion nouvelle version"; $D screen "$PKG"; tail -30 "$OUT/../backend-$P.log"; shot new-echec-connexion
+  res T01 FAIL "connexion impossible avec la nouvelle version : recette interrompue"; backend_stop; exit 1
+fi
 
 # ---------- Nouvelle version ----------
 adb shell input keyevent KEYCODE_HOME; sleep 4; launch
