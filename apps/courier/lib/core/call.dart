@@ -24,11 +24,12 @@ class OfferCall {
   static bool get supported => !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
   static const channel = AndroidNotificationChannel(
-    'donigo_offres',
-    'Nouvelles demandes (sonnerie)',
+    // la sonnerie d'un canal Android est figée à sa création : nouveau canal pour la sonnerie Donigo
+    'donigo_appel',
+    'Nouvelles demandes (sonnerie Donigo)',
     description: 'Sonne comme un appel quand une demande d’expédition vous est proposée',
     importance: Importance.max,
-    sound: UriAndroidNotificationSound('content://settings/system/ringtone'),
+    sound: RawResourceAndroidNotificationSound('donigo_sonnerie'),
     audioAttributesUsage: AudioAttributesUsage.notificationRingtone,
     enableVibration: true,
   );
@@ -42,7 +43,11 @@ class OfferCall {
         if (r.payload == payload) onOpen?.call();
       },
     );
-    await _fln.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()?.createNotificationChannel(channel);
+    final android = _fln.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
+    await android?.createNotificationChannel(channel);
+    try {
+      await android?.deleteNotificationChannel(channelId: 'donigo_offres'); // ancien canal (sonnerie du téléphone)
+    } catch (_) {}
   }
 
   /// Application lancée par la notification d'appel (écran verrouillé ou toucher).
@@ -80,6 +85,8 @@ class OfferCall {
           additionalFlags: Int32List.fromList([4]),
           color: const Color(0xFFD10AA4),
           icon: 'ic_stat_donigo',
+          sound: const RawResourceAndroidNotificationSound('donigo_sonnerie'),
+          audioAttributesUsage: AudioAttributesUsage.notificationRingtone,
           ticker: 'Nouvelle demande',
         ),
       ),

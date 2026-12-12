@@ -85,4 +85,36 @@ class GeoTest extends TenantTestCase
         Http::assertSent(fn (Request $r) => str_contains($r->url(), 'country=ci'));
         $this->bt($tok)->getJson('/api/v1/sender/geo/config?platform=ios')->assertJsonPath('data.tiles_key', 'pk.WEB');
     }
+
+    public function test_road_route_google_with_directions_fallback(): void
+    {
+        [$tok] = $this->sender();
+        $q = '/api/v1/sender/geo/route?from_lat=5.36&from_lng=-3.99&to_lat=5.32&to_lng=-4.02';
+        $this->bt($tok)->getJson($q)->assertStatus(503)->assertJsonPath('error.code', 'maps_unavailable');
+        $this->maps('google');
+        Http::fake([
+            'routes.googleapis.com/*' => Http::response(['routes' => [['distanceMeters' => 6400, 'duration' => '840s', 'polyline' => ['encodedPolyline' => '_p~iF~ps|U_ulLnnqC_mqNvxq`@']]]]),
+        ]);
+        $r = $this->bt($tok)->getJson($q)->assertOk()->assertJsonPath('data.distance_m', 6400)->assertJsonPath('data.duration_s', 840);
+        $this->assertSame([38.5, -120.2], $r->json('data.points.0'));
+        $this->assertStringNotContainsString('SRV-SECRET', $r->getContent());
+        Http::assertSent(fn (Request $x) => str_contains($x->url(), 'computeRoutes') && $x->header('X-Goog-Api-Key')[0] === 'SRV-SECRET');
+        // hors Côte d'Ivoire : refusé
+        $this->bt($tok)->getJson('/api/v1/sender/geo/route?from_lat=48.85&from_lng=2.35&to_lat=5.32&to_lng=-4.02')->assertStatus(422);
+    }
+
+    public function test_road_route_fallback_and_failure(): void
+    {
+        $this->maps('google');
+        Http::fake([
+            'routes.googleapis.com/*' => Http::response(['error' => ['status' => 'PERMISSION_DENIED']], 403),
+            'maps.googleapis.com/maps/api/directions/*' => Http::sequence()
+                ->push(['status' => 'OK', 'routes' => [['overview_polyline' => ['points' => '_p~iF~ps|U'], 'legs' => [['distance' => ['value' => 3100], 'duration' => ['value' => 500]]]]]])
+                ->push(['status' => 'REQUEST_DENIED']),
+        ]);
+        [$tok] = $this->sender();
+        $this->bt($tok)->getJson('/api/v1/sender/geo/route?from_lat=5.36&from_lng=-3.99&to_lat=5.32&to_lng=-4.02')->assertOk()->assertJsonPath('data.distance_m', 3100);
+        // aucun tracé inventé quand le fournisseur refuse
+        $this->bt($tok)->getJson('/api/v1/sender/geo/route?from_lat=5.37&from_lng=-3.98&to_lat=5.32&to_lng=-4.02')->assertStatus(502)->assertJsonPath('error.code', 'route_unavailable');
+    }
 }

@@ -39,6 +39,14 @@ class GeoController extends Controller
         return $this->run(fn () => Geo::reverse((float) $v['lat'], (float) $v['lng']));
     }
 
+    public function route(Request $r)
+    {
+        $c = 'required|numeric';
+        $v = $r->validate(['from_lat' => $c.'|between:-90,90', 'from_lng' => $c.'|between:-180,180', 'to_lat' => $c.'|between:-90,90', 'to_lng' => $c.'|between:-180,180']);
+
+        return $this->run(fn () => Geo::route((float) $v['from_lat'], (float) $v['from_lng'], (float) $v['to_lat'], (float) $v['to_lng']));
+    }
+
     private function run(callable $f)
     {
         try {

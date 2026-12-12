@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -10,6 +11,7 @@ import '../core/theme.dart';
 import '../core/ui.dart';
 import '../router.dart';
 import 'home.dart';
+import 'navigate.dart';
 
 /// Missions : en cours (dont réservations à venir) et historique.
 class MissionsScreen extends StatefulWidget {
@@ -159,6 +161,26 @@ class _MissionScreenState extends State<MissionScreen> {
     if (!await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication) && mounted) {
       toast(context, 'Impossible d’ouvrir le lien.', error: true);
     }
+  }
+
+  /// Navigation dans l'application (carte Donigo + tracé routier) ; lien externe seulement sans coordonnées.
+  void navigate(Map p, bool pickup) {
+    final lat = (p['lat'] as num?)?.toDouble(), lng = (p['lng'] as num?)?.toDouble();
+    if (lat == null || lng == null) {
+      open('${p['navigation_url']}');
+      return;
+    }
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => NavigateScreen(
+          target: LatLng(lat, lng),
+          label: [p['label'], p['commune']].where((x) => '${x ?? ''}'.isNotEmpty).join(', '),
+          pickup: pickup,
+          phone: p['phone'] as String?,
+          contact: p['contact'] as String?,
+        ),
+      ),
+    );
   }
 
   Future<void> run(Map m, String a) async {
@@ -311,7 +333,7 @@ class _MissionScreenState extends State<MissionScreen> {
         Row(
           children: [
             Expanded(
-              child: Btn('Itinéraire', icon: Icons.navigation_outlined, small: true, onPressed: () => open('${p['navigation_url']}')),
+              child: Btn('Suivre l’itinéraire', icon: Icons.navigation_outlined, small: true, onPressed: () => navigate(p, pickup)),
             ),
             if (p['phone'] != null) ...[
               const SizedBox(width: 10),

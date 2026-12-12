@@ -87,6 +87,94 @@ class Geo
         return Cache::remember($ck, 86400, fn () => $prov === 'google' ? self::googleReverse($s['server_key'], $lat, $lng) : self::mapboxReverse($s['server_key'], $lat, $lng));
     }
 
+    /**
+     * Itinéraire routier entre deux points (Côte d'Ivoire) : tracé, distance et durée réels du fournisseur.
+     * Aucun tracé inventé : sans réponse du fournisseur, route_unavailable.
+     *
+     * @return array{points: list<array{0:float,1:float}>, distance_m:int, duration_s:int, provider:string}
+     */
+    public static function route(float $fLat, float $fLng, float $tLat, float $tLng): array
+    {
+        if (! self::inCi($fLat, $fLng) || ! self::inCi($tLat, $tLng)) {
+            throw new GeoException('outside_ci', 'Trajet hors de Côte d\'Ivoire.', 422);
+        }
+        [$prov, $s] = self::need();
+        // départ arrondi à ~20 m : un livreur immobile ne relance pas le calcul
+        $ck = 'geo:route:'.$prov.':'.round($fLat, 4).','.round($fLng, 4).'>'.round($tLat, 5).','.round($tLng, 5);
+        if ($hit = Cache::get($ck)) {
+            return $hit;
+        }
+        $r = $prov === 'google' ? self::googleRoute($s['server_key'], $fLat, $fLng, $tLat, $tLng) : self::mapboxRoute($s['server_key'], $fLat, $fLng, $tLat, $tLng);
+        if (! $r) {
+            throw new GeoException('route_unavailable', 'Itinéraire routier indisponible pour le moment.', 502);
+        }
+        Cache::put($ck, $r, 120);
+
+        return $r;
+    }
+
+    private static function googleRoute(string $key, float $fLat, float $fLng, float $tLat, float $tLng): ?array
+    {
+        // Routes API (computeRoutes), repli sur l'ancienne Directions API si Routes n'est pas activée sur la clé
+        try {
+            $wp = fn ($a, $b) => ['location' => ['latLng' => ['latitude' => $a, 'longitude' => $b]]];
+            $res = Http::timeout(10)->withHeaders(['X-Goog-Api-Key' => $key, 'X-Goog-FieldMask' => 'routes.distanceMeters,routes.duration,routes.polyline.encodedPolyline'])
+                ->post('https://routes.googleapis.com/directions/v2:computeRoutes', ['origin' => $wp($fLat, $fLng), 'destination' => $wp($tLat, $tLng), 'travelMode' => 'DRIVE', 'languageCode' => 'fr', 'regionCode' => 'CI']);
+            $x = $res->json('routes.0');
+            if ($res->ok() && ! empty($x['polyline']['encodedPolyline'])) {
+                return ['points' => self::decode($x['polyline']['encodedPolyline']), 'distance_m' => (int) ($x['distanceMeters'] ?? 0), 'duration_s' => (int) rtrim((string) ($x['duration'] ?? '0'), 's'), 'provider' => 'google'];
+            }
+            $g = Http::timeout(10)->get('https://maps.googleapis.com/maps/api/directions/json', ['origin' => $fLat.','.$fLng, 'destination' => $tLat.','.$tLng, 'mode' => 'driving', 'language' => 'fr', 'region' => 'ci', 'key' => $key])->json();
+            $leg = $g['routes'][0]['legs'][0] ?? null;
+            if (($g['status'] ?? '') === 'OK' && $leg) {
+                return ['points' => self::decode($g['routes'][0]['overview_polyline']['points']), 'distance_m' => (int) $leg['distance']['value'], 'duration_s' => (int) $leg['duration']['value'], 'provider' => 'google'];
+            }
+            report(new \RuntimeException('Geo route: '.($res->json('error.status') ?? $res->status()).' / '.($g['status'] ?? '?')));
+        } catch (\Throwable $e) {
+            report($e);
+        }
+
+        return null;
+    }
+
+    private static function mapboxRoute(string $key, float $fLat, float $fLng, float $tLat, float $tLng): ?array
+    {
+        try {
+            $r = Http::timeout(10)->get("https://api.mapbox.com/directions/v5/mapbox/driving/{$fLng},{$fLat};{$tLng},{$tLat}", ['geometries' => 'polyline', 'overview' => 'full', 'access_token' => $key]);
+            $x = $r->json('routes.0');
+            if ($r->ok() && ! empty($x['geometry'])) {
+                return ['points' => self::decode($x['geometry']), 'distance_m' => (int) round($x['distance'] ?? 0), 'duration_s' => (int) round($x['duration'] ?? 0), 'provider' => 'mapbox'];
+            }
+        } catch (\Throwable $e) {
+            report($e);
+        }
+
+        return null;
+    }
+
+    /** Polyligne encodée (précision 5) → liste [lat, lng]. */
+    public static function decode(string $enc): array
+    {
+        $pts = [];
+        $i = $lat = $lng = 0;
+        $n = strlen($enc);
+        while ($i < $n) {
+            foreach ([0, 1] as $k) {
+                $shift = $res = 0;
+                do {
+                    $b = ord($enc[$i++]) - 63;
+                    $res |= ($b & 0x1F) << $shift;
+                    $shift += 5;
+                } while ($b >= 0x20 && $i < $n);
+                $d = ($res & 1) ? ~($res >> 1) : ($res >> 1);
+                $k === 0 ? $lat += $d : $lng += $d;
+            }
+            $pts[] = [round($lat / 1e5, 5), round($lng / 1e5, 5)];
+        }
+
+        return $pts;
+    }
+
     private static function need(): array
     {
         return self::provider() ?? throw new GeoException('maps_unavailable', 'Cartographie non configurée : saisissez l\'adresse manuellement.', 503);

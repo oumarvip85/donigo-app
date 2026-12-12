@@ -229,8 +229,24 @@ Marker dot(LatLng p, Color color, {IconData icon = Icons.circle}) => Marker(
 
 /// Carte du trajet : collecte et livraison cadrées ensemble, zoom et recentrage, étiquette de l'adresse de collecte.
 class RouteMap extends StatefulWidget {
-  const RouteMap({super.key, required this.cfg, this.from, this.to, this.height = 200, this.fromLabel, this.onLocate, this.radius = 16, this.controls = true, this.pulse = false, this.padding});
+  const RouteMap({
+    super.key,
+    required this.cfg,
+    this.from,
+    this.to,
+    this.height = 200,
+    this.fromLabel,
+    this.onLocate,
+    this.radius = 16,
+    this.controls = true,
+    this.pulse = false,
+    this.padding,
+    this.path,
+  });
   final GeoConfig cfg;
+
+  /// Tracé routier réel (fournisseur cartographique) ; sans lui, simple trait pointillé entre les deux points.
+  final List<LatLng>? path;
   final LatLng? from, to;
   final double height;
   final String? fromLabel;
@@ -297,7 +313,14 @@ class _RouteMapState extends State<RouteMap> {
               ),
               children: [
                 MapTiles(widget.cfg),
-                if (from != null && to != null)
+                if (widget.path != null && widget.path!.length > 1)
+                  PolylineLayer(
+                    polylines: [
+                      Polyline(points: widget.path!, color: C.plum, strokeWidth: 8),
+                      Polyline(points: widget.path!, color: C.primary, strokeWidth: 5),
+                    ],
+                  )
+                else if (from != null && to != null)
                   PolylineLayer(
                     polylines: [
                       Polyline(
@@ -944,3 +967,26 @@ class _PlacePickerState extends State<PlacePicker> {
 }
 
 String _km(num m) => m < 1000 ? '${m.round()} m' : '${(m / 1000).toStringAsFixed(1).replaceAll('.', ',')} km';
+
+/// Itinéraire routier réel calculé par le serveur (fournisseur cartographique) ; null si indisponible.
+class RoadRoute {
+  RoadRoute(this.points, this.distanceM, this.durationS);
+  final List<LatLng> points;
+  final int distanceM, durationS;
+
+  static Future<RoadRoute?> fetch(Api api, LatLng from, LatLng to) async {
+    try {
+      final d = ((await api.get('/sender/geo/route', {'from_lat': from.latitude, 'from_lng': from.longitude, 'to_lat': to.latitude, 'to_lng': to.longitude})) as Map)['data'] as Map;
+      final pts = [for (final p in (d['points'] as List)) LatLng(((p as List)[0] as num).toDouble(), (p[1] as num).toDouble())];
+      return pts.length < 2 ? null : RoadRoute(pts, (d['distance_m'] as num).toInt(), (d['duration_s'] as num).toInt());
+    } catch (_) {
+      return null;
+    }
+  }
+
+  String get distance => distanceM < 1000 ? '$distanceM m' : '${(distanceM / 1000).toStringAsFixed(distanceM < 10000 ? 1 : 0).replaceAll('.', ',')} km';
+  String get duration {
+    final m = (durationS / 60).ceil();
+    return m < 60 ? '$m min' : '${m ~/ 60} h ${(m % 60).toString().padLeft(2, '0')}';
+  }
+}

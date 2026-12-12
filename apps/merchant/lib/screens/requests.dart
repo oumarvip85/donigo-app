@@ -1908,6 +1908,8 @@ class _TrackScreen extends StatefulWidget {
 class _TrackScreenState extends State<_TrackScreen> {
   Map? d;
   Timer? _t;
+  RoadRoute? route;
+  LatLng? _routeFrom, _routeTo;
 
   @override
   void initState() {
@@ -1926,9 +1928,25 @@ class _TrackScreenState extends State<_TrackScreen> {
     try {
       final r = await context.session.api.get('/sender/requests/${widget.id}') as Map;
       if (mounted) setState(() => d = r['data'] as Map);
+      _maybeRoute();
     } catch (_) {
       // Dernière position conservée ; nouvel essai au prochain cycle.
     }
+  }
+
+  /// Tracé routier du livreur jusqu'à la prochaine étape : recalculé quand il a bougé de plus de 60 m.
+  Future<void> _maybeRoute() async {
+    final dd = d ?? const {};
+    final from = _RequestScreenState._pt((dd['courier'] as Map?)?['position'] as Map?);
+    final toPickup = _RequestScreenState._pre.contains((dd['shipment'] as Map?)?['status']);
+    final to = _RequestScreenState._pt((toPickup ? dd['pickup'] : dd['dropoff']) as Map?);
+    if (from == null || to == null) return;
+    const dist = Distance();
+    if (_routeFrom != null && _routeTo == to && dist.as(LengthUnit.Meter, _routeFrom!, from) < 60) return;
+    _routeFrom = from;
+    _routeTo = to;
+    final r = await RoadRoute.fetch(context.session.api, from, to);
+    if (mounted) setState(() => route = r);
   }
 
   @override
@@ -1949,7 +1967,7 @@ class _TrackScreenState extends State<_TrackScreen> {
           : Column(
               children: [
                 Expanded(
-                  child: RouteMap(cfg: widget.geo, from: from, to: target, fromLabel: '${c?['name'] ?? 'Livreur'}', radius: 0, padding: const EdgeInsets.all(60)),
+                  child: RouteMap(cfg: widget.geo, from: from, to: target, fromLabel: '${c?['name'] ?? 'Livreur'}', radius: 0, padding: const EdgeInsets.all(60), path: route?.points),
                 ),
                 SafeArea(
                   top: false,
@@ -1965,6 +1983,11 @@ class _TrackScreenState extends State<_TrackScreen> {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Text(_shipStatus[ship] ?? '', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+                        if (route != null && pos != null)
+                          Text(
+                            'Arrivée estimée dans ${route!.duration} · ${route!.distance}',
+                            style: const TextStyle(color: C.primary, fontWeight: FontWeight.w800, fontSize: 15),
+                          ),
                         Text(
                           pos == null
                               ? 'Position du livreur indisponible pour le moment.'
