@@ -3,7 +3,6 @@ import 'dart:io';
 import 'dart:ui' show instantiateImageCodec;
 
 import 'package:donigo_pro/core/api.dart';
-import 'package:donigo_pro/core/brand.dart';
 import 'package:donigo_pro/core/session.dart';
 import 'package:donigo_pro/core/session_store.dart';
 import 'package:donigo_pro/core/vehicles.dart';
@@ -19,7 +18,6 @@ import 'package:material_ui/material_ui.dart';
 
 /// Accueil Expéditeur : tuiles des véhicules du tableau de bord, suivi, renvoi, bouton principal.
 void main() {
-  BrandText.animate = false; // reflet en boucle : figé pour les tests
   // capture d'écran : flutter test --dart-define=SHOT=true --update-goldens (écrit test/shots/, non versionné)
   const shot = bool.fromEnvironment('SHOT');
   const img = 'https://donigo.prix2gros.fr/api/v1/vehicle-types';
@@ -155,9 +153,9 @@ void main() {
     expect(pushed, '/demandes/nouvelle?vehicule=car');
   });
 
-  testWidgets('en-tête : « DoniGo » et « Suivre » ; « Suivre » ouvre le champ de référence', (t) async {
+  testWidgets('en-tête : logo DoniGo et « Suivre » ; « Suivre » ouvre le champ de référence', (t) async {
     await pumpHome(t);
-    expect(find.text('DoniGo'), findsOneWidget);
+    expect(find.bySemanticsLabel('DoniGo'), findsOneWidget); // logo officiel (image)
     expect(find.text('Donigo'), findsNothing);
     expect(find.text('Suivre'), findsOneWidget);
     expect(t.getRect(find.text('Suivre')).top, lessThan(80)); // dans la barre du haut

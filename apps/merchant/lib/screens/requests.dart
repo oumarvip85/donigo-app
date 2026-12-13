@@ -324,12 +324,7 @@ class _SenderHomeScreenState extends State<SenderHomeScreen> {
         backgroundColor: C.surface,
         surfaceTintColor: Colors.transparent,
         titleSpacing: personal ? 18 : null,
-        title: personal
-            ? const Align(
-                alignment: Alignment.centerLeft,
-                child: FittedBox(child: BrandText('DoniGo')),
-              )
-            : const Text('Livreur à la demande', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 21)),
+        title: personal ? const Align(alignment: Alignment.centerLeft, child: BrandLogo(height: 30)) : const Text('Livreur à la demande', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 21)),
         leading: personal ? null : IconButton(tooltip: 'Retour', icon: const Icon(Icons.arrow_back), onPressed: () => back(context, '/aujourdhui')),
         actions: [
           Semantics(
