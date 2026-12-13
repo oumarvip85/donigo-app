@@ -10,6 +10,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION"/>
     <uses-permission android:name="android.permission.WAKE_LOCK"/>
     <uses-permission android:name="android.permission.CAMERA"/>
+    <!-- livreur en ligne : demander à ne pas être endormi par l'économie de batterie -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"/>
     <application
         android:label="Donigo Livreur"
         android:name="${applicationName}"
@@ -39,6 +41,12 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+        <!-- Livreur en ligne : position transmise toutes les 30 s, même application fermée -->
+        <service
+            android:name=".PresenceService"
+            android:exported="false"
+            android:stopWithTask="false"
+            android:foregroundServiceType="location" />
         <!-- Notifications push : canal, icône et couleur par défaut -->
         <meta-data android:name="com.google.firebase.messaging.default_notification_channel_id" android:value="donigo" />
         <meta-data android:name="com.google.firebase.messaging.default_notification_icon" android:resource="@drawable/ic_stat_donigo" />

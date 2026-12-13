@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/api.dart';
 import '../core/call.dart';
+import '../core/presence.dart';
 import '../core/price.dart';
 import '../core/pro.dart';
 import '../core/session.dart';
@@ -106,12 +107,28 @@ class _HomeScreenState extends State<HomeScreen> {
       final msg = on ? await s.goOnline() : await s.goOffline();
       if (msg != null && mounted) toast(context, msg, error: on);
       if (on && msg == null && mounted) toast(context, 'Vous êtes en ligne : les demandes proches vont arriver ici.');
+      if (on && msg == null && mounted) await _batteryCheck();
       await refresh();
     } on ApiError catch (e) {
       if (mounted) toast(context, e.message, error: true);
     } finally {
       if (mounted) setState(() => switching = false);
     }
+  }
+
+  /// Économie de batterie active : le téléphone peut couper Donigo une fois quitté, et les demandes n'arrivent plus.
+  Future<void> _batteryCheck() async {
+    if (await Presence.batteryFree() || !mounted) return;
+    final ok = await confirm(
+      context,
+      title: 'Recevoir les demandes application fermée',
+      body:
+          'L’économie de batterie de votre téléphone peut arrêter Donigo quand vous quittez l’application : vous ne recevriez plus les demandes. '
+          'Autorisez Donigo Livreur à fonctionner sans restriction de batterie.',
+      ok: 'Autoriser',
+      danger: false,
+    );
+    if (ok) await Presence.askBattery();
   }
 
   int left(Map o) {

@@ -1,13 +1,12 @@
 import 'dart:async';
-import 'dart:ui' show Color;
 
 import 'package:flutter/foundation.dart';
-import 'package:geolocator/geolocator.dart';
 
 import 'api.dart';
 import 'push.dart';
 import 'session_store.dart';
 import 'gps.dart';
+import 'presence.dart';
 
 enum Stage { loading, out, verify, app }
 
@@ -172,9 +171,8 @@ class Session extends ChangeNotifier {
     return r['notice'] as String?;
   }
 
-  /// Flux GPS avec service de premier plan (Android) : l'application reste active en arrière-plan
-  /// (notification « En ligne ») et la position reste fraîche, sinon le serveur cesse d'envoyer les demandes.
-  StreamSubscription<Position>? _bg;
+  /// En ligne ou en mission : position toutes les 20 s application ouverte, et service natif Android
+  /// (notification « En ligne ») qui continue application quittée ; sans position récente, plus de demandes.
   DateTime? _lastSent;
 
   void _syncTracking() {
@@ -185,33 +183,15 @@ class Session extends ChangeNotifier {
     } else if (!need && _track != null) {
       _track?.cancel();
       _track = null;
-      _bg?.cancel();
-      _bg = null;
+      Presence.stop();
+    } else if (need) {
+      _startBackground(); // jeton renouvelé : service relancé avec la nouvelle session
     }
   }
 
   void _startBackground() {
-    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android || _bg != null) return;
-    try {
-      _bg = Geolocator.getPositionStream(
-        locationSettings: AndroidSettings(
-          accuracy: LocationAccuracy.high,
-          distanceFilter: 20,
-          intervalDuration: const Duration(seconds: 15),
-          foregroundNotificationConfig: const ForegroundNotificationConfig(
-            notificationTitle: 'Donigo Livreur : vous êtes en ligne',
-            notificationText: 'Vous recevez les demandes proches, même application fermée.',
-            notificationChannelName: 'Livreur en ligne',
-            notificationIcon: AndroidResource(name: 'ic_stat_donigo'),
-            enableWakeLock: true,
-            setOngoing: true,
-            color: Color(0xFFD10AA4),
-          ),
-        ),
-      ).listen((p) => _post(p.latitude, p.longitude, p.accuracy.round()), onError: (_) => _bg = null);
-    } catch (_) {
-      _bg = null;
-    }
+    final t = api.token;
+    if (t != null) Presence.start(api.base, t);
   }
 
   Future<void> _post(double lat, double lng, int acc) async {
@@ -253,8 +233,7 @@ class Session extends ChangeNotifier {
   void _clear() {
     _track?.cancel();
     _track = null;
-    _bg?.cancel();
-    _bg = null;
+    Presence.stop();
     api.token = null;
     api.expiresAt = null;
     me = {};

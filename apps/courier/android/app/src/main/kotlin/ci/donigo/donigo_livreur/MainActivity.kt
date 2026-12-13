@@ -4,7 +4,10 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Intent
 import android.os.Build
+import android.net.Uri
 import android.os.Bundle
+import android.os.PowerManager
+import android.provider.Settings
 import android.view.WindowManager
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -35,6 +38,47 @@ class MainActivity : FlutterActivity() {
                 result.success(null)
             } else {
                 result.notImplemented()
+            }
+        }
+        // Présence en ligne (service natif, survit à la fermeture de l'application) et économie de batterie
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "donigo/presence").setMethodCallHandler { call, result ->
+            when (call.method) {
+                "start" -> {
+                    val i = Intent(this, PresenceService::class.java)
+                        .putExtra("base", call.argument<String>("base"))
+                        .putExtra("token", call.argument<String>("token"))
+                    try {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(i) else startService(i)
+                        result.success(true)
+                    } catch (e: Exception) {
+                        result.success(false)
+                    }
+                }
+                "stop" -> {
+                    try {
+                        startService(Intent(this, PresenceService::class.java).setAction(PresenceService.STOP))
+                    } catch (_: Exception) {
+                    }
+                    result.success(null)
+                }
+                "batteryFree" -> {
+                    val pm = getSystemService(POWER_SERVICE) as PowerManager
+                    result.success(Build.VERSION.SDK_INT < Build.VERSION_CODES.M || pm.isIgnoringBatteryOptimizations(packageName))
+                }
+                "askBattery" -> {
+                    try {
+                        startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))
+                        result.success(true)
+                    } catch (_: Exception) {
+                        try {
+                            startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                            result.success(true)
+                        } catch (_: Exception) {
+                            result.success(false)
+                        }
+                    }
+                }
+                else -> result.notImplemented()
             }
         }
     }
