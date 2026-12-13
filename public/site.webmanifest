@@ -8,7 +8,7 @@
     { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" },
     { "src": "/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ],
-  "theme_color": "#D10AA4",
-  "background_color": "#D10AA4",
+  "theme_color": "#4A1640",
+  "background_color": "#4A1640",
   "display": "standalone"
 }

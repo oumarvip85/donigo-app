@@ -1,6 +1,6 @@
 /* Jetons graphiques uniques (cahier §6) — contrastes vérifiés dans docs/decisions.md */
 :root {
-  --primary: #D10AA4; --primary-dark: #AA087F; --primary-soft: #FCE8F6; --plum: #30132F; --hero-end: #9B087D;
+  --primary: #4A1640; --primary-dark: #4A1640; --primary-soft: #F1EBF0; --plum: #4A1640; --hero-end: #4A1640;
   --bg: #F5F6FA; --surface: #FFFFFF; --text: #191B26; --muted: #626777; --border: #E1E4EC; --disabled: #E9EAF0;
   --success: #087D5D; --success-soft: #E0F5EC; --warn: #805500; --warn-soft: #FFF2CC; --error: #B42336; --error-soft: #FDE8EC;
   --info: #2458A6; --info-soft: #EAF1FF; --switch-off: #B8BDCA;
@@ -66,7 +66,7 @@ a { color: var(--info); }
 /* Boutons [P][O][T][R][G][I] */
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 16px; border-radius: var(--r-field); border: 1px solid transparent; font: inherit; font-weight: 600; cursor: pointer; text-decoration: none; white-space: nowrap; }
 .btn.sm { min-height: 36px; padding: 0 12px; font-size: 13px; }
-.btn-p { background: var(--primary); color: #fff; } .btn-p:hover { background: var(--primary-dark); }
+.btn-p { background: var(--primary); color: #fff; } .btn-p:hover { background: #350F2E; }
 .btn-o { background: var(--surface); color: var(--text); border-color: var(--border); } .btn-o:hover { background: var(--bg); }
 .btn-t { background: transparent; color: var(--primary-dark); padding: 0 8px; } .btn-t:hover { text-decoration: underline; }
 .btn-r { background: var(--error); color: #fff; } .btn-r:hover { background: #8f1b2b; }

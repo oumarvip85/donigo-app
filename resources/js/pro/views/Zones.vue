@@ -11,10 +11,10 @@
   <div v-else class="split" style="grid-template-columns:minmax(280px,1fr) minmax(0,2fr)">
     <section class="card"><h2>Couverture</h2>
       <svg viewBox="0 0 300 300" role="img" aria-label="Polygones des zones" style="background:#EEF0F5;border-radius:10px;width:100%">
-        <polygon v-for="z in polys" :key="z.id" :points="z.pts" :fill="z.active ? '#D10AA4' : '#8A8F9C'" fill-opacity=".25" :stroke="z.active ? '#D10AA4' : '#8A8F9C'" stroke-width="2"><title>{{ z.name }}</title></polygon>
+        <polygon v-for="z in polys" :key="z.id" :points="z.pts" :fill="z.active ? '#4A1640' : '#8A8F9C'" fill-opacity=".25" :stroke="z.active ? '#4A1640' : '#8A8F9C'" stroke-width="2"><title>{{ z.name }}</title></polygon>
         <text v-if="!polys.length" x="150" y="150" text-anchor="middle" font-size="12" fill="#626777">Aucun polygone défini</text>
       </svg>
-      <p class="legend" style="margin-top:8px"><span><i style="background:#D10AA4"></i>Zone active</span><span><i style="background:#8A8F9C"></i>Zone désactivée</span></p>
+      <p class="legend" style="margin-top:8px"><span><i style="background:#4A1640"></i>Zone active</span><span><i style="background:#8A8F9C"></i>Zone désactivée</span></p>
       <p class="small muted">Plan sans fond de carte (fournisseur cartographique BLOQUÉ).</p>
     </section>
     <section class="card">
@@ -37,7 +37,7 @@
     <div class="grid g2">
       <Field v-model="form.poly" label="Polygone (facultatif) : un sommet « latitude, longitude » par ligne" type="textarea" :rows="8" placeholder="5.3600, -3.9900" :error="polyErr || errors.polygon" />
       <svg viewBox="0 0 200 200" role="img" aria-label="Aperçu du polygone" style="background:#EEF0F5;border-radius:10px;width:100%;max-width:260px">
-        <polygon v-if="preview" :points="preview" fill="#D10AA4" fill-opacity=".25" stroke="#D10AA4" stroke-width="2" />
+        <polygon v-if="preview" :points="preview" fill="#4A1640" fill-opacity=".25" stroke="#4A1640" stroke-width="2" />
         <text v-else x="100" y="100" text-anchor="middle" font-size="11" fill="#626777">Aperçu (3 sommets min.)</text>
       </svg>
     </div>

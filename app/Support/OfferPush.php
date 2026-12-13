@@ -230,7 +230,7 @@ class OfferPush
                 'match_basis' => (string) ($o->match_basis ?? ''), 'title' => $title, 'body' => $body, 'attempt' => (string) $a->id],
             'android' => ['priority' => 'HIGH', 'ttl' => $ttl.'s', 'collapse_key' => 'offer_'.$o->public_id,
                 'notification' => ['channel_id' => 'donigo_appel', 'sound' => 'donigo_sonnerie', 'tag' => 'offer_'.$o->public_id, 'visibility' => 'PRIVATE',
-                    'notification_priority' => 'PRIORITY_MAX', 'default_vibrate_timings' => true, 'color' => '#D10AA4']]];
+                    'notification_priority' => 'PRIORITY_MAX', 'default_vibrate_timings' => true, 'color' => '#4A1640']]];
     }
 
     private static function testMessage(PushAttempt $a, DeviceToken $t): ?array

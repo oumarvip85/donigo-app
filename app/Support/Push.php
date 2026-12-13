@@ -99,7 +99,7 @@ class Push
         $body = $n->body ? mb_substr($n->body, 0, 240) : null;
         $data = ['id' => (string) $n->id, 'type' => $n->type, 'link' => (string) ($n->link ?? '')];
         return ['token' => $t->token, 'notification' => ['title' => $title, 'body' => $body], 'data' => $data,
-            'android' => ['priority' => $n->type === 'mission' ? 'HIGH' : 'NORMAL', 'notification' => ['channel_id' => 'donigo', 'color' => '#D10AA4', 'tag' => 'n'.$n->id]]];
+            'android' => ['priority' => $n->type === 'mission' ? 'HIGH' : 'NORMAL', 'notification' => ['channel_id' => 'donigo', 'color' => '#4A1640', 'tag' => 'n'.$n->id]]];
     }
 
     /** [projet, jeton OAuth] à partir du compte de service ; jeton mis en cache 50 min. */

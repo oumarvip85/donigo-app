@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="fr"><head><meta charset="utf-8">
-<style>body{font-family:DejaVu Sans,sans-serif;font-size:11px;color:#2b1d2b}h1{font-size:18px;color:#7a1f5c}table{width:100%;border-collapse:collapse}td{border-bottom:1px solid #e6dbe3;padding:6px}.right{text-align:right}</style>
+<style>body{font-family:DejaVu Sans,sans-serif;font-size:11px;color:#2b1d2b}h1{font-size:18px;color:#4A1640}table{width:100%;border-collapse:collapse}td{border-bottom:1px solid #e6dbe3;padding:6px}.right{text-align:right}</style>
 </head><body>
 @include('pdf._logo')
 <h1>Reçu de reversement {{ $p->reference }}</h1>

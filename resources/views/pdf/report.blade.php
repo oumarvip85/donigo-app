@@ -2,11 +2,11 @@
 <html lang="fr"><head><meta charset="utf-8">
 <style>
 body{font-family:DejaVu Sans,sans-serif;font-size:11px;color:#2b1d2b}
-h1{font-size:18px;color:#7a1f5c;margin:0 0 4px}
+h1{font-size:18px;color:#4A1640;margin:0 0 4px}
 .muted{color:#6b5b6b}
 table{width:100%;border-collapse:collapse;margin-top:10px}
 th,td{border-bottom:1px solid #e6dbe3;padding:5px;text-align:left}
-th{background:#fbeef6}
+th{background:#F1EBF0}
 .right{text-align:right}
 .kpi td{border:none;padding:6px 10px 6px 0}
 .kpi strong{font-size:15px}

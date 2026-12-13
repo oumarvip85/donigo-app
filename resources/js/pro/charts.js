@@ -2,7 +2,7 @@
 // Palette catégorielle validée (scripts/validate_palette.js, mode clair) : ordre fixe, jamais cyclé.
 import { defineComponent, h, ref } from 'vue';
 
-export const SERIES = ['#D10AA4', '#B86E00', '#2458A6'];
+export const SERIES = ['#4A1640', '#B86E00', '#2458A6'];
 export const OTHER = '#8A8F9C';
 const nf = (n) => new Intl.NumberFormat('fr-FR').format(n ?? 0).replace(/ | /g, ' ');
 
@@ -37,10 +37,10 @@ export const LineChart = defineComponent({
         h('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': p.label, onMousemove: move, onMouseleave: () => (hover.value = null) }, [
           ...ticks.map((t) => h('g', [h('line', { x1: L, x2: W - R, y1: ys(t), y2: ys(t), stroke: '#E1E4EC', 'stroke-width': 1 }), h('text', { x: L - 6, y: ys(t) + 4, 'text-anchor': 'end', 'font-size': 11, fill: '#626777' }, nf(t))])),
           ...pts.map((x, i) => (i % p.everyLabel === 0 ? h('text', { x: xs(i), y: H - 8, 'text-anchor': 'middle', 'font-size': 11, fill: '#626777' }, x.x) : null)),
-          h('path', { d: area, fill: '#D10AA4', 'fill-opacity': 0.12 }),
-          h('path', { d: line, fill: 'none', stroke: '#D10AA4', 'stroke-width': 2, 'stroke-linejoin': 'round' }),
+          h('path', { d: area, fill: '#4A1640', 'fill-opacity': 0.12 }),
+          h('path', { d: line, fill: 'none', stroke: '#4A1640', 'stroke-width': 2, 'stroke-linejoin': 'round' }),
           hv ? h('line', { x1: xs(hover.value), x2: xs(hover.value), y1: T, y2: ys(0), stroke: '#626777', 'stroke-dasharray': '3 3' }) : null,
-          hv ? h('circle', { cx: xs(hover.value), cy: ys(hv.y), r: 5, fill: '#D10AA4', stroke: '#fff', 'stroke-width': 2 }) : null,
+          hv ? h('circle', { cx: xs(hover.value), cy: ys(hv.y), r: 5, fill: '#4A1640', stroke: '#fff', 'stroke-width': 2 }) : null,
         ]),
         hv ? h('div', { class: 'tip', style: { left: (xs(hover.value) / W) * 100 + '%', top: (ys(hv.y) / H) * 100 + '%' } }, [h('strong', hv.x), ' : ' + p.fmt(hv.y)]) : null,
         h('button', { type: 'button', class: 'btn btn-t sm', onClick: () => (table.value = !table.value) }, table.value ? 'Masquer le tableau' : 'Voir le tableau'),

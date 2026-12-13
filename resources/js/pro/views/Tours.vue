@@ -23,8 +23,8 @@
       <section v-if="sel" class="card stack">
         <div class="row between"><h2 style="margin:0">{{ sel.reference }}</h2><Badge :s="sel.status" /></div>
         <svg viewBox="0 0 300 200" role="img" :aria-label="'Plan schématique de la tournée ' + sel.reference" style="background:#EEF0F5;border-radius:10px">
-          <polyline :points="geo.map(p => p.x + ',' + p.y).join(' ')" fill="none" stroke="#D10AA4" stroke-width="2" />
-          <g v-for="p in geo" :key="p.i"><circle :cx="p.x" :cy="p.y" r="9" :fill="p.kind === 'pickup' ? '#fff' : '#D10AA4'" stroke="#D10AA4" stroke-width="2" /><text :x="p.x" :y="p.y + 4" text-anchor="middle" font-size="10" :fill="p.kind === 'pickup' ? '#191B26' : '#fff'">{{ p.i }}</text></g>
+          <polyline :points="geo.map(p => p.x + ',' + p.y).join(' ')" fill="none" stroke="#4A1640" stroke-width="2" />
+          <g v-for="p in geo" :key="p.i"><circle :cx="p.x" :cy="p.y" r="9" :fill="p.kind === 'pickup' ? '#fff' : '#4A1640'" stroke="#4A1640" stroke-width="2" /><text :x="p.x" :y="p.y + 4" text-anchor="middle" font-size="10" :fill="p.kind === 'pickup' ? '#191B26' : '#fff'">{{ p.i }}</text></g>
           <text v-if="!geo.length" x="150" y="100" text-anchor="middle" font-size="12" fill="#626777">Arrêts non géolocalisés</text>
         </svg>
         <ol class="stops"><li v-for="s in sel.stops" :key="s.id"><span>{{ s.kind === 'pickup' ? 'Collecte' : 'Remise' }} · <RouterLink :to="'/pro/missions/' + s.shipment">{{ s.reference }}</RouterLink> · {{ s.label }}</span><Badge :s="s.status === 'done' ? 'done' : 'pending'" :label="s.status === 'done' ? 'Terminé' : 'À faire'" /></li></ol>

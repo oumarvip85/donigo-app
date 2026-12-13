@@ -22,13 +22,13 @@
           <rect v-if="m.d" :x="px(m.d)[0] - 7 * k" :y="px(m.d)[1] - 7 * k" :width="14 * k" :height="14 * k" :fill="m.incident_open ? '#B42336' : m.late ? '#805500' : '#2458A6'"><title>Destination {{ m.reference }}</title></rect>
         </g>
         <g v-for="c in d?.couriers || []" :key="c.id" style="cursor:pointer" :opacity="sel && sel !== c.id ? .4 : 1" @click="sel = c.id">
-          <circle :cx="px([c.lat, c.lng])[0]" :cy="px([c.lat, c.lng])[1]" :r="11 * k" :fill="c.stale ? '#8A8F9C' : '#D10AA4'" stroke="#fff" :stroke-width="3 * k" />
+          <circle :cx="px([c.lat, c.lng])[0]" :cy="px([c.lat, c.lng])[1]" :r="11 * k" :fill="c.stale ? '#8A8F9C' : '#4A1640'" stroke="#fff" :stroke-width="3 * k" />
           <text :x="px([c.lat, c.lng])[0] + 14 * k" :y="px([c.lat, c.lng])[1] + 4 * k" :font-size="13 * k" fill="#191B26">{{ c.name }}</text>
         </g>
       </svg>
       <div class="tools"><button aria-label="Zoomer" @click="zoom(0.7)">+</button><button aria-label="Dézoomer" @click="zoom(1 / 0.7)">−</button><button aria-label="Recentrer" @click="view = { x: 0, y: 0, s: 1000 }">⌖</button></div>
       <div class="legend card" style="position:absolute;left:10px;bottom:10px;padding:8px 12px">
-        <span><i style="background:#D10AA4;border-radius:50%"></i>Livreur (GPS récent)</span><span><i style="background:#8A8F9C;border-radius:50%"></i>GPS obsolète</span>
+        <span><i style="background:#4A1640;border-radius:50%"></i>Livreur (GPS récent)</span><span><i style="background:#8A8F9C;border-radius:50%"></i>GPS obsolète</span>
         <span><i style="background:#fff;border:2px solid #2458A6;border-radius:50%"></i>Collecte</span><span><i style="background:#2458A6"></i>Destination</span><span><i style="background:#805500"></i>En retard</span><span><i style="background:#B42336"></i>Incident</span>
       </div>
       <div v-if="d && !d.couriers.length && !located.length" class="card" style="position:absolute;left:50%;top:40%;transform:translate(-50%,-50%);text-align:center">Aucun livreur en service ni mission géolocalisée.</div>
