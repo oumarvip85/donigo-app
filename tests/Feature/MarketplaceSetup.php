@@ -114,4 +114,17 @@ trait MarketplaceSetup
             'proposed_price_xof' => 2000, 'payment_mode' => 'cash_delivery'];
     }
 
+    /** Livreur validé, puis hors ligne, position périmée, appareil enregistré. */
+    private function offline(string $name, array $zones = ['Cocody'], bool $device = true): array
+    {
+        [$cp, $tok] = $this->independent($name.random_int(100, 999), 5.3610, -3.9905);
+        $this->bt($tok)->postJson('/api/v1/courier/availability', ['available' => false])->assertOk()->assertJsonPath('me.available', false);
+        \App\Models\CourierPosition::where('courier_id', $cp->id)->update(['recorded_at' => now()->subHours(3)]);
+        $this->bt($tok)->postJson('/api/v1/courier/dispatch-preferences', ['work_zones' => $zones])->assertOk();
+        if ($device) {
+            \App\Models\DeviceToken::create(['user_id' => $cp->user_id, 'app' => 'courier', 'token' => 'fcm-'.uniqid(), 'platform' => 'android', 'last_seen_at' => now()]);
+        }
+
+        return [$cp->fresh(), $tok];
+    }
 }

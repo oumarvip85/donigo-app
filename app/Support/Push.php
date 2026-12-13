@@ -49,6 +49,9 @@ class Push
     /** Appelée à la création d'une notification in-app : envoi différé après la réponse HTTP. */
     public static function queue(InboxNotification $n): void
     {
+        if ($n->type === 'offer') {
+            return; // offres : push dédié journalisé (OfferPush, D52), jamais en double
+        }
         if (! self::enabled() || ! self::appsFor($n->link, $n->type)) {
             return;
         }
@@ -89,26 +92,18 @@ class Push
         return $sent;
     }
 
-    /**
-     * Message FCM. Nouvelle demande proposée à un livreur : message « données » prioritaire (kind=call) que l'application
-     * transforme en appel entrant (sonnerie en boucle, vibration, plein écran) ; expiré au bout d'une minute.
-     */
+    /** Message FCM d'une notification in-app (les offres passent par OfferPush). */
     public static function message(InboxNotification $n, DeviceToken $t): array
     {
         $title = mb_substr($n->title, 0, 120);
         $body = $n->body ? mb_substr($n->body, 0, 240) : null;
         $data = ['id' => (string) $n->id, 'type' => $n->type, 'link' => (string) ($n->link ?? '')];
-        if ($n->type === 'offer' && $t->app === 'courier') {
-            return ['token' => $t->token, 'data' => $data + ['kind' => 'call', 'title' => $title, 'body' => (string) $body, 'ttl' => '60'],
-                'android' => ['priority' => 'HIGH', 'ttl' => '60s']];
-        }
-
         return ['token' => $t->token, 'notification' => ['title' => $title, 'body' => $body], 'data' => $data,
             'android' => ['priority' => $n->type === 'mission' ? 'HIGH' : 'NORMAL', 'notification' => ['channel_id' => 'donigo', 'color' => '#D10AA4', 'tag' => 'n'.$n->id]]];
     }
 
     /** [projet, jeton OAuth] à partir du compte de service ; jeton mis en cache 50 min. */
-    private static function credentials(): array
+    public static function credentials(): array
     {
         $i = IntegrationConfig::where('key', 'push')->first();
         $sa = json_decode($i?->secrets()['service_account'] ?? '', true);

@@ -42,6 +42,35 @@ class MarketplaceController extends Controller
         ]]);
     }
 
+    /**
+     * D52 — diagnostic d'une demande : livreurs éligibles maintenant, offres envoyées (base gps/zone) et envois push par téléphone.
+     * « fcm_accepted » = accepté par Firebase, pas une preuve d'affichage sur le téléphone.
+     */
+    public function dispatch(Request $r, string $id)
+    {
+        $q = DeliveryRequest::where('public_id', $id)->firstOrFail();
+        $offers = \App\Models\RequestOffer::where('request_id', $q->id)->with('courier.user:id,name')->orderBy('id')->get();
+        $attempts = \App\Models\PushAttempt::whereIn('request_offer_id', $offers->pluck('id'))->with('token:id,app_version,notifications_allowed,last_seen_at')->orderBy('id')->get()->groupBy('request_offer_id');
+        $eligible = $q->status === 'searching' ? Marketplace::eligible($q, Marketplace::cfg()) : [];
+        $byStatus = \App\Models\PushAttempt::whereIn('request_offer_id', $offers->pluck('id'))->selectRaw('status, count(*) n')->groupBy('status')->pluck('n', 'status');
+
+        return response()->json(['data' => [
+            'id' => $q->public_id, 'reference' => $q->reference, 'status' => $q->status, 'mode' => $q->mode, 'route' => $q->pickup_commune.' → '.$q->dropoff_commune,
+            'vehicle_type' => $q->vehicle_type, 'created_at' => $q->created_at, 'push_enabled' => \App\Support\Push::enabled(),
+            'eligible_now' => count($eligible), 'eligible_by_basis' => collect($eligible)->countBy('basis'),
+            'offers_count' => $offers->count(), 'push_by_status' => $byStatus,
+            'offers' => $offers->map(fn ($o) => [
+                'id' => $o->public_id, 'courier' => $o->courier?->user?->name, 'wave' => $o->wave, 'basis' => $o->match_basis, 'distance_m' => $o->distance_m,
+                'status' => $o->status, 'created_at' => $o->created_at, 'expires_at' => $o->expires_at, 'responded_at' => $o->responded_at,
+                'pushes' => ($attempts[$o->id] ?? collect())->map(fn ($a) => [
+                    'status' => $a->status, 'retry_count' => $a->retry_count, 'error_code' => $a->error_code, 'http_status' => $a->http_status,
+                    'fcm_accepted_at' => $a->fcm_accepted_at, 'opened_at' => $a->opened_at, 'created_at' => $a->created_at,
+                    'device' => $a->token ? ['app_version' => $a->token->app_version, 'notifications_allowed' => $a->token->notifications_allowed, 'synced_at' => $a->token->last_seen_at] : null,
+                ])->values(),
+            ]),
+        ]]);
+    }
+
     /** Crée l'entreprise « réseau plateforme » qui accueille les livreurs indépendants ; l'auteur en devient administrateur. */
     public function createNetwork(Request $r)
     {

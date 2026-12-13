@@ -45,3 +45,6 @@ Schedule::command('merchants:invoice')->monthlyOn(1, '02:13')->name('merchant-in
 
 // Place de marché (D26) : vagues d'offres, expirations, rappels des livraisons programmées.
 Schedule::call(fn () => \App\Domain\Marketplace::tick(true))->name('marketplace')->everyMinute()->withoutOverlapping(5);
+
+// D52 — push des offres : reprises (429/5xx), envois restés en file, expirations ; pas de processus permanent sur l'hébergement mutualisé.
+Schedule::call(fn () => \App\Support\OfferPush::drain(40))->name('offer-push')->everyMinute()->withoutOverlapping(2);

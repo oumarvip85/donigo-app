@@ -266,6 +266,31 @@ class CourierController extends Controller
         return response()->json(['me' => $this->me($c->fresh())]);
     }
 
+    /** D52 — push de test vers les téléphones du livreur (limité : 3 toutes les 10 minutes). */
+    public function pushTest(Request $r)
+    {
+        $c = $this->c($r);
+        if (! \App\Support\Push::enabled()) {
+            throw DomainError::rule('push_not_configured', 'Les notifications push ne sont pas encore configurées par la plateforme.');
+        }
+        $res = \App\Support\OfferPush::test($c->user_id);
+        if (! $res) {
+            throw DomainError::rule('no_device', 'Aucun téléphone inscrit aux notifications : rouvrez l\'application puis réessayez.');
+        }
+
+        return response()->json(['data' => $res, 'me' => $this->me($c->fresh())]);
+    }
+
+    /** Ouverture d'une notification d'offre (indicatif, pour le diagnostic). */
+    public function pushOpened(Request $r)
+    {
+        $c = $this->c($r);
+        $d = $r->validate(['offer_id' => 'required|string|max:64']);
+        \App\Support\OfferPush::opened($c->user_id, $d['offer_id']);
+
+        return response()->json(['ok' => true]);
+    }
+
     /** D44 — accord du livreur pour les colis des particuliers (en plus de l'autorisation de son entreprise). */
     public function requestsPreference(Request $r)
     {
@@ -516,8 +541,14 @@ class CourierController extends Controller
             'missing_documents' => collect($req)->reject(fn ($t) => $docs->where('type', $t)->whereIn('status', ['pending', 'approved'])->isNotEmpty())->values(),
             'last_decision_reason' => $c->status !== 'approved' ? $last?->reason : null,
             'receives_offers' => (bool) $c->receives_offers, 'work_zones' => array_values((array) ($c->work_zones ?? [])), 'zone_catalog' => self::WORK_ZONES,
-            'push_devices' => \App\Models\DeviceToken::where('user_id', $u->id)->where('app', 'courier')->orderByDesc('last_seen_at')->get(['last_seen_at', 'app_version', 'notifications_allowed'])
-                ->map(fn ($t) => ['synced_at' => $t->last_seen_at, 'app_version' => $t->app_version, 'notifications_allowed' => $t->notifications_allowed]),
+            'push_enabled' => \App\Support\Push::enabled(),
+            'push_devices' => \App\Models\DeviceToken::where('user_id', $u->id)->where('app', 'courier')->orderByDesc('last_seen_at')->get(['id', 'last_seen_at', 'app_version', 'notifications_allowed'])
+                ->map(function ($t) {
+                    $p = \App\Models\PushAttempt::where('device_token_id', $t->id)->latest('id')->first(['status', 'kind', 'error_code', 'updated_at']);
+
+                    return ['synced_at' => $t->last_seen_at, 'app_version' => $t->app_version, 'notifications_allowed' => $t->notifications_allowed,
+                        'last_push' => $p ? ['status' => $p->status, 'kind' => $p->kind, 'error_code' => $p->error_code, 'at' => $p->updated_at] : null];
+                }),
             'active_mission' => $active?->shipment ? ['id' => $active->shipment->public_id, 'reference' => $active->shipment->reference, 'status' => $active->shipment->status] : null,
         ];
     }

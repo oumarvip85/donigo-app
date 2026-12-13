@@ -2,29 +2,13 @@
 
 namespace Tests\Feature;
 
-use App\Models\CourierPosition;
 use App\Models\CourierProfile;
-use App\Models\DeviceToken;
 use Illuminate\Support\Facades\DB;
 
 /** D52 — un livreur connecté, alertes actives, reçoit les demandes de sa zone même application fermée ou « hors ligne ». */
 class OfferAlertsTest extends TenantTestCase
 {
     use MarketplaceSetup;
-
-    /** Livreur validé, puis hors ligne, position périmée, appareil enregistré. */
-    private function offline(string $name, array $zones = ['Cocody'], bool $device = true): array
-    {
-        [$cp, $tok] = $this->independent($name.random_int(100, 999), 5.3610, -3.9905);
-        $this->bt($tok)->postJson('/api/v1/courier/availability', ['available' => false])->assertOk()->assertJsonPath('me.available', false);
-        CourierPosition::where('courier_id', $cp->id)->update(['recorded_at' => now()->subHours(3)]);
-        $this->bt($tok)->postJson('/api/v1/courier/dispatch-preferences', ['work_zones' => $zones])->assertOk();
-        if ($device) {
-            DeviceToken::create(['user_id' => $cp->user_id, 'app' => 'courier', 'token' => 'fcm-'.uniqid(), 'platform' => 'android', 'last_seen_at' => now()]);
-        }
-
-        return [$cp->fresh(), $tok];
-    }
 
     public function test_offline_courier_with_alerts_gets_zone_offer_and_can_accept(): void
     {

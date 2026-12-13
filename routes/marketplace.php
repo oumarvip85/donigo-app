@@ -30,6 +30,8 @@ Route::prefix('courier')->group(function () {
         Route::post('documents', [Cou::class, 'uploadDocument'])->middleware('throttle:20,1,marketplace:documents');
         Route::post('availability', [Cou::class, 'availability'])->middleware('throttle:30,1,marketplace:availability');
         Route::post('dispatch-preferences', [Cou::class, 'dispatchPreferences'])->middleware('throttle:30,1,marketplace:dispatch-prefs');
+        Route::post('push-test', [Cou::class, 'pushTest'])->middleware('throttle:3,10,marketplace:push-test');
+        Route::post('push-opened', [Cou::class, 'pushOpened'])->middleware('throttle:60,1,marketplace:push-opened');
         Route::post('requests-preference', [Cou::class, 'requestsPreference'])->middleware('throttle:20,1,marketplace:requests-pref');
         Route::post('invitations/{id}', [Cou::class, 'respondInvitation'])->middleware('throttle:20,1,marketplace:c-invitations');
         Route::post('company/leave', [Cou::class, 'leaveCompany'])->middleware('throttle:5,1,marketplace:c-leave');

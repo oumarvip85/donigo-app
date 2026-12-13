@@ -47,6 +47,7 @@
       <DataTable :cols="cols" :rows="d.requests" empty-text="Aucune demande pour le moment.">
         <template #c-status="{ row }"><Badge :s="row.status" /></template>
         <template #c-shipment_status="{ row }"><Badge v-if="row.shipment_status" :s="row.shipment_status" /><span v-else>—</span></template>
+        <template #c-diag="{ row }"><Btn kind="t" sm :aria-label="'Diagnostic de diffusion ' + row.reference" @click="openDiag(row)">Diagnostic</Btn></template>
       </DataTable>
     </section>
   </template>
@@ -54,6 +55,22 @@
   <Confirm v-if="confirmSave" title="Changement sensible" :danger="false" confirm-label="Confirmer et enregistrer" :busy="busy" @close="confirmSave = false" @confirm="save">
     <p>Ces réglages s’appliquent immédiatement à toutes les demandes ouvertes et aux gains des livreurs. Le changement est journalisé.</p>
   </Confirm>
+
+  <Modal v-if="diag" :title="'Diffusion ' + (diag.reference || '')" @close="diag = null">
+    <p v-if="diagError" class="alert error">{{ diagError }}</p>
+    <div v-else-if="!diag.offers" class="muted">Chargement…</div>
+    <div v-else class="stack">
+      <p class="small" style="margin:0">{{ diag.route }} · <Badge :s="diag.status" /> · Push {{ diag.push_enabled ? 'configuré' : 'non configuré' }}</p>
+      <p class="small" style="margin:0">Éligibles maintenant (non encore sollicités) : <strong>{{ diag.eligible_now }}</strong><template v-if="diag.eligible_now"> ({{ basisText(diag.eligible_by_basis) }})</template> · Offres envoyées : <strong>{{ diag.offers_count }}</strong> · Push : {{ basisText(diag.push_by_status, PUSH) || 'aucun' }}</p>
+      <p class="small muted" style="margin:0">« Accepté par FCM » signifie transmis à Google, pas affiché sur le téléphone. « Zone » : position non récente, proximité non vérifiée.</p>
+      <DataTable :cols="diagCols" :rows="diag.offers" empty-text="Aucune offre envoyée.">
+        <template #c-status="{ row }"><Badge :s="row.status" /></template>
+        <template #c-pushes="{ row }"><span v-if="!row.pushes.length" class="muted">Aucun téléphone inscrit</span>
+          <span v-for="(p, i) in row.pushes" :key="i" class="small" style="display:block">{{ PUSH[p.status] || p.status }}<template v-if="p.error_code"> · {{ p.error_code }}</template><template v-if="p.retry_count"> · {{ p.retry_count }} reprise(s)</template><template v-if="p.opened_at"> · ouverte {{ fmt.dt(p.opened_at) }}</template><template v-if="p.device"> · app {{ p.device.app_version || '?' }}<template v-if="p.device.notifications_allowed === false"> · notifications refusées</template></template></span></template>
+      </DataTable>
+    </div>
+    <template #foot><Btn kind="o" @click="diag = null">Fermer</Btn><Btn kind="p" @click="openDiag(diag)">Actualiser</Btn></template>
+  </Modal>
 
   <Modal v-if="net" title="Créer le réseau plateforme" @close="net = null">
     <form class="stack" @submit.prevent="createNet">
@@ -80,7 +97,20 @@ const cols = [
   { key: 'reference', label: 'Réf.' }, { key: 'created_at', label: 'Créée', fmt: (x) => fmt.dt(x) }, { key: 'mode', label: 'Type', fmt: (x) => (x === 'scheduled' ? 'Réservation' : 'Immédiate') },
   { key: 'route', label: 'Trajet' }, { key: 'proposed_price_xof', label: 'Proposé', right: true, fmt: (x) => fmt.xof(x) }, { key: 'agreed_price_xof', label: 'Convenu', right: true, fmt: (x) => (x ? fmt.xof(x) : '—') },
   { key: 'payment_mode', label: 'Paiement', fmt: (x) => MODES[x] || x }, { key: 'offers', label: 'Offres', right: true }, { key: 'status', label: 'Demande' }, { key: 'shipment_status', label: 'Livraison' },
+  { key: 'diag', label: '' },
 ];
+const PUSH = { queued: 'En file', sending: 'Envoi', fcm_accepted: 'Accepté par FCM', retry_wait: 'Nouvel essai prévu', failed_permanent: 'Échec', expired: 'Expiré', gps: 'GPS', zone: 'Zone' };
+const diagCols = [
+  { key: 'courier', label: 'Livreur' }, { key: 'basis', label: 'Base', fmt: (x) => PUSH[x] || '—' }, { key: 'distance_m', label: 'Distance', right: true, fmt: (x) => (x === null ? 'non vérifiée' : (x / 1000).toLocaleString('fr-FR', { maximumFractionDigits: 1 }) + ' km') },
+  { key: 'created_at', label: 'Envoyée', fmt: (x) => fmt.dt(x) }, { key: 'status', label: 'Offre' }, { key: 'pushes', label: 'Push par téléphone' },
+];
+const diag = ref(null), diagError = ref('');
+const basisText = (o, labels = PUSH) => Object.entries(o || {}).map(([k, n]) => (labels[k] || k) + ' ' + n).join(' · ');
+async function openDiag(row) {
+  diagError.value = '';
+  diag.value = { reference: row.reference, id: row.id };
+  try { diag.value = (await get('/platform/marketplace/requests/' + row.id + '/dispatch')).data; } catch (e) { diagError.value = e.message; }
+}
 const todayTotal = computed(() => Object.values(d.value?.today || {}).reduce((a, n) => a + Number(n), 0));
 function apply(x) {
   d.value = x;

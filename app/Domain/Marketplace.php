@@ -16,6 +16,7 @@ use App\Support\Platform;
 use App\Support\Settings;
 use App\Support\Tenant;
 use Illuminate\Support\Facades\Cache;
+use App\Support\OfferPush;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 
@@ -167,12 +168,13 @@ class Marketplace
             // diffusion à tous les livreurs disponibles du rayon, du plus proche au plus éloigné (ordre d'envoi des notifications)
             $picked = collect(self::eligible($r, $cfg))->filter(fn ($c) => $c['distance_m'] === null ? $c['zone_match'] : $c['distance_m'] <= $radius);
             foreach ($picked as $c) {
-                RequestOffer::create(['request_id' => $r->id, 'courier_id' => $c['courier']->id, 'wave' => $r->wave + 1, 'distance_m' => $c['distance_m'], 'match_basis' => $c['basis'], 'status' => 'sent',
+                $offer = RequestOffer::create(['request_id' => $r->id, 'courier_id' => $c['courier']->id, 'wave' => $r->wave + 1, 'distance_m' => $c['distance_m'], 'match_basis' => $c['basis'], 'status' => 'sent',
                     'expires_at' => now()->addSeconds((int) ($r->mode === 'scheduled' ? max((int) $cfg['offer_ttl_seconds'], 600) : $cfg['offer_ttl_seconds']))]);
                 if ($c['courier']->user) {
                     Tenant::notifyUser($c['courier']->user, 'offer', ($r->mode === 'scheduled' ? 'Réservation proposée : ' : 'Nouvelle demande : ').$r->pickup_commune.' → '.$r->dropoff_commune,
                         null, number_format($r->proposed_price_xof, 0, ',', ' ').' F CFA');
                 }
+                OfferPush::enqueue($offer->setRelation('courier', $c['courier']));
             }
             $r->update(['wave' => $r->wave + 1, 'next_wave_at' => now()->addSeconds((int) $cfg['wave_seconds'])]);
 

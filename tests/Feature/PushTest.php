@@ -47,7 +47,10 @@ class PushTest extends TenantTestCase
         IntegrationConfig::where('key', 'push')->firstOrFail()->update(['provider' => 'firebase', 'status' => 'active', 'public_config' => ['project_id' => 'donigo-test'],
             'secret' => json_encode(['service_account' => json_encode(['type' => 'service_account', 'project_id' => 'donigo-test', 'client_email' => 'sa@donigo-test.iam.gserviceaccount.com', 'private_key' => $pem])])]);
         Cache::forget('push:enabled');
-        Tenant::notifyUser($user, 'offer', 'Nouvelle mission DEM-1', null, 'Cocody → Plateau');
+        // Offres : jamais par la boîte de réception (push dédié journalisé, D52).
+        Tenant::notifyUser($user, 'offer', 'Nouvelle demande DEM-0');
+        Bus::assertNotDispatched(SendPush::class);
+        Tenant::notifyUser($user, 'mission', 'Nouvelle mission DEM-1', null, 'Cocody → Plateau');
         Bus::assertDispatchedAfterResponse(SendPush::class);
         // Notification de l'application expéditeur : pas de téléphone expéditeur enregistré → rien.
         Bus::fake([SendPush::class]);
@@ -62,9 +65,7 @@ class PushTest extends TenantTestCase
         ]);
         $n = InboxNotification::where('title', 'Nouvelle mission DEM-1')->firstOrFail();
         $this->assertSame(1, Push::send($n));
-        // Nouvelle demande au livreur : message « données » (appel entrant), sans notification système.
-        Http::assertSent(fn ($r) => str_contains($r->url(), '/v1/projects/donigo-test/messages:send') && $r['message']['data']['kind'] === 'call'
-            && $r['message']['data']['title'] === 'Nouvelle mission DEM-1' && ! isset($r['message']['notification'])
+        Http::assertSent(fn ($r) => str_contains($r->url(), '/v1/projects/donigo-test/messages:send') && $r['message']['notification']['title'] === 'Nouvelle mission DEM-1'
             && $r['message']['android']['priority'] === 'HIGH' && $r->hasHeader('Authorization', 'Bearer ya29.test'));
         $other = InboxNotification::create(['user_id' => $user->id, 'type' => 'mission', 'title' => 'Course annulée']);
         $msg = Push::message($other, DeviceToken::firstOrFail());
