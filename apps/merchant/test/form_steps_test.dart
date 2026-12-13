@@ -147,6 +147,7 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('Réexpédier • 3/3'), findsOneWidget);
     expect(find.text('EXPÉDITEUR'), findsOneWidget);
+    expect(t.widget<Scaffold>(find.byType(Scaffold).first).backgroundColor, Colors.white);
     final price = t.widget<TextField>(find.descendant(of: find.byType(PriceBox), matching: find.byType(TextField)));
     expect(price.controller!.text, '');
     expect(price.decoration!.hintText, 'Entrez votre prix');

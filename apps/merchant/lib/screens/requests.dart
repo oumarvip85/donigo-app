@@ -1325,7 +1325,10 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
         if (!did) prev();
       },
       child: Scaffold(
+        backgroundColor: Colors.white,
         appBar: AppBar(
+          backgroundColor: Colors.white,
+          surfaceTintColor: Colors.white,
           centerTitle: true,
           title: Text(cfg == null ? title : '$title • ${step + 1}/3', style: const TextStyle(fontWeight: FontWeight.w800)),
           leading: IconButton(tooltip: 'Retour', icon: const Icon(Icons.arrow_back), onPressed: prev),
