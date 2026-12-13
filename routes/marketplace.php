@@ -52,6 +52,7 @@ Route::prefix('sender')->middleware('token:sender')->group(function () {
     Route::get('geo/place', [Geo::class, 'place'])->middleware('throttle:60,1,marketplace:s-geo-place');
     Route::get('geo/reverse', [Geo::class, 'reverse'])->middleware('throttle:60,1,marketplace:s-geo-rev');
     Route::get('geo/route', [Geo::class, 'route'])->middleware('throttle:30,1,marketplace:s-geo-route');
+    Route::get('quote', [Snd::class, 'quote'])->middleware('throttle:60,1,marketplace:s-quote');
     Route::get('requests', [Snd::class, 'index'])->middleware('throttle:120,1,marketplace:requests');
     Route::post('requests', [Snd::class, 'store'])->middleware('throttle:20,1,marketplace:requests');
     Route::get('requests/{id}', [Snd::class, 'show'])->middleware('throttle:120,1,marketplace:requests-id');

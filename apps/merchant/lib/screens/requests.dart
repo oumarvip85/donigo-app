@@ -283,6 +283,9 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
   String? category;
   double? dLat, dLng;
   double? lat, lng;
+  Map? quote; // D50 : distance du trajet et prix minimum du palier
+  String? _quoteKey;
+  bool _autoPrice = false; // prix encore celui prérempli (suit un changement d'adresse)
   int? accuracy;
   DateTime? when;
   Map<String, String> fields = {};
@@ -457,6 +460,8 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
 
   Future<void> submit() async {
     if (c['price']!.text.trim().isEmpty) return setState(() => fields = {'proposed_price_xof': 'Proposez un prix.'});
+    final typed = int.tryParse(c['price']!.text.replaceAll(RegExp(r'\D'), '')) ?? 0;
+    if (minPrice > 0 && typed < minPrice) return setState(() => fields = {'proposed_price_xof': 'Minimum pour ce trajet : ${Fmt.xof(minPrice)}.'});
     if (later && when == null) return setState(() => err = 'Choisissez la date et l’heure de collecte.');
     final api = context.session.api;
     setState(() {
@@ -546,6 +551,35 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
       fields = {};
       step++;
     });
+    if (step == 2) _loadQuote();
+  }
+
+  /// Prix minimum du trajet (palier de distance), jamais sous le minimum général.
+  int get minPrice {
+    final a = (cfg?['min_price_xof'] as num?)?.toInt() ?? 0, b = (quote?['min_price_xof'] as num?)?.toInt() ?? 0;
+    return a > b ? a : b;
+  }
+
+  /// Devis : préremplit le prix avec le minimum du palier (1–5 km : 800, 6–10 : 1 000, 11–20 : 1 500, 21 et plus : 2 000).
+  Future<void> _loadQuote() async {
+    if (lat == null || lng == null || dLat == null || dLng == null) return;
+    final key = '$lat,$lng>$dLat,$dLng';
+    if (key == _quoteKey && quote != null) return;
+    try {
+      final r = await context.session.api.get('/sender/quote', {'pickup_lat': '$lat', 'pickup_lng': '$lng', 'dropoff_lat': '$dLat', 'dropoff_lng': '$dLng'}) as Map;
+      if (!mounted) return;
+      setState(() {
+        quote = r['data'] as Map;
+        _quoteKey = key;
+        final cur = int.tryParse(c['price']!.text.replaceAll(RegExp(r'\D'), ''));
+        if (cur == null || cur < minPrice || _autoPrice) {
+          c['price']!.text = '$minPrice';
+          _autoPrice = true;
+        }
+      });
+    } catch (_) {
+      // devis indisponible : le serveur contrôle le minimum à l'envoi
+    }
   }
 
   void prev() => step == 0 ? back(context, '/expedier') : setState(() => (step--, err = null));
@@ -885,8 +919,10 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
 
   void _stepPrice(int delta) {
     final cur = int.tryParse(c['price']!.text.replaceAll(RegExp(r'\D'), '')) ?? 0;
-    final min = (cfg?['min_price_xof'] as num?)?.toInt() ?? 0;
-    setState(() => c['price']!.text = '${stepPrice(cur, delta, min)}');
+    setState(() {
+      c['price']!.text = '${stepPrice(cur < minPrice ? minPrice : cur, delta, minPrice)}';
+      _autoPrice = false;
+    });
   }
 
   List<Widget> _step2() {
@@ -909,9 +945,12 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
               required: true,
               keyboard: TextInputType.number,
               formatters: [FilteringTextInputFormatter.digitsOnly],
-              help: cfg!['min_price_xof'] != null
-                  ? 'Minimum ${Fmt.xof(cfg!['min_price_xof'])}. − / + : 100 F CFA. Un livreur peut accepter ou proposer un autre prix.'
-                  : '− / + : 100 F CFA. Un livreur peut accepter ou proposer un autre prix.',
+              help: [
+                if (quote?['distance_m'] != null) 'Trajet ~${_dist(quote!['distance_m'] as num)}${quote!['distance_source'] == 'crow' ? ' à vol d’oiseau' : ''}',
+                if (minPrice > 0) 'minimum ${Fmt.xof(minPrice)}, vous pouvez augmenter',
+                '− / + : 100 F CFA',
+              ].join(' · '),
+              onChanged: (_) => _autoPrice = false,
               error: fields['proposed_price_xof'],
             ),
           ),

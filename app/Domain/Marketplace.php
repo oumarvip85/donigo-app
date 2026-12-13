@@ -53,14 +53,73 @@ class Marketplace
         return $cfg;
     }
 
+    /**
+     * Distance du trajet (D50) : distance routière du service cartographique, sinon à vol d'oiseau ; mise en cache 30 min
+     * pour que le devis affiché et le contrôle à l'envoi donnent le même résultat.
+     */
+    public static function tripDistance(?float $fLat, ?float $fLng, ?float $tLat, ?float $tLng): ?array
+    {
+        if ($fLat === null || $fLng === null || $tLat === null || $tLng === null) {
+            return null;
+        }
+        $k = 'mk:trip:'.round($fLat, 5).','.round($fLng, 5).'>'.round($tLat, 5).','.round($tLng, 5);
+
+        return Cache::remember($k, 1800, function () use ($fLat, $fLng, $tLat, $tLng) {
+            try {
+                $r = \App\Support\Geo::route($fLat, $fLng, $tLat, $tLng);
+                if (($r['distance_m'] ?? 0) > 0) {
+                    return ['distance_m' => (int) $r['distance_m'], 'source' => 'road'];
+                }
+            } catch (\Throwable) {
+                // service cartographique indisponible ou non configuré : distance à vol d'oiseau
+            }
+
+            return ['distance_m' => (int) round(Dispatch::haversine($fLat, $fLng, $tLat, $tLng)), 'source' => 'crow'];
+        });
+    }
+
+    /** Prix minimum par palier de distance (km arrondi : 1–5 km, 6–10, 11–20, 21 et plus), jamais sous le minimum général. */
+    public static function minPriceFor(?int $distanceM): int
+    {
+        $cfg = self::cfg();
+        $min = (int) ($cfg['min_price_xof'] ?? 0);
+        if ($distanceM === null) {
+            return $min;
+        }
+        $km = max(1, (int) round($distanceM / 1000));
+        foreach ($cfg['distance_min_prices'] as $t) {
+            if ($t['max_km'] === null || $km <= (int) $t['max_km']) {
+                return max($min, (int) $t['price_xof']);
+            }
+        }
+
+        return $min;
+    }
+
+    public static function quote(?float $fLat, ?float $fLng, ?float $tLat, ?float $tLng): array
+    {
+        $trip = self::tripDistance($fLat, $fLng, $tLat, $tLng);
+
+        return ['distance_m' => $trip['distance_m'] ?? null, 'distance_source' => $trip['source'] ?? null, 'min_price_xof' => self::minPriceFor($trip['distance_m'] ?? null), 'step_xof' => 100,
+            'tiers' => self::cfg()['distance_min_prices']];
+    }
+
+    private static function assertMinimum(int $price, int $min): void
+    {
+        if ($min && $price < $min) {
+            throw DomainError::rule('price_too_low', 'Prix minimum pour ce trajet : '.number_format($min, 0, ',', ' ').' F CFA.');
+        }
+    }
+
     public static function create(User $sender, string $ownerType, int $ownerId, array $d): DeliveryRequest
     {
         $cfg = self::assertOpen();
+        $q = self::quote(isset($d['pickup_lat']) ? (float) $d['pickup_lat'] : null, isset($d['pickup_lng']) ? (float) $d['pickup_lng'] : null,
+            isset($d['dropoff_lat']) ? (float) $d['dropoff_lat'] : null, isset($d['dropoff_lng']) ? (float) $d['dropoff_lng'] : null);
+        self::assertMinimum((int) $d['proposed_price_xof'], $q['min_price_xof']);
+        $d += ['trip_distance_m' => $q['distance_m'], 'trip_distance_source' => $q['distance_source'], 'min_price_xof' => $q['min_price_xof'] ?: null];
         if ($d['payment_mode'] === 'prepaid' && ! IntegrationConfig::where('key', 'payments.aggregator')->where('status', 'active')->exists()) {
             throw DomainError::rule('payment_unavailable', 'Le paiement avant expédition n\'est pas encore disponible : choisissez un paiement en espèces.');
-        }
-        if ($cfg['min_price_xof'] && $d['proposed_price_xof'] < $cfg['min_price_xof']) {
-            throw DomainError::rule('price_too_low', 'Prix minimum : '.number_format($cfg['min_price_xof'], 0, ',', ' ').' F CFA.');
         }
         $scheduled = ($d['scheduled_at'] ?? null) ? \Carbon\Carbon::parse($d['scheduled_at']) : null;
         if ($scheduled && $scheduled->lt(now()->addMinutes((int) $cfg['booking_min_minutes']))) {
@@ -298,9 +357,7 @@ class Marketplace
             if ($price === (int) $r->proposed_price_xof && $r->status === 'searching') {
                 throw DomainError::rule('price_unchanged', 'Choisissez un prix différent du prix actuel.');
             }
-            if ($cfg['min_price_xof'] && $price < $cfg['min_price_xof']) {
-                throw DomainError::rule('price_too_low', 'Prix minimum : '.number_format($cfg['min_price_xof'], 0, ',', ' ').' F CFA.');
-            }
+            self::assertMinimum($price, max((int) $r->min_price_xof, (int) ($cfg['min_price_xof'] ?? 0)));
             $before = $r->proposed_price_xof;
             $extra = [];
             if ($r->status === 'expired') { // relance : nouvelle recherche complète

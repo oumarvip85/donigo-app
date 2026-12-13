@@ -165,6 +165,32 @@ class MarketplaceTest extends TenantTestCase
         $this->bt($stok)->postJson("/api/v1/sender/requests/$id2/cancel", ['reason' => 'Plus besoin'])->assertOk()->assertJsonPath('data.status', 'cancelled');
     }
 
+    /** D50 : prix minimum par palier de distance (1–5 km : 800, 6–10 : 1000, 11–20 : 1500, 21 et plus : 2000), contrôlé à l'envoi et au changement de prix. */
+    public function test_distance_minimum_price_tiers(): void
+    {
+        $this->network();
+        $this->settings(['min_price_xof' => null]);
+        [$stok] = $this->sender();
+        $p = self::PICKUP;
+        // sans service cartographique configuré : distance à vol d'oiseau
+        $q = fn (float $lat, float $lng) => $this->bt($stok)->getJson('/api/v1/sender/quote?'.http_build_query(['pickup_lat' => $p['lat'], 'pickup_lng' => $p['lng'], 'dropoff_lat' => $lat, 'dropoff_lng' => $lng]))->assertOk()->json('data');
+        foreach ([[0.003, 800], [0.036, 800], [0.063, 1000], [0.13, 1500], [0.25, 2000]] as [$dLat, $min]) {
+            $d = $q($p['lat'] - $dLat, $p['lng']);
+            $this->assertSame($min, $d['min_price_xof'], round($d['distance_m'] / 1000, 1).' km');
+            $this->assertSame('crow', $d['distance_source']);
+        }
+        $this->bt($stok)->getJson('/api/v1/sender/quote?pickup_lat=48.8&pickup_lng=2.3&dropoff_lat=5.3&dropoff_lng=-4')->assertStatus(422);
+
+        // ~14 km : minimum 1 500 F CFA à l'envoi, mémorisé sur la demande, appliqué aux baisses
+        $far = ['dropoff_lat' => $p['lat'] - 0.13, 'dropoff_lng' => $p['lng']];
+        $this->bt($stok)->postJson('/api/v1/sender/requests', $this->payload($far + ['proposed_price_xof' => 1400]))->assertStatus(422)->assertJsonPath('error.code', 'price_too_low');
+        $id = $this->bt($stok)->postJson('/api/v1/sender/requests', $this->payload($far + ['proposed_price_xof' => 1500]))->assertCreated()
+            ->assertJsonPath('data.min_price_xof', 1500)->assertJsonPath('data.trip_distance_source', 'crow')->json('data.id');
+        $this->bt($stok)->postJson("/api/v1/sender/requests/$id/raise", ['price_xof' => 1700])->assertOk();
+        $this->bt($stok)->postJson("/api/v1/sender/requests/$id/raise", ['price_xof' => 1400])->assertStatus(422)->assertJsonPath('error.code', 'price_too_low');
+        $this->bt($stok)->postJson("/api/v1/sender/requests/$id/raise", ['price_xof' => 1500])->assertOk()->assertJsonPath('data.proposed_price_xof', 1500);
+    }
+
     public function test_scheduled_booking_and_reminders(): void
     {
         $this->network();

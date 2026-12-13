@@ -67,6 +67,15 @@ class SenderController extends Controller
         ]]);
     }
 
+    /** Devis avant envoi : distance du trajet et prix minimum du palier (D50) ; le champ prix est prérempli avec ce minimum. */
+    public function quote(Request $r)
+    {
+        $v = $r->validate(['pickup_lat' => 'required|numeric|between:4.2,10.8', 'pickup_lng' => 'required|numeric|between:-8.7,-2.4', 'dropoff_lat' => 'required|numeric|between:4.2,10.8', 'dropoff_lng' => 'required|numeric|between:-8.7,-2.4'],
+            array_fill_keys(['pickup_lat.between', 'pickup_lng.between', 'dropoff_lat.between', 'dropoff_lng.between'], 'Adresse hors de Côte d\'Ivoire : le service n\'est disponible qu\'en Côte d\'Ivoire.'));
+
+        return response()->json(['data' => Marketplace::quote((float) $v['pickup_lat'], (float) $v['pickup_lng'], (float) $v['dropoff_lat'], (float) $v['dropoff_lng'])]);
+    }
+
     public function store(Request $r)
     {
         $d = $r->validate([
@@ -294,7 +303,8 @@ class SenderController extends Controller
             'parcel' => ['size' => $q->parcel_size, 'description' => $q->parcel_description, 'weight_g' => $q->weight_g, 'fragile' => $q->fragile],
             'proposed_price_xof' => $q->proposed_price_xof, 'agreed_price_xof' => $q->agreed_price_xof, 'payment_mode' => $q->payment_mode,
             'search' => $q->status === 'searching' ? ['wave' => $q->wave, 'couriers_contacted' => $offers->count(), 'declined' => $offers->where('status', 'declined')->count(), 'expires_at' => $q->expires_at, 'started_at' => $q->created_at] : null,
-            'counters' => $counters, 'price_locked' => count($counters) > 0, 'price_step_xof' => 100, 'min_price_xof' => Marketplace::cfg()['min_price_xof'], 'courier' => $courier, 'cancel_reason' => $q->cancel_reason,
+            'counters' => $counters, 'price_locked' => count($counters) > 0, 'price_step_xof' => 100, 'min_price_xof' => max((int) $q->min_price_xof, (int) (Marketplace::cfg()['min_price_xof'] ?? 0)) ?: null,
+            'trip_distance_m' => $q->trip_distance_m, 'trip_distance_source' => $q->trip_distance_source, 'courier' => $courier, 'cancel_reason' => $q->cancel_reason,
             'content' => ['category' => $q->content_category, 'category_label' => self::CATEGORIES[$q->content_category] ?? null, 'declared_value_xof' => $q->declared_value_xof],
             'delivery_code' => $q->delivery_code && (! $s || ! in_array($s->status, ['DELIVERED', 'CANCELLED', 'RETURNED'], true)) ? Crypt::decryptString($q->delivery_code) : null,
             'delivery_code_required' => (bool) $q->delivery_code,
