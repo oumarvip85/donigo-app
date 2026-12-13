@@ -277,6 +277,9 @@ class Marketplace
         return DB::transaction(function () use ($offer, $c, $action, $price) {
             $r = DeliveryRequest::lockForUpdate()->find($offer->request_id);
             $o = RequestOffer::lockForUpdate()->find($offer->id);
+            if ($action === 'accept' && $o->status === 'accepted') {
+                return $r; // répétition après coupure réseau : même résultat que la première acceptation, aucune double affectation
+            }
             if ($r->status !== 'searching') {
                 throw DomainError::conflict('request_closed', $r->status === 'matched' ? 'Un autre livreur a déjà pris cette demande.' : 'Demande clôturée.');
             }

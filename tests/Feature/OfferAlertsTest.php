@@ -72,4 +72,27 @@ class OfferAlertsTest extends TenantTestCase
         $this->bt($tok)->postJson('/api/v1/courier/dispatch-preferences', ['receives_offers' => 'peut-être'])->assertStatus(422);
         $this->assertTrue((bool) CourierProfile::where('user_id', \App\Models\User::where('first_name', 'like', 'Pref%')->value('id'))->value('receives_offers'));
     }
+
+    /** T26/T30 : deux livreurs hors ligne de la même zone sont alertés ; un seul gagne, l'autre est refusé. */
+    public function test_two_couriers_same_zone_single_winner(): void
+    {
+        $this->network();
+        $this->settings();
+        [, $a] = $this->offline('Une');
+        [, $b] = $this->offline('Deux');
+        [$stok] = $this->sender();
+        $this->bt($stok)->postJson('/api/v1/sender/requests', $this->payload())->assertCreated();
+        $oa = $this->bt($a)->getJson('/api/v1/courier/offers')->json('data.0.id');
+        $ob = $this->bt($b)->getJson('/api/v1/courier/offers')->json('data.0.id');
+        $this->assertNotNull($oa);
+        $this->assertNotNull($ob);
+        $this->bt($a)->postJson('/api/v1/courier/offers/'.$oa, ['action' => 'accept'])->assertOk();
+        $r = $this->bt($b)->postJson('/api/v1/courier/offers/'.$ob, ['action' => 'accept']);
+        $r->assertStatus(409)->assertJsonPath('error.code', 'request_closed');
+        $this->assertSame([], $this->bt($b)->getJson('/api/v1/courier/offers')->json('data'));
+        // répétition par le gagnant (délai réseau) : même mission, aucune seconde affectation
+        $m = \App\Models\Shipment::latest('id')->value('public_id');
+        $this->bt($a)->postJson('/api/v1/courier/offers/'.$oa, ['action' => 'accept'])->assertOk()->assertJsonPath('mission', $m);
+        $this->assertSame(1, \App\Models\Assignment::whereNotNull('active_shipment_id')->count());
+    }
 }
