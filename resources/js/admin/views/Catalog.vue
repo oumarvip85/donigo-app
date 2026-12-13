@@ -28,7 +28,7 @@
       <Field v-model="v.parcel_size" label="Taille de colis par défaut" :options="Object.entries(SIZES).map(([value, label]) => ({ value, label }))" required :error="errors.parcel_size" />
       <Field v-model="v.sort" label="Ordre d'affichage" type="number" min="0" :error="errors.sort" />
     </div>
-    <div class="field"><label>Image du véhicule (PNG, JPG ou WebP, 64 à 2048 px, 2 Mo max.)<span v-if="!v.image_url"> *</span></label>
+    <div class="field"><label>Image du véhicule, orientée vers la gauche, fond transparent conseillé (PNG, JPG ou WebP, 64 à 2048 px, 2 Mo max.)<span v-if="!v.image_url"> *</span></label>
       <div class="row" style="gap:12px;align-items:center">
         <img v-if="preview || v.image_url" :src="preview || v.image_url" alt="" width="72" height="72" style="object-fit:contain;border:1px solid var(--border);border-radius:8px" />
         <input type="file" accept="image/png,image/jpeg,image/webp" @change="pick" />

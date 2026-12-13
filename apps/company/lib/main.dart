@@ -7,6 +7,7 @@ import 'core/api.dart';
 import 'core/push.dart';
 import 'core/session.dart';
 import 'core/theme.dart';
+import 'core/vehicles.dart';
 import 'router.dart';
 import 'screens/account.dart';
 
@@ -58,6 +59,7 @@ class _DonigoEntrepriseState extends State<DonigoEntreprise> {
     if (ready && !registered) {
       registered = true;
       Push.register(s.api, Session.t('/devices'));
+      VehicleCatalog.load(s.api);
     } else if (!ready && s.stage == Stage.out) {
       registered = false;
     }

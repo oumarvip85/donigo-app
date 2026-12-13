@@ -9,6 +9,95 @@ import '../core/ui.dart';
 import '../router.dart';
 import 'company.dart';
 
+/// D51 : véhicules du tableau de bord (image + libellé) ; le véhicule actuel reste affiché s'il a été retiré du catalogue.
+List<Map> vehicleChoices(Map me) {
+  final list = ((me['vehicle_types'] as List?) ?? const []).whereType<Map>().toList();
+  final cur = me['vehicle'];
+  if (cur != null && !list.any((v) => v['value'] == cur)) list.add({'value': cur, 'label': (me['vehicles'] as Map?)?[cur] ?? cur, 'image_url': null});
+  return list;
+}
+
+/// Choix du véhicule par image (catalogue du super administrateur).
+class VehiclePicker extends StatelessWidget {
+  const VehiclePicker({super.key, required this.types, required this.value, required this.onChanged, this.error});
+  final List<Map> types;
+  final String? value;
+  final String? error;
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      const Padding(
+        padding: EdgeInsets.only(bottom: 8),
+        child: Text('Véhicule *', style: TextStyle(fontWeight: FontWeight.w700)),
+      ),
+      if (types.isEmpty) const Text('Aucun type de véhicule disponible pour le moment.', style: TextStyle(color: C.muted)),
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          for (final v in types)
+            Semantics(
+              button: true,
+              selected: value == v['value'],
+              label: '${v['label']}',
+              child: InkWell(
+                borderRadius: BorderRadius.circular(14),
+                onTap: () => onChanged('${v['value']}'),
+                child: Container(
+                  width: 96,
+                  padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
+                  decoration: BoxDecoration(
+                    color: value == v['value'] ? C.primarySoft : C.surface,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: value == v['value'] ? C.primary : C.border, width: value == v['value'] ? 2 : 1),
+                  ),
+                  child: Column(
+                    children: [
+                      VehicleImage(v['image_url'] as String?, size: 44),
+                      const SizedBox(height: 4),
+                      Text(
+                        '${v['label']}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+      if (error != null)
+        Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Text(error!, style: const TextStyle(color: C.error, fontSize: 12.5)),
+        ),
+    ],
+  );
+}
+
+/// Image du véhicule venant du tableau de bord ; pictogramme neutre si absente ou hors ligne.
+class VehicleImage extends StatelessWidget {
+  const VehicleImage(this.url, {super.key, this.size = 44});
+  final String? url;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final fallback = SizedBox(
+      width: size,
+      height: size,
+      child: Icon(Icons.local_shipping_outlined, size: size * .6, color: C.muted),
+    );
+    if (url == null) return fallback;
+    return Image.network(url!, width: size, height: size, fit: BoxFit.contain, excludeFromSemantics: true, errorBuilder: (_, _, _) => fallback);
+  }
+}
+
 const docStatus = {'pending': ('En vérification', Tone.info), 'approved': ('Validée', Tone.success), 'rejected': ('Refusée', Tone.error), 'correction': ('À refaire', Tone.warn)};
 
 /// Compte : identité, dossier, réservations, notifications, déconnexion.
@@ -192,14 +281,7 @@ class _DossierScreenState extends State<DossierScreen> {
             title: 'Véhicule et zone',
             icon: Icons.two_wheeler,
             children: [
-              Select<String>(
-                'Véhicule',
-                items: ((me['vehicles'] as Map?) ?? {}).map((k, v) => MapEntry('$k', '$v')),
-                value: vehicle,
-                required: true,
-                error: fields['vehicle'],
-                onChanged: (v) => setState(() => vehicle = v),
-              ),
+              VehiclePicker(types: vehicleChoices(me), value: vehicle, error: fields['vehicle'], onChanged: (v) => setState(() => vehicle = v)),
               Field('Zone habituelle (commune)', controller: zone, required: true, hint: 'Ex. Cocody', error: fields['zone']),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,

@@ -12,6 +12,7 @@ import '../core/files.dart';
 import '../core/geo.dart';
 import '../core/theme.dart';
 import '../core/ui.dart';
+import '../core/vehicles.dart';
 import '../router.dart';
 import 'sender.dart';
 
@@ -278,7 +279,7 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
   String size = 'small', pay = 'cash_delivery';
   bool fragile = false, later = false, busy = false, locating = false, code = false, remember = false;
   int step = 0;
-  String? vehicle = 'moto';
+  String? vehicle;
   GeoConfig? geo;
   String? category;
   double? dLat, dLng;
@@ -312,6 +313,7 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
         final a = ((await api.get('/sender/addresses')) as Map)['data'] as List;
         home = a.cast<Map?>().firstWhere((x) => x?['is_default'] == true, orElse: () => null);
       }
+      VehicleCatalog.load(api);
       setState(() {
         cfg = r['data'] as Map;
         loadErr = null;
@@ -338,6 +340,8 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
           category = (prev['content'] as Map?)?['category'] as String?;
           code = prev['delivery_code_required'] == true;
         }
+        // uniquement les véhicules du tableau de bord : premier de la liste par défaut
+        if (!_vehicles.any((v) => v['value'] == vehicle)) vehicle = _vehicles.isEmpty ? null : '${(_vehicles.first as Map)['value']}';
       });
       if (prev == null) autoLocate(home);
     } catch (e) {
@@ -530,7 +534,6 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
 
   Widget _section(String t) => Padding(padding: const EdgeInsets.only(top: 8), child: H(t));
 
-  static const _vehImg = {'bike': 'assets/vehicles/bike.png', 'moto': 'assets/vehicles/moto.png', 'car': 'assets/vehicles/car.png', 'van': 'assets/vehicles/van.png'};
   List get _vehicles => (cfg?['vehicles'] as List?) ?? const [];
   String get _vehLabel => '${_vehicles.cast<Map?>().firstWhere((v) => v?['value'] == vehicle, orElse: () => null)?['label'] ?? ''}';
   String get _recipientPhone => '+225${c['recipient_phone']!.text.replaceAll(RegExp(r'\D'), '')}';
@@ -554,19 +557,19 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
     if (step == 2) _loadQuote();
   }
 
-  /// Prix minimum du trajet (palier de distance), jamais sous le minimum général.
+  /// Prix minimum du trajet (règle du tableau de bord pour la distance et le véhicule), jamais sous le minimum général.
   int get minPrice {
     final a = (cfg?['min_price_xof'] as num?)?.toInt() ?? 0, b = (quote?['min_price_xof'] as num?)?.toInt() ?? 0;
     return a > b ? a : b;
   }
 
-  /// Devis : préremplit le prix avec le minimum du palier (1–5 km : 800, 6–10 : 1 000, 11–20 : 1 500, 21 et plus : 2 000).
+  /// Devis : préremplit le prix avec le minimum fixé par le super administrateur pour la distance et le véhicule choisi.
   Future<void> _loadQuote() async {
     if (lat == null || lng == null || dLat == null || dLng == null) return;
-    final key = '$lat,$lng>$dLat,$dLng';
+    final key = '$lat,$lng>$dLat,$dLng|$vehicle';
     if (key == _quoteKey && quote != null) return;
     try {
-      final r = await context.session.api.get('/sender/quote', {'pickup_lat': '$lat', 'pickup_lng': '$lng', 'dropoff_lat': '$dLat', 'dropoff_lng': '$dLng'}) as Map;
+      final r = await context.session.api.get('/sender/quote', {'pickup_lat': '$lat', 'pickup_lng': '$lng', 'dropoff_lat': '$dLat', 'dropoff_lng': '$dLng', 'vehicle_type': vehicle}) as Map;
       if (!mounted) return;
       setState(() {
         quote = r['data'] as Map;
@@ -617,7 +620,7 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
     if (ok == true) setState(() => (c['pickup_contact']!.text = n.text.trim(), c['pickup_phone']!.text = t.text.trim()));
   }
 
-  /// Carte véhicule au format 16:9 : illustration 3D et libellé, sélection en magenta.
+  /// Carte véhicule au format 16:9 : image du tableau de bord et libellé, sélection en magenta.
   Widget _vehicleCard(Map v) {
     final sel = vehicle == v['value'];
     return Padding(
@@ -643,7 +646,7 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
                 ),
                 child: Row(
                   children: [
-                    if (_vehImg[v['value']] != null) Image.asset(_vehImg[v['value']]!, width: 50, height: 50, excludeFromSemantics: true),
+                    VehicleImage('${v['value']}', url: v['image_url'] as String?, size: 50),
                     const SizedBox(width: 8),
                     Expanded(
                       child: FittedBox(
@@ -698,7 +701,7 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
               children: [
                 Row(
                   children: [
-                    if (_vehImg[vehicle] != null) Image.asset(_vehImg[vehicle]!, width: 34, height: 34),
+                    VehicleImage(vehicle, url: _vehicles.cast<Map?>().firstWhere((v) => v?['value'] == vehicle, orElse: () => null)?['image_url'] as String?, size: 34),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(_vehLabel, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
@@ -858,7 +861,11 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
     ),
     SizedBox(
       height: 92,
-      child: ListView(scrollDirection: Axis.horizontal, clipBehavior: Clip.none, padding: const EdgeInsets.only(bottom: 4), children: [for (final v in _vehicles) _vehicleCard(v as Map)]),
+      child: _vehicles.isEmpty
+          ? const Center(
+              child: Text('Aucun type de véhicule disponible pour le moment.', style: TextStyle(color: C.muted)),
+            )
+          : ListView(scrollDirection: Axis.horizontal, clipBehavior: Clip.none, padding: const EdgeInsets.only(bottom: 4), children: [for (final v in _vehicles) _vehicleCard(v as Map)]),
     ),
     if (fields['vehicle_type'] != null) Text(fields['vehicle_type']!, style: const TextStyle(color: C.error)),
   ];
@@ -1641,7 +1648,7 @@ class _RequestScreenState extends State<RequestScreen> {
                 Text('${courier['name']}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
                 Row(
                   children: [
-                    Icon(_vehIcon(courier['vehicle'] as String?), size: 16, color: C.muted),
+                    VehicleImage(courier['vehicle'] as String?, size: 20),
                     const SizedBox(width: 4),
                     Text('${_veh[courier['vehicle']] ?? courier['vehicle'] ?? ''}', style: const TextStyle(color: C.muted)),
                   ],

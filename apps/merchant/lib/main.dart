@@ -7,6 +7,7 @@ import 'core/api.dart';
 import 'core/push.dart';
 import 'core/session.dart';
 import 'core/theme.dart';
+import 'core/vehicles.dart';
 import 'router.dart';
 
 void main() {
@@ -60,6 +61,7 @@ class _DonigoProState extends State<DonigoPro> {
     if (ready && !registered) {
       registered = true;
       Push.register(s.api, '/sender/devices');
+      VehicleCatalog.load(s.api);
     } else if (!ready && s.stage == Stage.out) {
       registered = false;
     }

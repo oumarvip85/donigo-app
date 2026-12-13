@@ -94,10 +94,6 @@ String joinDot(List<dynamic> parts) => parts.where((x) => x != null && '$x'.trim
 
 const paymentStatus = {'paid': 'Payé', 'awaiting': 'En attente de paiement', 'none': 'Aucun paiement', 'prepaid': 'Prépayé', 'refunded': 'Remboursé'};
 
-const vehicles = {'foot': 'À pied', 'bike': 'Vélo', 'moto': 'Moto', 'car': 'Voiture', 'van': 'Camionnette'};
-
-const vehicleIcons = {'foot': Icons.directions_walk, 'bike': Icons.pedal_bike, 'moto': Icons.two_wheeler, 'car': Icons.directions_car, 'van': Icons.local_shipping};
-
 /// Fichier protégé (preuve, pièce jointe) chargé avec le jeton : vignette, agrandissement au toucher.
 /// Un fichier qui n'est pas une image s'affiche comme une tuile « document ».
 class AuthImage extends StatefulWidget {

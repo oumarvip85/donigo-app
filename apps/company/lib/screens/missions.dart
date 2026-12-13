@@ -5,6 +5,7 @@ import '../core/pro.dart';
 import '../core/session.dart';
 import '../core/theme.dart';
 import '../core/ui.dart';
+import '../core/vehicles.dart';
 import '../router.dart';
 import 'common.dart';
 
@@ -278,7 +279,10 @@ class MissionScreen extends StatelessWidget {
                                     crossAxisAlignment: CrossAxisAlignment.start,
                                     children: [
                                       Text('${m['courier']}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
-                                      Text(joinDot([vehicles[m['courier_vehicle']] ?? m['courier_vehicle'], fmtPhone(m['courier_phone'])]), style: const TextStyle(color: C.muted, fontSize: 13)),
+                                      Text(
+                                        joinDot([m['courier_vehicle'] == null ? null : VehicleCatalog.name(m['courier_vehicle']), fmtPhone(m['courier_phone'])]),
+                                        style: const TextStyle(color: C.muted, fontSize: 13),
+                                      ),
                                     ],
                                   ),
                                 ),
@@ -487,7 +491,7 @@ class _AssignScreenState extends State<AssignScreen> {
                                 spacing: 10,
                                 runSpacing: 4,
                                 children: [
-                                  _fact(vehicleIcons[c['vehicle']] ?? Icons.delivery_dining, vehicles[c['vehicle']] ?? '${c['vehicle'] ?? '—'}'),
+                                  _fact(Icons.delivery_dining, VehicleCatalog.name(c['vehicle'])),
                                   if (c['distance_m'] != null) _fact(Icons.near_me_outlined, '${((c['distance_m'] as num) / 1000).toStringAsFixed(1)} km'),
                                   _fact(Icons.route, '${c['load']} en cours'),
                                   if (c['rating'] != null) _fact(Icons.star_rounded, '${c['rating']}'),

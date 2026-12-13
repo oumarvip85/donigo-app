@@ -11,8 +11,8 @@ import '../core/pro.dart';
 import '../core/session.dart';
 import '../core/theme.dart';
 import '../core/ui.dart';
+import '../core/vehicles.dart';
 import '../router.dart';
-import 'common.dart';
 
 /// Carte en direct : positions réelles horodatées des livreurs en service et missions actives géolocalisées (rafraîchie toutes les 15 s).
 class FleetMapScreen extends StatefulWidget {
@@ -107,7 +107,7 @@ class _FleetMapScreenState extends State<FleetMapScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text('${c['name'] ?? 'Livreur'}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17)),
-                        Text(vehicles[c['vehicle']] ?? '${c['vehicle'] ?? ''}', style: const TextStyle(color: C.muted)),
+                        Text(c['vehicle'] == null ? '' : VehicleCatalog.name(c['vehicle']), style: const TextStyle(color: C.muted)),
                       ],
                     ),
                   ),
@@ -159,12 +159,12 @@ class _FleetMapScreenState extends State<FleetMapScreen> {
               height: 42,
               alignment: Alignment.center,
               decoration: BoxDecoration(
-                color: stale ? C.muted : C.success,
+                color: Colors.white,
                 shape: BoxShape.circle,
-                border: Border.all(color: Colors.white, width: 3),
+                border: Border.all(color: stale ? C.muted : C.success, width: 3),
                 boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 6)],
               ),
-              child: Icon(vehicleIcons[c['vehicle']] ?? Icons.delivery_dining, color: Colors.white, size: 20),
+              child: VehicleImage(c['vehicle'] as String?, size: 28),
             ),
           ),
         ),

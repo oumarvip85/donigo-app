@@ -6,6 +6,7 @@ import '../core/pro.dart';
 import '../core/session.dart';
 import '../core/theme.dart';
 import '../core/ui.dart';
+import '../core/vehicles.dart';
 import '../router.dart';
 import 'common.dart';
 
@@ -145,7 +146,10 @@ class _CouriersScreenState extends State<CouriersScreen> {
                             children: [
                               Text('${c['name']}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
                               const SizedBox(height: 2),
-                              Text(joinDot([vehicles[c['vehicle']] ?? c['vehicle'], c['zone'], if (c['rating'] != null) '★ ${c['rating']}']), style: const TextStyle(color: C.muted, fontSize: 13)),
+                              Text(
+                                joinDot([c['vehicle'] == null ? null : VehicleCatalog.name(c['vehicle']), c['zone'], if (c['rating'] != null) '★ ${c['rating']}']),
+                                style: const TextStyle(color: C.muted, fontSize: 13),
+                              ),
                               const SizedBox(height: 4),
                               c['status'] == 'approved'
                                   ? Text(
@@ -275,7 +279,7 @@ class CourierScreen extends StatelessWidget {
                       children: [
                         PinkTag(courierStatus[c['status']] ?? '${c['status']}', icon: ok ? Icons.verified : Icons.block),
                         if (ok) PinkTag(c['online'] == true ? 'En ligne' : 'Hors ligne', icon: Icons.circle),
-                        PinkTag(vehicles[c['vehicle']] ?? '${c['vehicle'] ?? '—'}', icon: vehicleIcons[c['vehicle']] ?? Icons.delivery_dining),
+                        PinkTag(VehicleCatalog.name(c['vehicle']), icon: Icons.delivery_dining),
                       ],
                     ),
                     const SizedBox(height: 14),

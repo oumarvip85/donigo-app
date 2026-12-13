@@ -12,6 +12,7 @@ import 'package:material_ui/material_ui.dart';
 import 'api.dart';
 import 'theme.dart';
 import 'ui.dart';
+import 'vehicles.dart';
 
 /// Coordonnée JSON tolérante : nombre ou chaîne décimale (« 5.345600 », valeur DECIMAL MySQL).
 double? asCoord(Object? v) => v is num ? v.toDouble() : (v is String ? double.tryParse(v) : null);
@@ -521,16 +522,11 @@ class VehicleIcon extends StatelessWidget {
   /// 0..1 : léger rebond pendant le déplacement (moteur, chaussée).
   final double bob;
 
-  static const _assets = {'moto', 'bike', 'car', 'van', 'foot'};
-  static const _labels = {'moto': 'Livreur à moto', 'bike': 'Livreur à vélo', 'car': 'Livreur en voiture', 'van': 'Livreur en camionnette', 'foot': 'Livreur à pied'};
-
   @override
   Widget build(BuildContext context) {
-    final v = _assets.contains(vehicle) ? vehicle : 'moto';
-    // toutes les images regardent vers la gauche : retournées quand le livreur va vers l'est
-    final flip = east;
+    // image du véhicule définie dans le tableau de bord (D51), orientée vers la gauche : retournée quand le livreur va vers l'est
     return Semantics(
-      label: _labels[v],
+      label: 'Livreur (${VehicleCatalog.label(vehicle) ?? 'véhicule'})',
       child: Stack(
         alignment: Alignment.bottomCenter,
         children: [
@@ -547,10 +543,7 @@ class VehicleIcon extends StatelessWidget {
           ),
           Transform.translate(
             offset: Offset(0, -2.5 * bob),
-            child: Transform.flip(
-              flipX: flip,
-              child: Image.asset('assets/couriers/$v.png', width: 58, height: 58, filterQuality: FilterQuality.medium),
-            ),
+            child: Transform.flip(flipX: east, child: VehicleImage(vehicle, size: 58)),
           ),
         ],
       ),
