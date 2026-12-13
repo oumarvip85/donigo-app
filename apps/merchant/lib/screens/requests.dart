@@ -512,7 +512,6 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
   double? lat, lng;
   Map? quote; // D50 : distance du trajet et prix minimum du palier
   String? _quoteKey;
-  bool _autoPrice = false; // prix encore celui prérempli (suit un changement d'adresse)
   int? accuracy;
   DateTime? when;
   Map<String, String> fields = {};
@@ -710,15 +709,15 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
   Place? _current(String k, double? la, double? ln) =>
       c['${k}_label']!.text.isEmpty ? null : Place(title: c['${k}_label']!.text, commune: c['${k}_commune']!.text, lat: la ?? 0, lng: ln ?? 0, notes: c['${k}_notes']!.text);
 
-  Future<void> pickPickup() async {
-    final p = await pickPlace(context, context.session.api, title: 'Lieu de collecte', initial: _current('pickup', lat, lng), confirm: 'Confirmer la collecte');
+  Future<void> pickPickup([BuildContext? from]) async {
+    final p = await pickPlace(from ?? context, context.session.api, title: 'Lieu de collecte', initial: _current('pickup', lat, lng), confirm: 'Confirmer la collecte');
     if (p != null) setState(() => setPickup(p));
   }
 
-  Future<void> pickDropoff() async {
+  Future<void> pickDropoff([BuildContext? from]) async {
     final cur = _current('dropoff', dLat, dLng);
     final p = await pickPlace(
-      context,
+      from ?? context,
       context.session.api,
       title: 'Lieu de livraison',
       initial: cur,
@@ -832,7 +831,7 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
       _autoScrolled = false;
       _phoneDone = _phoneDigits == 10;
     });
-    if (step == 2) _loadQuote().then((_) => _showRest());
+    if (step == 2) _loadQuote();
   }
 
   /// Prix minimum du trajet (règle du tableau de bord pour la distance et le véhicule), jamais sous le minimum général.
@@ -841,7 +840,7 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
     return a > b ? a : b;
   }
 
-  /// Devis : préremplit le prix avec le minimum fixé par le super administrateur pour la distance et le véhicule choisi.
+  /// Devis : prix minimum fixé par le super administrateur pour la distance et le véhicule choisi (affiché sous le champ, jamais prérempli).
   Future<void> _loadQuote() async {
     if (lat == null || lng == null || dLat == null || dLng == null) return;
     final key = '$lat,$lng>$dLat,$dLng|$vehicle';
@@ -852,11 +851,6 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
       setState(() {
         quote = r['data'] as Map;
         _quoteKey = key;
-        final cur = int.tryParse(c['price']!.text.replaceAll(RegExp(r'\D'), ''));
-        if (cur == null || cur < minPrice || _autoPrice) {
-          c['price']!.text = '$minPrice';
-          _autoPrice = true;
-        }
       });
     } catch (_) {
       // devis indisponible : le serveur contrôle le minimum à l'envoi
@@ -865,44 +859,127 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
 
   /// Étape 3 : une fois le prix prérempli, on fait apparaître paiement et moment.
   void _showRest() {
-    if (_autoScrolled || step != 2) return;
+    if (_autoScrolled || step != 2 || _price < minPrice) return;
     _autoScrolled = true;
     _scrollEnd(delay: const Duration(milliseconds: 500));
   }
 
   void prev() => step == 0 ? back(context, '/expedier') : setState(() => (step--, err = null));
 
-  Future<void> editContact() async {
-    final n = TextEditingController(text: c['pickup_contact']!.text), t = TextEditingController(text: c['pickup_phone']!.text);
+  /// « Modifier » : fenêtre pour changer adresse, nom et téléphone de l'expéditeur ou du destinataire sans quitter la page.
+  Future<void> editParty(bool sender) async {
+    final n = TextEditingController(text: c[sender ? 'pickup_contact' : 'recipient_name']!.text);
+    final t = TextEditingController(text: sender ? c['pickup_phone']!.text : c['recipient_phone']!.text);
+    final d = TextEditingController(text: c['parcel_description']!.text);
+    final parcel = !sender && step == 2;
+    String? e;
     final ok = await showDialog<bool>(
       context: context,
-      builder: (x) => AlertDialog(
-        title: const Text('Remis au livreur par'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Field('Nom', controller: n, required: true),
-            Field(
-              'Téléphone',
-              controller: t,
-              required: true,
-              keyboard: TextInputType.phone,
-              suffix: ContactButton(
-                onPicked: (name, p) {
-                  t.text = '+225$p';
-                  if (name != null) n.text = name;
-                },
-              ),
+      builder: (x) => StatefulBuilder(
+        builder: (x, setD) {
+          final label = c[sender ? 'pickup_label' : 'dropoff_label']!.text, commune = c[sender ? 'pickup_commune' : 'dropoff_commune']!.text;
+          return AlertDialog(
+            title: Text(sender ? 'Expéditeur' : 'Destinataire'),
+            scrollable: true,
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(sender ? 'Adresse de collecte' : 'Adresse de livraison', style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+                const SizedBox(height: 6),
+                Material(
+                  color: _cardBg,
+                  borderRadius: BorderRadius.circular(12),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(12),
+                    onTap: () async {
+                      sender ? await pickPickup(x) : await pickDropoff(x);
+                      setD(() {});
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
+                      child: Row(
+                        children: [
+                          Icon(Icons.place_outlined, size: 18, color: sender ? C.success : C.primary),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  label.isEmpty ? 'Choisir l’adresse' : label,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+                                ),
+                                if (commune.isNotEmpty) Text(commune, style: const TextStyle(color: C.muted, fontSize: 12)),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          const Text(
+                            'Changer',
+                            style: TextStyle(color: C.primary, fontWeight: FontWeight.w700, fontSize: 13),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Field(sender ? 'Nom (remis au livreur par)' : 'Nom du destinataire (facultatif)', controller: n, required: sender),
+                Field(
+                  sender ? 'Téléphone' : 'Téléphone du destinataire',
+                  controller: t,
+                  required: true,
+                  keyboard: TextInputType.phone,
+                  prefix: sender ? null : '+225',
+                  formatters: sender ? null : [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(10)],
+                  error: e,
+                  suffix: ContactButton(
+                    onPicked: (name, p) {
+                      t.text = sender ? '+225$p' : p;
+                      if (name != null) n.text = name;
+                    },
+                  ),
+                ),
+                if (parcel) Field('Nature du colis (contenu)', controller: d, required: true),
+              ],
             ),
-          ],
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(x, false), child: const Text('Annuler')),
-          FilledButton(onPressed: () => Navigator.pop(x, true), child: const Text('Valider')),
-        ],
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(x, false), child: const Text('Annuler')),
+              FilledButton(
+                onPressed: () {
+                  final digits = t.text.replaceAll(RegExp(r'\D'), '');
+                  if (sender && n.text.trim().isEmpty) return setD(() => e = 'Indiquez le nom.');
+                  if (sender ? digits.length < 10 : digits.length != 10) return setD(() => e = 'Numéro à 10 chiffres.');
+                  if (parcel && d.text.trim().isEmpty) return setD(() => e = 'Indiquez la nature du colis.');
+                  Navigator.pop(x, true);
+                },
+                child: const Text('Valider'),
+              ),
+            ],
+          );
+        },
       ),
     );
-    if (ok == true) setState(() => (c['pickup_contact']!.text = n.text.trim(), c['pickup_phone']!.text = t.text.trim()));
+    if (ok != true || !mounted) return;
+    setState(() {
+      if (sender) {
+        c['pickup_contact']!.text = n.text.trim();
+        c['pickup_phone']!.text = t.text.trim();
+      } else {
+        c['recipient_name']!.text = n.text.trim();
+        c['recipient_phone']!.text = t.text.replaceAll(RegExp(r'\D'), '');
+        if (parcel) c['parcel_description']!.text = d.text.trim();
+      }
+    });
+  }
+
+  /// Destinataire enregistré (page 1) : adresse de livraison, nom et téléphone repris.
+  Future<void> chooseRecipient() async {
+    final r = await context.push<Map>('/destinataires?choisir=1');
+    if (r != null && mounted) setState(() => useRecipient(r));
   }
 
   /// Carte véhicule au format 16:9 : image du tableau de bord et libellé, sélection en magenta.
@@ -953,108 +1030,122 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
     );
   }
 
-  static const _onPink = TextStyle(color: Colors.white, fontWeight: FontWeight.w700);
-  Widget _pinkLink(String t, VoidCallback f) => TextButton(
-    onPressed: f,
-    style: TextButton.styleFrom(foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(horizontal: 8), visualDensity: VisualDensity.compact),
+  static const _cardBg = Color(0xFFF7F7F7);
+
+  Widget _cap(String t) => Padding(
+    padding: const EdgeInsets.only(top: 6, bottom: 6, left: 2),
     child: Text(
       t,
-      style: const TextStyle(fontWeight: FontWeight.w800, decoration: TextDecoration.underline, decorationColor: Colors.white),
+      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, letterSpacing: 1.1, color: C.text),
     ),
   );
 
-  /// Rappel des étapes précédentes sur fond magenta, textes blancs en gras :
-  /// expéditeur (collecte) au-dessus de la ligne, destinataire (livraison) en dessous, sur un fond un peu plus soutenu.
-  Widget _recap({bool full = false}) => Container(
-    margin: const EdgeInsets.only(bottom: 12),
-    clipBehavior: Clip.antiAlias,
-    decoration: BoxDecoration(
-      gradient: const LinearGradient(colors: [C.primary, C.heroEnd], begin: Alignment.topLeft, end: Alignment.bottomRight),
-      borderRadius: BorderRadius.circular(18),
-      boxShadow: [BoxShadow(color: C.primary.withValues(alpha: .25), blurRadius: 14, offset: const Offset(0, 6))],
-    ),
-    child: DefaultTextStyle.merge(
-      style: _onPink,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Container(
-            color: Colors.white.withValues(alpha: .07),
-            padding: const EdgeInsets.fromLTRB(14, 8, 6, 8),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    VehicleImage(vehicle, url: _vehicles.cast<Map?>().firstWhere((v) => v?['value'] == vehicle, orElse: () => null)?['image_url'] as String?, size: 34),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(_vehLabel, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
-                    ),
-                    _pinkLink('Modifier', () => setState(() => step = 0)),
-                  ],
-                ),
-                _cap('EXPÉDITEUR'),
-                _mini(true, c['pickup_label']!.text),
-                Row(
-                  children: [
-                    const Icon(Icons.person_outline, size: 16, color: Colors.white),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'Remis par ${c['pickup_contact']!.text} · ${_fmtPhone(c['pickup_phone']!.text)}',
-                        style: TextStyle(fontSize: 13, color: fields['pickup_contact'] != null || fields['pickup_phone'] != null ? const Color(0xFFFFE08A) : Colors.white),
-                      ),
-                    ),
-                    _pinkLink('Changer', editContact),
-                  ],
-                ),
-              ],
-            ),
-          ),
-          Container(height: 1, color: Colors.white54),
-          Container(
-            color: Colors.black.withValues(alpha: .13),
-            padding: EdgeInsets.fromLTRB(14, 8, 6, full ? 8 : 10),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _cap('DESTINATAIRE'),
-                _mini(false, c['dropoff_label']!.text),
-                if (full) ...[
-                  Row(
-                    children: [
-                      const Icon(Icons.phone_outlined, size: 16, color: Colors.white),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          [if (c['recipient_name']!.text.trim().isNotEmpty) c['recipient_name']!.text.trim(), _fmtPhone(_recipientPhone)].join(' · '),
-                          style: const TextStyle(fontWeight: FontWeight.w800),
-                        ),
-                      ),
-                      _pinkLink('Modifier', () => setState(() => step = 1)),
-                    ],
-                  ),
-                  Row(
-                    children: [
-                      const Icon(Icons.inventory_2_outlined, size: 16, color: Colors.white),
-                      const SizedBox(width: 8),
-                      Expanded(child: Text([c['parcel_description']!.text.trim(), if (fragile) 'fragile'].join(' · '), maxLines: 1, overflow: TextOverflow.ellipsis)),
-                    ],
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ],
+  Widget _edit(VoidCallback f, String label) => Semantics(
+    button: true,
+    label: label,
+    excludeSemantics: true,
+    child: InkWell(
+      onTap: f,
+      borderRadius: BorderRadius.circular(8),
+      child: const Padding(
+        padding: EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+        child: Text(
+          'Modifier',
+          style: TextStyle(color: C.primary, fontWeight: FontWeight.w700, fontSize: 12.5),
+        ),
       ),
     ),
   );
 
-  Widget _cap(String t) => Padding(
-    padding: const EdgeInsets.only(top: 4, bottom: 1),
-    child: Text(t, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 1.2)),
+  /// Carte compacte sur fond #f7f7f7 : adresse en titre, commune et téléphone en petit, « Modifier » ouvre la fenêtre d'édition.
+  Widget _party({required String cap, required String title, required String commune, required String phone, required VoidCallback onEdit, String? extra, bool warn = false}) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      _cap(cap),
+      Container(
+        padding: const EdgeInsets.fromLTRB(14, 10, 8, 6),
+        decoration: BoxDecoration(
+          color: _cardBg,
+          borderRadius: BorderRadius.circular(14),
+          border: warn ? Border.all(color: C.error) : null,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              title.isEmpty ? '—' : title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14.5),
+            ),
+            if (extra != null && extra.isNotEmpty) Text(extra, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5)),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    commune,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: C.muted, fontSize: 12.5),
+                  ),
+                ),
+                if (phone.isNotEmpty) ...[
+                  const SizedBox(width: 8),
+                  Flexible(
+                    flex: 2,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(phone, style: const TextStyle(fontSize: 12.5)),
+                    ),
+                  ),
+                ],
+                const SizedBox(width: 4),
+                _edit(onEdit, cap == 'EXPÉDITEUR' ? 'Modifier l’expéditeur' : 'Modifier le destinataire'),
+              ],
+            ),
+          ],
+        ),
+      ),
+    ],
   );
+
+  /// Rappel des étapes précédentes (pages 2 et 3) : expéditeur et destinataire, chacun dans sa carte.
+  List<Widget> _recap({bool full = false}) {
+    final name = c['recipient_name']!.text.trim();
+    final parcel = [c['parcel_description']!.text.trim(), if (fragile) 'fragile'].where((x) => x.isNotEmpty).join(' · ');
+    final img = _vehicles.cast<Map?>().firstWhere((v) => v?['value'] == vehicle, orElse: () => null)?['image_url'] as String?;
+    return [
+      if (full)
+        Row(
+          children: [
+            VehicleImage(vehicle, url: img, size: 26),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(_vehLabel, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
+            ),
+            _edit(() => setState(() => step = 0), 'Modifier le véhicule'),
+          ],
+        ),
+      _party(
+        cap: 'EXPÉDITEUR',
+        title: c['pickup_label']!.text,
+        extra: c['pickup_contact']!.text.trim().isEmpty ? null : 'Remis par ${c['pickup_contact']!.text.trim()}',
+        commune: c['pickup_commune']!.text,
+        phone: _fmtPhone(c['pickup_phone']!.text),
+        warn: fields['pickup_contact'] != null || fields['pickup_phone'] != null,
+        onEdit: () => editParty(true),
+      ),
+      _party(
+        cap: 'DESTINATAIRE',
+        title: c['dropoff_label']!.text,
+        extra: [if (name.isNotEmpty) name, if (full && parcel.isNotEmpty) parcel].join(' · '),
+        commune: c['dropoff_commune']!.text,
+        phone: _phoneDigits == 10 ? _fmtPhone(_recipientPhone) : '',
+        onEdit: () => editParty(false),
+      ),
+      const SizedBox(height: 8),
+    ];
+  }
 
   /// « +2250707070707 » → « +225 07 07 07 07 07 ».
   static String _fmtPhone(String p) {
@@ -1063,32 +1154,6 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
     final n = d.substring(3);
     return '+225 ${[for (var k = 0; k < 10; k += 2) n.substring(k, k + 2)].join(' ')}';
   }
-
-  Widget _mini(bool from, String t) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 3),
-    child: Row(
-      children: [
-        Container(
-          width: 11,
-          height: 11,
-          decoration: BoxDecoration(
-            color: from ? C.success : Colors.transparent,
-            shape: BoxShape.circle,
-            border: Border.all(color: Colors.white, width: 2),
-          ),
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Text(
-            t,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontWeight: FontWeight.w700),
-          ),
-        ),
-      ],
-    ),
-  );
 
   /// Choix unique (boutons radio) : un seul moment de paiement par demande, jamais les deux.
   Widget _payTile(String value, String label, bool available) => ListTile(
@@ -1153,22 +1218,13 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
           : ListView(scrollDirection: Axis.horizontal, clipBehavior: Clip.none, padding: const EdgeInsets.only(bottom: 4), children: [for (final v in _vehicles) _vehicleCard(v as Map)]),
     ),
     if (fields['vehicle_type'] != null) Text(fields['vehicle_type']!, style: const TextStyle(color: C.error)),
+    const SizedBox(height: 14),
+    Btn('Destinataire enregistré', kind: K.o, icon: Icons.people_outline, onPressed: chooseRecipient),
   ];
 
   List<Widget> _step1() => [
-    _recap(),
+    ..._recap(),
     _section('Destinataire'),
-    Align(
-      alignment: Alignment.centerLeft,
-      child: TextButton.icon(
-        icon: const Icon(Icons.people_outline, size: 18),
-        label: const Text('Choisir un destinataire enregistré'),
-        onPressed: () async {
-          final r = await context.push<Map>('/destinataires?choisir=1');
-          if (r != null) setState(() => useRecipient(r));
-        },
-      ),
-    ),
     Field('Nom du destinataire (facultatif)', controller: c['recipient_name'], hint: 'Ex. Konan Koffi', error: fields['recipient_name']),
     Field(
       'Téléphone du destinataire',
@@ -1219,28 +1275,21 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
 
   void _stepPrice(int delta) {
     final cur = int.tryParse(c['price']!.text.replaceAll(RegExp(r'\D'), '')) ?? 0;
-    setState(() {
-      c['price']!.text = '${stepPrice(cur < minPrice ? minPrice : cur, delta, minPrice)}';
-      _autoPrice = false;
-    });
+    setState(() => c['price']!.text = '${stepPrice(cur < minPrice ? minPrice : cur, delta, minPrice)}');
+    _showRest();
   }
 
   List<Widget> _step2() {
     final modes = {for (final m in (cfg!['payment_modes'] as List)) '${m['value']}': m as Map};
     return [
-      _recap(full: true),
+      ..._recap(full: true),
       _section('Votre prix'),
       PriceBox(
         controller: c['price']!,
         onStep: _stepPrice,
-        onTyped: () => _autoPrice = false,
-        onDone: () => _scrollEnd(delay: const Duration(milliseconds: 300)),
-        error: fields['proposed_price_xof'] ?? (_price > 0 && _price < minPrice ? 'Minimum pour ce trajet : ${Fmt.xof(minPrice)}.' : null),
-        help: [
-          if (quote?['distance_m'] != null) 'Trajet ~${_dist(quote!['distance_m'] as num)}${quote!['distance_source'] == 'crow' ? ' à vol d’oiseau' : ''}',
-          if (minPrice > 0) 'minimum ${Fmt.xof(minPrice)}, vous pouvez augmenter',
-          '− / + : 100 F CFA',
-        ].join(' · '),
+        onDone: _showRest,
+        error: fields['proposed_price_xof'] ?? (_price > 0 && _price < minPrice ? 'Prix inférieur au minimum.' : null),
+        min: minPrice > 0 ? 'Prix minimum : ${Fmt.xof(minPrice)}' : null,
       ),
       _section('Paiement en espèces (un seul choix)'),
       _payTile('cash_pickup', 'Payer à la collecte', modes['cash_pickup']?['available'] == true),
@@ -2561,12 +2610,13 @@ const priceStep = 100;
 
 /// Prix proposé : fond dégradé Donigo, montant centré en grand, gras et blanc, − / + de part et d'autre.
 class PriceBox extends StatelessWidget {
-  const PriceBox({super.key, required this.controller, required this.onStep, this.onTyped, this.onDone, this.help, this.error});
+  const PriceBox({super.key, required this.controller, required this.onStep, this.onDone, this.min, this.error});
   final TextEditingController controller;
   final void Function(int delta) onStep;
-  final VoidCallback? onTyped;
   final VoidCallback? onDone;
-  final String? help;
+
+  /// Prix minimum, affiché en petit sous le champ (jamais dans le champ).
+  final String? min;
   final String? error;
 
   @override
@@ -2574,8 +2624,6 @@ class PriceBox extends StatelessWidget {
     padding: const EdgeInsets.only(bottom: 8),
     child: Column(
       children: [
-        const Text('Prix proposé (F CFA) *', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
-        const SizedBox(height: 8),
         Row(
           children: [
             PriceStepButton(add: false, onPressed: () => onStep(-priceStep)),
@@ -2585,10 +2633,9 @@ class PriceBox extends StatelessWidget {
                 height: 76,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  gradient: const LinearGradient(colors: [C.primary, C.heroEnd, C.plum], begin: Alignment.topLeft, end: Alignment.bottomRight, stops: [0, .65, 1]),
+                  color: const Color(0xFFF7F7F7),
                   borderRadius: BorderRadius.circular(20),
-                  border: error != null ? Border.all(color: C.error, width: 2) : null,
-                  boxShadow: [BoxShadow(color: C.primary.withValues(alpha: .3), blurRadius: 14, offset: const Offset(0, 6))],
+                  border: Border.all(color: error != null ? C.error : C.border, width: error != null ? 2 : 1),
                 ),
                 child: Semantics(
                   label: 'Prix proposé en francs CFA',
@@ -2598,10 +2645,9 @@ class PriceBox extends StatelessWidget {
                     textInputAction: TextInputAction.done,
                     textAlign: TextAlign.center,
                     inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(8)],
-                    cursorColor: Colors.white,
-                    onChanged: (_) => onTyped?.call(),
+                    cursorColor: C.primary,
                     onSubmitted: (_) => onDone?.call(),
-                    style: const TextStyle(color: Colors.white, fontSize: 34, fontWeight: FontWeight.w900, letterSpacing: .5),
+                    style: const TextStyle(color: C.text, fontSize: 34, fontWeight: FontWeight.w900, letterSpacing: .5),
                     decoration: const InputDecoration(
                       filled: false,
                       border: InputBorder.none,
@@ -2610,8 +2656,8 @@ class PriceBox extends StatelessWidget {
                       errorBorder: InputBorder.none,
                       isDense: true,
                       contentPadding: EdgeInsets.zero,
-                      hintText: '0',
-                      hintStyle: TextStyle(color: Colors.white70, fontSize: 34, fontWeight: FontWeight.w900),
+                      hintText: 'Entrez votre prix',
+                      hintStyle: TextStyle(color: C.muted, fontSize: 20, fontWeight: FontWeight.w600),
                     ),
                   ),
                 ),
@@ -2623,20 +2669,20 @@ class PriceBox extends StatelessWidget {
         ),
         if (error != null)
           Padding(
-            padding: const EdgeInsets.only(top: 8),
+            padding: const EdgeInsets.only(top: 6),
             child: Text(
               error!,
               textAlign: TextAlign.center,
-              style: const TextStyle(color: C.error, fontWeight: FontWeight.w600),
+              style: const TextStyle(color: C.error, fontWeight: FontWeight.w600, fontSize: 12.5),
             ),
           ),
-        if (help != null)
+        if (min != null)
           Padding(
-            padding: const EdgeInsets.only(top: 8),
+            padding: const EdgeInsets.only(top: 6),
             child: Text(
-              help!,
+              min!,
               textAlign: TextAlign.center,
-              style: const TextStyle(color: C.muted, fontSize: 13.5),
+              style: TextStyle(color: error != null ? C.error : C.muted, fontSize: 12),
             ),
           ),
       ],

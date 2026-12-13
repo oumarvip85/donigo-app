@@ -84,10 +84,34 @@ void main() {
       await t.pump(const Duration(milliseconds: 50));
     }
     Btn btn() => t.widget<Btn>(find.byType(Btn).last);
+    // page 1 : « Destinataire enregistré » sous le type de véhicule
+    expect(find.text('Destinataire enregistré'), findsOneWidget);
+    expect(t.getRect(find.text('Destinataire enregistré')).top, greaterThan(t.getRect(find.text('Type de véhicule')).bottom));
     await t.tap(find.text('Suivant'));
     await t.pumpAndSettle();
     expect(find.text('Réexpédier • 2/3'), findsOneWidget);
     expect(btn().onPressed, isNotNull); // repris de l'envoi précédent : complet
+
+    // page 2 : plus de bandeau dégradé ni de « destinataire enregistré » ; deux cartes #f7f7f7
+    expect(find.text('Choisir un destinataire enregistré'), findsNothing);
+    expect(find.text('EXPÉDITEUR'), findsOneWidget);
+    expect(find.text('DESTINATAIRE'), findsOneWidget);
+    final card = t.widget<Container>(find.ancestor(of: find.text('927 Avenue Hamed Bakayoko'), matching: find.byType(Container)).first);
+    expect((card.decoration as BoxDecoration).color, const Color(0xFFF7F7F7));
+    expect((card.decoration as BoxDecoration).gradient, isNull);
+    expect(find.text('Modifier'), findsNWidgets(2));
+
+    // « Modifier » : fenêtre sur la même page, changements repris dans la carte
+    await t.tap(find.text('Modifier').first);
+    await t.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsOneWidget);
+    expect(find.text('Adresse de collecte'), findsOneWidget);
+    await t.enterText(find.descendant(of: find.byType(AlertDialog), matching: find.byType(TextFormField)).first, 'Awa Koné');
+    await t.tap(find.text('Valider'));
+    await t.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.text('Réexpédier • 2/3'), findsOneWidget);
+    expect(find.text('Remis par Awa Koné'), findsOneWidget);
 
     // on vide le téléphone et la nature du colis : « Suivant » grisé
     final phone = find.widgetWithText(TextFormField, '0546294698');
@@ -116,30 +140,41 @@ void main() {
     expect(btn().onPressed, isNotNull);
     await snap(t, 'step2-ok');
 
-    // étape 3 : prix prérempli au minimum, fond dégradé, montant centré en grand gras blanc
+    // étape 3 : cartes claires, champ #f7f7f7 vide avec invitation, minimum en petit dessous, plus de trajet/km
     await t.tap(find.text('Suivant'));
     await t.pump(const Duration(milliseconds: 100));
     await t.pump(const Duration(milliseconds: 600));
     await t.pumpAndSettle();
     expect(find.text('Réexpédier • 3/3'), findsOneWidget);
+    expect(find.text('EXPÉDITEUR'), findsOneWidget);
     final price = t.widget<TextField>(find.descendant(of: find.byType(PriceBox), matching: find.byType(TextField)));
-    expect(price.controller!.text, '800');
+    expect(price.controller!.text, '');
+    expect(price.decoration!.hintText, 'Entrez votre prix');
     expect(price.textAlign, TextAlign.center);
-    expect(price.style!.color, Colors.white);
     expect(price.style!.fontWeight, FontWeight.w900);
-    expect(price.style!.fontSize, greaterThanOrEqualTo(32));
     final box = t.widget<Container>(find.ancestor(of: find.byType(TextField), matching: find.byType(Container)).first);
-    expect((box.decoration as BoxDecoration).gradient, isA<LinearGradient>());
-    final p3 = t.state<ScrollableState>(find.byType(Scrollable).first).position;
-    expect(p3.pixels, p3.maxScrollExtent); // paiement et « Quand ? » montrés automatiquement
+    expect((box.decoration as BoxDecoration).color, const Color(0xFFF7F7F7));
+    expect((box.decoration as BoxDecoration).gradient, isNull);
+    final minText = find.textContaining(RegExp(r'^Prix minimum : 800'));
+    expect(minText, findsOneWidget);
+    expect(t.getRect(minText).top, greaterThan(t.getRect(find.byType(PriceBox)).top + 70));
+    expect(find.textContaining('Trajet'), findsNothing);
+    expect(find.textContaining('km'), findsNothing);
+    expect(btn().onPressed, isNull); // pas de prix
     await snap(t, 'step3');
+    await t.tap(find.byIcon(Icons.add).last);
+    await t.pump();
+    expect(price.controller!.text, '900');
+    await t.pumpAndSettle();
+    final p3 = t.state<ScrollableState>(find.byType(Scrollable).first).position;
+    expect(p3.pixels, p3.maxScrollExtent); // paiement et « Quand ? » montrés une fois le prix valide
     expect(btn().onPressed, isNotNull);
 
     // sous le minimum : bouton grisé et message
     await t.enterText(find.descendant(of: find.byType(PriceBox), matching: find.byType(TextField)), '700');
     await t.pump();
     expect(btn().onPressed, isNull);
-    expect(find.textContaining('Minimum pour ce trajet'), findsOneWidget);
+    expect(find.text('Prix inférieur au minimum.'), findsOneWidget);
     await t.tap(find.byIcon(Icons.add).last);
     await t.pump();
     expect(btn().onPressed, isNotNull);
