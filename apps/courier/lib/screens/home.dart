@@ -1,11 +1,11 @@
 import 'dart:async';
 
-import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/api.dart';
 import '../core/call.dart';
+import '../core/price.dart';
 import '../core/pro.dart';
 import '../core/session.dart';
 import '../core/theme.dart';
@@ -150,36 +150,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> counter(Map o) async {
-    final c = TextEditingController(text: '${(o['price_xof'] as num) + 500}');
-    String? err;
-    final price = await showDialog<int>(
-      context: context,
-      builder: (d) => StatefulBuilder(
-        builder: (d, set) => AlertDialog(
-          title: const Text('Proposer un autre prix'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('Prix proposé par l’expéditeur : ${Fmt.xof(o['price_xof'])}. Votre prix doit être supérieur ; l’expéditeur l’accepte ou non.'),
-              const SizedBox(height: 12),
-              Field('Votre prix (F CFA)', controller: c, keyboard: TextInputType.number, formatters: [FilteringTextInputFormatter.digitsOnly], error: err),
-            ],
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(d), child: const Text('Annuler')),
-            FilledButton(
-              onPressed: () {
-                final v = int.tryParse(c.text) ?? 0;
-                if (v <= (o['price_xof'] as num)) return set(() => err = 'Indiquez un prix supérieur à ${Fmt.xof(o['price_xof'])}.');
-                Navigator.pop(d, v);
-              },
-              child: const Text('Envoyer'),
-            ),
-          ],
-        ),
-      ),
-    );
+    final price = await askCounterPrice(context, o);
     if (price != null && mounted) await respond(o, 'counter', price);
   }
 

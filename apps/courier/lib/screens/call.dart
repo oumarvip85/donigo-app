@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/api.dart';
 import '../core/call.dart';
+import '../core/price.dart';
 import '../core/pro.dart';
 import '../core/theme.dart';
 import '../core/ui.dart';
@@ -99,21 +100,32 @@ class _IncomingOfferScreenState extends State<IncomingOfferScreen> with SingleTi
     back(context, '/accueil');
   }
 
-  Future<void> _answer(String action) async {
+  /// Contre-offre depuis l'écran d'appel : feuille prix (pré-rempli, − / +), envoi direct, retour à l'accueil.
+  Future<void> _counter() async {
+    final o = offer;
+    if (o == null) return;
+    await OfferCall.stop();
+    if (!mounted) return;
+    final price = await askCounterPrice(context, o);
+    if (price == null || !mounted) return;
+    await _answer('counter', price);
+  }
+
+  Future<void> _answer(String action, [int? price]) async {
     final o = offer;
     if (o == null) return;
     final api = context.session.api;
     setState(() => busy = true);
     await OfferCall.stop();
     try {
-      final r = await api.post('/courier/offers/${o['id']}', {'action': action}) as Map;
+      final r = await api.post('/courier/offers/${o['id']}', {'action': action, 'price_xof': ?price}) as Map;
       if (!mounted) return;
       if (action == 'accept') {
         toast(context, 'Course acceptée : rendez-vous au point de collecte.');
         final m = r['mission'];
         m != null ? context.go('/missions/$m') : context.go('/accueil');
       } else {
-        toast(context, 'Demande refusée.');
+        toast(context, action == 'counter' ? 'Contre-offre envoyée à l’expéditeur.' : 'Demande refusée.');
         _close();
       }
     } on ApiError catch (e) {
@@ -192,6 +204,8 @@ class _IncomingOfferScreenState extends State<IncomingOfferScreen> with SingleTi
                             ),
                           ),
                         ),
+                        const SizedBox(height: 18),
+                        _counterButton(),
                         const Spacer(),
                         Text('Répondez dans ${left ~/ 60}:${(left % 60).toString().padLeft(2, '0')}', style: const TextStyle(fontSize: 15)),
                         const SizedBox(height: 18),
@@ -202,16 +216,7 @@ class _IncomingOfferScreenState extends State<IncomingOfferScreen> with SingleTi
                             _round(Icons.check, 'Accepter', C.success, busy ? null : () => _answer('accept')),
                           ],
                         ),
-                        const SizedBox(height: 14),
-                        TextButton.icon(
-                          onPressed: busy ? null : _close,
-                          icon: const Icon(Icons.sell_outlined, color: Colors.white),
-                          label: const Text(
-                            'Proposer un autre prix',
-                            style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 15),
-                          ),
-                        ),
-                        const SizedBox(height: 16),
+                        const SizedBox(height: 28),
                       ],
                     ),
             ),
@@ -220,6 +225,43 @@ class _IncomingOfferScreenState extends State<IncomingOfferScreen> with SingleTi
       ),
     );
   }
+
+  /// « Proposer un autre prix » : pastille à fond dégradé blanc, texte noir gras, sous la carte du trajet.
+  Widget _counterButton() => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 20),
+    child: Container(
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(colors: [Colors.white, Color(0xFFF6E6F2)], begin: Alignment.topCenter, end: Alignment.bottomCenter),
+        borderRadius: BorderRadius.circular(30),
+        boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: .18), blurRadius: 12, offset: const Offset(0, 5))],
+      ),
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(30),
+          onTap: busy ? null : _counter,
+          child: const SizedBox(
+            height: 56,
+            width: double.infinity,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.sell_outlined, color: Colors.black),
+                  SizedBox(width: 10),
+                  Text(
+                    'Proposer un autre prix',
+                    style: TextStyle(color: Colors.black, fontWeight: FontWeight.w900, fontSize: 17),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
 
   Widget _gone() => Center(
     child: Padding(
