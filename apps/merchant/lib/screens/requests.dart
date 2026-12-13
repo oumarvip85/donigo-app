@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../core/api.dart';
+import '../core/brand.dart';
 import '../core/contacts.dart';
 import '../core/files.dart';
 import '../core/geo.dart';
@@ -43,6 +44,25 @@ class SenderHomeScreen extends StatefulWidget {
 
 class _SenderHomeScreenState extends State<SenderHomeScreen> {
   final track = TextEditingController();
+  final trackFocus = FocusNode();
+  bool searching = false;
+
+  @override
+  void dispose() {
+    track.dispose();
+    trackFocus.dispose();
+    super.dispose();
+  }
+
+  /// « Suivre » : ouvre (ou ferme) le champ de saisie de la référence, curseur dedans.
+  void _toggleSearch() {
+    setState(() => searching = !searching);
+    if (searching) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => trackFocus.requestFocus());
+    } else {
+      trackFocus.unfocus();
+    }
+  }
 
   void _track() {
     final v = track.text.trim();
@@ -61,6 +81,7 @@ class _SenderHomeScreenState extends State<SenderHomeScreen> {
         Expanded(
           child: TextField(
             controller: track,
+            focusNode: trackFocus,
             textInputAction: TextInputAction.search,
             onSubmitted: (_) => _track(),
             style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
@@ -302,14 +323,26 @@ class _SenderHomeScreenState extends State<SenderHomeScreen> {
         automaticallyImplyLeading: false,
         backgroundColor: C.surface,
         surfaceTintColor: Colors.transparent,
+        titleSpacing: personal ? 18 : null,
         title: personal
-            ? const Text(
-                'Donigo',
-                style: TextStyle(color: C.primary, fontWeight: FontWeight.w900, fontStyle: FontStyle.italic, fontSize: 32, letterSpacing: -1),
+            ? const Align(
+                alignment: Alignment.centerLeft,
+                child: FittedBox(child: BrandText('DoniGo')),
               )
             : const Text('Livreur à la demande', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 21)),
         leading: personal ? null : IconButton(tooltip: 'Retour', icon: const Icon(Icons.arrow_back), onPressed: () => back(context, '/aujourdhui')),
         actions: [
+          Semantics(
+            button: true,
+            label: 'Suivre un colis',
+            excludeSemantics: true,
+            child: InkWell(
+              key: const Key('suivre'),
+              borderRadius: BorderRadius.circular(10),
+              onTap: _toggleSearch,
+              child: Padding(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4), child: personal ? const BrandText('Suivre') : const Icon(Icons.search, size: 28)),
+            ),
+          ),
           IconButton(
             tooltip: 'Notifications',
             icon: Badge(isLabelVisible: s.unread > 0, smallSize: 9, backgroundColor: C.primary, child: const Icon(Icons.notifications_none)),
@@ -354,8 +387,12 @@ class _SenderHomeScreenState extends State<SenderHomeScreen> {
                           style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: C.muted),
                         ),
                       ),
+                    AnimatedSize(
+                      duration: const Duration(milliseconds: 220),
+                      curve: Curves.easeOut,
+                      child: searching ? _searchCard() : const SizedBox(width: double.infinity),
+                    ),
                     _vehicleGrid(vehicles, open),
-                    _searchCard(),
                     if (active.isNotEmpty) ...[H('En cours (${active.length})'), for (final r in active.take(3)) DeliveryTile(r)],
                     if (rest.isNotEmpty) ...[
                       Row(
@@ -520,6 +557,7 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
   final scroll = ScrollController();
   final descFocus = FocusNode();
   bool _phoneDone = false, _autoScrolled = false;
+  bool _fromSaved = false; // destinataire enregistré choisi en page 1 : page 2 ouverte sur la nature du colis
 
   @override
   void initState() {
@@ -686,6 +724,8 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
       }
     } finally {
       if (mounted) setState(() => locating = false);
+      // position trouvée : la page descend seule jusqu'à « Destinataire enregistré »
+      if (mounted && step == 0 && lat != null) _scrollEnd(delay: const Duration(milliseconds: 350));
     }
   }
 
@@ -832,6 +872,16 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
       _phoneDone = _phoneDigits == 10;
     });
     if (step == 2) _loadQuote();
+    if (step == 1 && _fromSaved) {
+      _fromSaved = false;
+      _autoScrolled = true;
+      final empty = c['parcel_description']!.text.trim().isEmpty;
+      Future.delayed(const Duration(milliseconds: 400), () async {
+        if (!mounted || !scroll.hasClients) return;
+        await scroll.animateTo(scroll.position.maxScrollExtent, duration: const Duration(milliseconds: 450), curve: Curves.easeOutCubic);
+        if (mounted && empty) descFocus.requestFocus();
+      });
+    }
   }
 
   /// Prix minimum du trajet (règle du tableau de bord pour la distance et le véhicule), jamais sous le minimum général.
@@ -979,7 +1029,11 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
   /// Destinataire enregistré (page 1) : adresse de livraison, nom et téléphone repris.
   Future<void> chooseRecipient() async {
     final r = await context.push<Map>('/destinataires?choisir=1');
-    if (r != null && mounted) setState(() => useRecipient(r));
+    if (r != null && mounted)
+      setState(() {
+        useRecipient(r);
+        _fromSaved = true;
+      });
   }
 
   /// Carte véhicule au format 16:9 : image du tableau de bord et libellé, sélection en magenta.

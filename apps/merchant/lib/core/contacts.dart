@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_native_contact_picker/flutter_native_contact_picker.dart';
 
@@ -20,15 +21,26 @@ String? ciLocal(String raw) {
 /// Ouvre le répertoire ; renvoie (nom, numéro sur 10 chiffres) ou null.
 Future<({String? name, String phone})?> pickContactPhone(BuildContext context) async {
   try {
-    final c = await FlutterNativeContactPicker().selectPhoneNumber();
-    if (c == null) return null;
-    final raw = c.selectedPhoneNumber ?? (c.phoneNumbers?.isNotEmpty == true ? c.phoneNumbers!.first : '');
+    String raw;
+    String? fullName;
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      // Android : sélecteur natif limité aux applications de contacts (MainActivity, canal donigo/contacts)
+      final m = await const MethodChannel('donigo/contacts').invokeMapMethod<String, Object?>('pickPhone');
+      if (m == null) return null;
+      raw = '${m['phone'] ?? ''}';
+      fullName = m['name'] as String?;
+    } else {
+      final c = await FlutterNativeContactPicker().selectPhoneNumber();
+      if (c == null) return null;
+      raw = c.selectedPhoneNumber ?? (c.phoneNumbers?.isNotEmpty == true ? c.phoneNumbers!.first : '');
+      fullName = c.fullName;
+    }
     final local = ciLocal(raw);
     if (local == null) {
       if (context.mounted) toast(context, 'Ce numéro n’est pas un numéro de Côte d’Ivoire (10 chiffres).', error: true);
       return null;
     }
-    final n = c.fullName?.trim();
+    final n = fullName?.trim();
     return (name: n == null || n.isEmpty ? null : n, phone: local);
   } catch (_) {
     if (context.mounted) toast(context, 'Impossible d’ouvrir le répertoire.', error: true);

@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:ui' show instantiateImageCodec;
 
 import 'package:donigo_pro/core/api.dart';
+import 'package:donigo_pro/core/brand.dart';
 import 'package:donigo_pro/core/session.dart';
 import 'package:donigo_pro/core/session_store.dart';
 import 'package:donigo_pro/core/vehicles.dart';
@@ -18,6 +19,7 @@ import 'package:material_ui/material_ui.dart';
 
 /// Accueil Expéditeur : tuiles des véhicules du tableau de bord, suivi, renvoi, bouton principal.
 void main() {
+  BrandText.animate = false; // reflet en boucle : figé pour les tests
   // capture d'écran : flutter test --dart-define=SHOT=true --update-goldens (écrit test/shots/, non versionné)
   const shot = bool.fromEnvironment('SHOT');
   const img = 'https://donigo.prix2gros.fr/api/v1/vehicle-types';
@@ -55,10 +57,18 @@ void main() {
       }),
     );
     final s = Session(api, storage: SessionStore('b'));
+    s.stage = Stage.personal; // compte particulier : en-tête DoniGo / Suivre
     pushed = null;
     final router = GoRouter(
       routes: [
         GoRoute(path: '/', builder: (c, st) => const SenderHomeScreen()),
+        GoRoute(
+          path: '/livraisons',
+          builder: (c, st) {
+            pushed = st.uri.toString();
+            return const Scaffold(body: Text('livraisons'));
+          },
+        ),
         GoRoute(
           path: '/demandes/nouvelle',
           builder: (c, st) {
@@ -145,12 +155,34 @@ void main() {
     expect(pushed, '/demandes/nouvelle?vehicule=car');
   });
 
+  testWidgets('en-tête : « DoniGo » et « Suivre » ; « Suivre » ouvre le champ de référence', (t) async {
+    await pumpHome(t);
+    expect(find.text('DoniGo'), findsOneWidget);
+    expect(find.text('Donigo'), findsNothing);
+    expect(find.text('Suivre'), findsOneWidget);
+    expect(t.getRect(find.text('Suivre')).top, lessThan(80)); // dans la barre du haut
+    expect(find.text('Suivre un colis (référence)'), findsNothing);
+    await t.tap(find.text('Suivre'));
+    await t.pumpAndSettle();
+    final field = find.widgetWithText(TextField, 'Suivre un colis (référence)');
+    expect(field, findsOneWidget);
+    expect(t.widget<TextField>(field).focusNode!.hasFocus, isTrue);
+    await t.enterText(field, 'DNG-123');
+    await t.testTextInput.receiveAction(TextInputAction.search);
+    await t.pumpAndSettle();
+    expect(pushed, '/livraisons?q=DNG-123');
+  });
+
   testWidgets('menu ☰ : tiroir avec les raccourcis du compte', (t) async {
     await pumpHome(t);
     await t.tap(find.byTooltip('Menu'));
     await t.pumpAndSettle();
     for (final l in ['Mes livraisons', 'Notifications', 'Mes adresses', 'Mes destinataires', 'Reçus', 'Réclamations', 'Aide et assistance', 'Mon compte', 'Paramètres et sécurité']) {
-      expect(find.text(l), findsOneWidget, reason: l);
+      expect(
+        find.descendant(of: find.byType(Drawer), matching: find.text(l)),
+        findsOneWidget,
+        reason: l,
+      );
     }
     await t.tap(find.byTooltip('Fermer'));
     await t.pumpAndSettle();
