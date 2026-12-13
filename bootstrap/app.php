@@ -32,6 +32,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'platform' => \App\Http\Middleware\PlatformSession::class,
             'perm' => \App\Http\Middleware\RequirePermission::class,
+            'owner' => \App\Http\Middleware\RequirePlatformOwner::class,
             'idempotency' => \App\Http\Middleware\Idempotency::class,
             'tenant' => \App\Http\Middleware\TenantSession::class,
             'tperm' => \App\Http\Middleware\RequireTenantPermission::class,

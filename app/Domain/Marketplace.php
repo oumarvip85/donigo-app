@@ -78,30 +78,29 @@ class Marketplace
         });
     }
 
-    /** Prix minimum par palier de distance (km arrondi : 1–5 km, 6–10, 11–20, 21 et plus), jamais sous le minimum général. */
-    public static function minPriceFor(?int $distanceM): int
+    /** D51 : prix minimum selon les règles du super administrateur (distance et véhicule), jamais sous le minimum général. */
+    public static function minPriceFor(?int $distanceM, ?string $vehicle = null): int
     {
-        $cfg = self::cfg();
-        $min = (int) ($cfg['min_price_xof'] ?? 0);
+        $min = (int) (self::cfg()['min_price_xof'] ?? 0);
         if ($distanceM === null) {
             return $min;
         }
-        $km = max(1, (int) round($distanceM / 1000));
-        foreach ($cfg['distance_min_prices'] as $t) {
-            if ($t['max_km'] === null || $km <= (int) $t['max_km']) {
-                return max($min, (int) $t['price_xof']);
-            }
-        }
 
-        return $min;
+        return max($min, (int) (\App\Support\Vehicles::minPrice($distanceM, $vehicle) ?? 0));
     }
 
-    public static function quote(?float $fLat, ?float $fLng, ?float $tLat, ?float $tLng): array
+    public static function quote(?float $fLat, ?float $fLng, ?float $tLat, ?float $tLng, ?string $vehicle = null): array
     {
         $trip = self::tripDistance($fLat, $fLng, $tLat, $tLng);
 
-        return ['distance_m' => $trip['distance_m'] ?? null, 'distance_source' => $trip['source'] ?? null, 'min_price_xof' => self::minPriceFor($trip['distance_m'] ?? null), 'step_xof' => 100,
-            'tiers' => self::cfg()['distance_min_prices']];
+        return ['distance_m' => $trip['distance_m'] ?? null, 'distance_source' => $trip['source'] ?? null, 'min_price_xof' => self::minPriceFor($trip['distance_m'] ?? null, $vehicle), 'step_xof' => 100,
+            'vehicle_type' => $vehicle];
+    }
+
+    /** Minimum applicable maintenant à une demande (règles en vigueur : un changement du super administrateur s'applique immédiatement). */
+    public static function currentMin(DeliveryRequest $r): int
+    {
+        return $r->trip_distance_m !== null ? self::minPriceFor((int) $r->trip_distance_m, $r->vehicle_type) : (int) (self::cfg()['min_price_xof'] ?? 0);
     }
 
     private static function assertMinimum(int $price, int $min): void
@@ -115,7 +114,7 @@ class Marketplace
     {
         $cfg = self::assertOpen();
         $q = self::quote(isset($d['pickup_lat']) ? (float) $d['pickup_lat'] : null, isset($d['pickup_lng']) ? (float) $d['pickup_lng'] : null,
-            isset($d['dropoff_lat']) ? (float) $d['dropoff_lat'] : null, isset($d['dropoff_lng']) ? (float) $d['dropoff_lng'] : null);
+            isset($d['dropoff_lat']) ? (float) $d['dropoff_lat'] : null, isset($d['dropoff_lng']) ? (float) $d['dropoff_lng'] : null, $d['vehicle_type'] ?? null);
         self::assertMinimum((int) $d['proposed_price_xof'], $q['min_price_xof']);
         $d += ['trip_distance_m' => $q['distance_m'], 'trip_distance_source' => $q['distance_source'], 'min_price_xof' => $q['min_price_xof'] ?: null];
         if ($d['payment_mode'] === 'prepaid' && ! IntegrationConfig::where('key', 'payments.aggregator')->where('status', 'active')->exists()) {
@@ -357,7 +356,7 @@ class Marketplace
             if ($price === (int) $r->proposed_price_xof && $r->status === 'searching') {
                 throw DomainError::rule('price_unchanged', 'Choisissez un prix différent du prix actuel.');
             }
-            self::assertMinimum($price, max((int) $r->min_price_xof, (int) ($cfg['min_price_xof'] ?? 0)));
+            self::assertMinimum($price, self::currentMin($r));
             $before = $r->proposed_price_xof;
             $extra = [];
             if ($r->status === 'expired') { // relance : nouvelle recherche complète

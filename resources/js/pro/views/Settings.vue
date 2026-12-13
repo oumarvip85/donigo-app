@@ -75,7 +75,7 @@ import { get, put } from '../../admin/api.js';
 import { can, Btn, Field, Switch, Tabs, Confirm, useAction } from '../../admin/ui.js';
 
 const DAYS = { mon: 'Lundi', tue: 'Mardi', wed: 'Mercredi', thu: 'Jeudi', fri: 'Vendredi', sat: 'Samedi', sun: 'Dimanche' };
-const VEH = { foot: 'À pied', bike: 'Vélo', moto: 'Moto', car: 'Voiture', van: 'Camionnette' };
+import { VEH, loadVehicles } from '../../admin/vehicles.js';
 const DOCS = { identity: "Pièce d'identité", license: 'Permis', insurance: 'Assurance', vehicle: 'Carte grise', selfie: 'Photo du visage' };
 const PROOFS = { photo: 'Photo de remise', otp: 'Code de remise (SMS)', signature: 'Signature' };
 const MAP = { general: 'general', hours: 'hours', dispatch: 'dispatch', pay: 'courier_pay', requirements: 'courier_requirements', proof: 'proof', notifications: 'notifications', security: 'security', pickup: 'pickup' };
@@ -86,7 +86,7 @@ const section = computed(() => MAP[tab.value]);
 const { busy, errors, run } = useAction();
 let orig = null;
 function setData(d) { orig = JSON.stringify(d); s.value = JSON.parse(orig); }
-async function load() { error.value = ''; try { const r = await get('/tenant/settings'); company.value = r.company; setData(r.data); } catch (e) { if (e.status !== 401) error.value = e.message; } }
+async function load() { error.value = ''; try { const [r] = await Promise.all([get('/tenant/settings'), loadVehicles().catch(() => [])]); company.value = r.company; Object.keys(VEH).forEach((v) => { r.data.courier_requirements ??= {}; r.data.courier_requirements[v] ??= ['identity']; }); setData(r.data); } catch (e) { if (e.status !== 401) error.value = e.message; } }
 function cancel() { s.value = JSON.parse(orig); }
 async function save() {
   const body = { ...s.value[section.value], version: s.value._version, confirm: SENSITIVE.includes(section.value) };

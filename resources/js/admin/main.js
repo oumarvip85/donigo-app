@@ -41,6 +41,7 @@ const routes = isPublic
       { path: '/admin/tickets', component: v('Tickets'), meta: { title: 'Support global', perm: 'tickets.read' } },
       { path: '/admin/tickets/:id', component: v('TicketDetail'), meta: { title: 'Détail ticket', perm: 'tickets.read', parent: ['Tickets', '/admin/tickets'] } },
       { path: '/admin/diffusion', component: v('Broadcasts'), meta: { title: 'Diffusion de messages', perm: 'broadcasts.read' } },
+      { path: '/admin/vehicules-tarifs', component: v('Catalog'), meta: { title: 'Véhicules et prix minimum', perm: 'catalog.manage' } },
       { path: '/admin/gabarits', component: v('Templates'), meta: { title: 'Gabarits de colis', perm: 'templates.read' } },
       { path: '/admin/promotions', component: v('Promotions'), meta: { title: 'Promotions globales', perm: 'promotions.read' } },
       { path: '/admin/equipe', component: v('Team'), meta: { title: 'Équipe et autorisations', perm: 'team.read' } },

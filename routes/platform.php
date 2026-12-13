@@ -26,6 +26,17 @@ Route::middleware('platform')->prefix('platform')->group(function () {
     Route::post('notifications/read', [Net::class, 'readNotifications']);
     Route::get('search', [Net::class, 'search']);
 
+    // D51 : véhicules et prix minimum — super administrateur uniquement
+    Route::middleware('owner')->prefix('catalog')->group(function () {
+        Route::get('/', [\App\Http\Controllers\Api\Platform\CatalogController::class, 'index']);
+        Route::post('vehicles', [\App\Http\Controllers\Api\Platform\CatalogController::class, 'storeVehicle']);
+        Route::post('vehicles/{vehicle}', [\App\Http\Controllers\Api\Platform\CatalogController::class, 'updateVehicle']);
+        Route::delete('vehicles/{vehicle}', [\App\Http\Controllers\Api\Platform\CatalogController::class, 'destroyVehicle']);
+        Route::post('min-prices', [\App\Http\Controllers\Api\Platform\CatalogController::class, 'storeRule']);
+        Route::put('min-prices/{rule}', [\App\Http\Controllers\Api\Platform\CatalogController::class, 'updateRule']);
+        Route::delete('min-prices/{rule}', [\App\Http\Controllers\Api\Platform\CatalogController::class, 'destroyRule']);
+    });
+
     Route::get('dashboard', [Net::class, 'dashboard'])->middleware('perm:dashboard.read');
     Route::get('dashboard/export', [Net::class, 'dashboardCsv'])->middleware('perm:dashboard.read');
 

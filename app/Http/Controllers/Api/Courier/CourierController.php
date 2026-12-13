@@ -37,7 +37,6 @@ class CourierController extends Controller
 {
     public const DOC_TYPES = ['identity' => 'Pièce d\'identité', 'license' => 'Permis de conduire', 'insurance' => 'Assurance', 'vehicle' => 'Carte grise / véhicule', 'selfie' => 'Photo du visage'];
 
-    public const VEHICLES = ['foot' => 'À pied', 'bike' => 'Vélo', 'moto' => 'Moto', 'car' => 'Voiture', 'van' => 'Camionnette'];
 
     private const TTL_HOURS = 72;
 
@@ -173,7 +172,7 @@ class CourierController extends Controller
     public function updateProfile(Request $r)
     {
         $c = $this->c($r);
-        $d = $r->validate(['vehicle' => ['required', Rule::in(array_keys(self::VEHICLES))], 'zone' => 'required|string|max:80', 'accepts_bookings' => 'boolean']);
+        $d = $r->validate(['vehicle' => ['required', Rule::in(\App\Support\Vehicles::codes())], 'zone' => 'required|string|max:80', 'accepts_bookings' => 'boolean']);
         if ($c->status === 'approved' && $d['vehicle'] !== $c->vehicle) {
             throw DomainError::rule('vehicle_locked', 'Changement de véhicule : contactez le support Donigo (nouvelle vérification).');
         }
@@ -477,7 +476,7 @@ class CourierController extends Controller
             'invitations' => $c->status === 'approved' ? CourierAffiliation::where(['courier_id' => $c->id, 'status' => 'pending'])->where('expires_at', '>', now())->with('company:id,trade_name')->latest('id')->get()
                 ->map(fn ($a) => ['id' => $a->public_id, 'company' => $a->company?->trade_name, 'expires_at' => $a->expires_at]) : [], 'accepts_bookings' => $c->accepts_bookings, 'vehicle' => $c->vehicle, 'zone' => $c->zone,
             'suspended' => (bool) ($c->suspended_at || $c->restricted_at), 'rating' => $c->rating_x100 ? round($c->rating_x100 / 100, 2) : null, 'missions_count' => $c->missions_count,
-            'vehicles' => self::VEHICLES, 'doc_types' => self::DOC_TYPES, 'required_documents' => $req,
+            'vehicles' => \App\Support\Vehicles::labels() + ($c->vehicle ? [$c->vehicle => \App\Support\Vehicles::label($c->vehicle)] : []), 'vehicle_types' => \App\Support\Vehicles::active(), 'doc_types' => self::DOC_TYPES, 'required_documents' => $req,
             'documents' => $docs->map(fn ($x) => ['id' => $x->public_id, 'type' => $x->type, 'name' => $x->original_name, 'status' => $x->status, 'note' => $x->note, 'at' => $x->created_at]),
             'missing_documents' => collect($req)->reject(fn ($t) => $docs->where('type', $t)->whereIn('status', ['pending', 'approved'])->isNotEmpty())->values(),
             'last_decision_reason' => $c->status !== 'approved' ? $last?->reason : null,

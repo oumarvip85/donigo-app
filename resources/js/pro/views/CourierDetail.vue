@@ -58,7 +58,7 @@ import { get, post, fmt } from '../../admin/api.js';
 import { can, Btn, Kpi, Badge, Tabs, Field, Modal, DataTable, Switch, useLoad, useAction } from '../../admin/ui.js';
 
 const route = useRoute(), router = useRouter();
-const VEH = { foot: 'À pied', bike: 'Vélo', moto: 'Moto', car: 'Voiture', van: 'Camionnette' };
+import { VEH } from '../../admin/vehicles.js';
 const DEC = { joined: 'A rejoint la flotte', left: 'A quitté la flotte', removed: 'Retiré de la flotte', registered: 'Inscription', approved: 'Approuvé par la plateforme', rejected: 'Dossier refusé', on_hold: 'Mis en attente', suspended: 'Suspendu', reactivated: 'Réactivé', document_approved: 'Pièce validée', document_correction: 'Correction demandée' };
 const { data, error, load } = useLoad(() => get('/tenant/couriers/' + route.params.id));
 const c = computed(() => data.value?.data);

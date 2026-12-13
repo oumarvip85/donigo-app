@@ -32,15 +32,15 @@
 </template>
 
 <script setup>
-import { ref } from 'vue';
+import { ref, computed } from 'vue';
 import { useRouter } from 'vue-router';
 import { post, fmt, download } from '../api.js';
 import { can, Btn, Kpi, Badge, Field, Confirm, DataTable, Pager, useList, useAction } from '../ui.js';
 
 const router = useRouter();
 const { filters, res, loading, error, load, filtered, reset, go } = useList('/platform/couriers', { q: '', zone: '', vehicle: '', verification: '', available: '' });
-const VEH = { foot: 'À pied', bike: 'Vélo', moto: 'Moto', car: 'Voiture', van: 'Camionnette' };
-const vehicles = Object.entries(VEH).map(([value, label]) => ({ value, label }));
+import { VEH } from '../vehicles.js';
+const vehicles = computed(() => Object.entries(VEH).map(([value, label]) => ({ value, label })));
 const cols = [
   { key: 'name', label: 'Livreur' }, { key: 'company', label: 'Entreprise' }, { key: 'zone', label: 'Zone' }, { key: 'vehicle', label: 'Véhicule' }, { key: 'status', label: 'Vérification' },
   { key: 'available', label: 'Disponible' }, { key: 'missions', label: 'Missions', right: true }, { key: 'rating', label: 'Note', right: true }, { key: 'actions', label: 'Actions' },

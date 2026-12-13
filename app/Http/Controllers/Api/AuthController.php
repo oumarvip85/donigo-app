@@ -279,7 +279,8 @@ class AuthController extends Controller
             'email' => $u->email,
             'role' => $m?->role?->name,
             'role_key' => $m?->role?->key,
-            'permissions' => $u->permissionsFor('platform'),
+            // D51 : « catalog.manage » n'existe que pour le super administrateur (non délégable par rôle)
+            'permissions' => array_values(array_merge($u->permissionsFor('platform'), $m?->role?->key === 'owner' ? ['catalog.manage'] : [])),
             'recovery_codes_left' => is_array($u->recovery_codes) ? count($u->recovery_codes) : 0,
         ];
     }

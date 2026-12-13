@@ -43,8 +43,8 @@ import { get, post, fmt, qs } from '../../admin/api.js';
 import { Btn, Badge, Field, Confirm, useAction } from '../../admin/ui.js';
 
 const route = useRoute(), router = useRouter();
-const VEH = { foot: 'À pied', bike: 'Vélo', moto: 'Moto', car: 'Voiture', van: 'Camionnette' };
-const vehicles = Object.entries(VEH).map(([value, label]) => ({ value, label }));
+import { VEH } from '../../admin/vehicles.js';
+const vehicles = computed(() => Object.entries(VEH).map(([value, label]) => ({ value, label })));
 const f = reactive({ vehicle: '', zone: '', only: 'eligible' });
 const d = ref(null), error = ref(''), sel = ref(null), confirm = ref(false), reason = ref('');
 const { busy, errors, run } = useAction();

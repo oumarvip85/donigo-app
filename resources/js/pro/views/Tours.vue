@@ -64,7 +64,7 @@ import { ref, computed, onMounted } from 'vue';
 import { get, post, put, fmt } from '../../admin/api.js';
 import { can, notify, Btn, Badge, Field, Modal, Icon, DataTable, Pager, useList, useAction } from '../../admin/ui.js';
 
-const VEH = { foot: 'À pied', bike: 'Vélo', moto: 'Moto', car: 'Voiture', van: 'Camionnette' };
+import { VEH } from '../../admin/vehicles.js';
 const { filters, res, loading, error, load, filtered, reset, go } = useList('/tenant/tours', { day: '', zone: '', courier: '' });
 const cols = [{ key: 'reference', label: 'Tournée' }, { key: 'courier', label: 'Livreur' }, { key: 'stops', label: 'Arrêts' }, { key: 'distance', label: 'Distance' }, { key: 'status', label: 'État' }];
 const sel = ref(null), form = ref(null), assignOpen = ref(false), courier = ref(''), couriers = ref([]);

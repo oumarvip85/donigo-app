@@ -8,6 +8,10 @@ use Illuminate\Support\Facades\Route;
 
 // Préfixe /api/v1 — place de marché (D25–D30). Jetons porteurs ; livreur et expéditeur dérivés du compte.
 
+// D51 : catalogue public des véhicules (libellés, images) défini par le super administrateur
+Route::get('vehicle-types', [\App\Http\Controllers\Api\VehicleTypeController::class, 'index'])->middleware('throttle:120,1,marketplace:vehicle-types');
+Route::get('vehicle-types/{code}/image', [\App\Http\Controllers\Api\VehicleTypeController::class, 'image'])->where('code', '[a-z][a-z0-9_]{0,29}')->middleware('throttle:300,1,marketplace:vehicle-image');
+
 Route::prefix('courier')->group(function () {
     Route::post('register', [Cou::class, 'register'])->middleware('throttle:5,1,marketplace:register');
     Route::post('auth/login', [Cou::class, 'login'])->middleware('throttle:20,1,marketplace:auth-login');

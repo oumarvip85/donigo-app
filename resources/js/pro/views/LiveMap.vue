@@ -64,8 +64,8 @@ import { ref, reactive, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { get, fmt, qs } from '../../admin/api.js';
 import { can, Btn, Field, Badge, Tabs } from '../../admin/ui.js';
 
-const VEH = { foot: 'À pied', bike: 'Vélo', moto: 'Moto', car: 'Voiture', van: 'Camionnette' };
-const vehicles = Object.entries(VEH).map(([value, label]) => ({ value, label }));
+import { VEH } from '../../admin/vehicles.js';
+const vehicles = computed(() => Object.entries(VEH).map(([value, label]) => ({ value, label })));
 const statusOpts = [['ASSIGNED', 'Assigné'], ['EN_ROUTE_PICKUP', 'En collecte'], ['COLLECTED', 'Collecté'], ['EN_ROUTE_DROPOFF', 'En livraison'], ['FAILED_ATTEMPT', 'Tentative échouée'], ['RETURNING', 'Retour en cours']].map(([value, label]) => ({ value, label }));
 const f = reactive({ zone: '', status: '', vehicle: '', service: '' });
 const d = ref(null), loading = ref(false), error = ref(''), q = ref(''), tab = ref('missions'), sel = ref(null);
