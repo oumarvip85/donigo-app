@@ -99,7 +99,8 @@ class Push {
     return false;
   }
 
-  /// Retour au premier plan : resynchronise (sans redemander l'autorisation) si l'état a changé ou après 6 h.
+  /// Retour au premier plan : resynchronise (sans redemander l'autorisation) si l'état a changé ou après 15 min.
+  /// Un jeton refusé par Firebase (application réinstallée, jeton renouvelé) est retiré par le serveur : le téléphone se réinscrit vite.
   static Future<void> resync() async {
     final api = _api, path = _path;
     if (api == null || path == null || !configured) return;
@@ -108,7 +109,7 @@ class Push {
       final st = (await FirebaseMessaging.instance.getNotificationSettings()).authorizationStatus;
       now = st == AuthorizationStatus.authorized || st == AuthorizationStatus.provisional;
     } catch (_) {}
-    final stale = lastSync == null || DateTime.now().difference(lastSync!) > const Duration(hours: 6);
+    final stale = lastSync == null || DateTime.now().difference(lastSync!) > const Duration(minutes: 15);
     if (stale || now != allowed) await register(api, path, ask: false);
   }
 
