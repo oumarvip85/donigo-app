@@ -66,7 +66,7 @@ class OfferPushTest extends TenantTestCase
 
             return $m['notification']['title'] === 'Nouvelle demande de livraison' && str_contains($m['notification']['body'], 'Cocody → Marcory')
                 && $m['data']['type'] === 'delivery_offer' && $m['data']['offer_id'] === $offer->public_id && $m['data']['match_basis'] === 'zone'
-                && $m['android']['priority'] === 'HIGH' && $ttl > 0 && $ttl <= 60
+                && $m['android']['priority'] === 'HIGH' && $ttl > 60 && $ttl <= 120
                 && $m['android']['notification']['channel_id'] === 'donigo_appel' && $m['android']['notification']['sound'] === 'donigo_sonnerie'
                 && $m['android']['notification']['tag'] === 'offer_'.$offer->public_id && $m['android']['notification']['visibility'] === 'PRIVATE';
         });

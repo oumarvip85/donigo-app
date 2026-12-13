@@ -85,6 +85,7 @@ class Btn extends StatelessWidget {
         minimumSize: Size(small ? 44 : 48, small ? 40 : 52),
         padding: EdgeInsets.symmetric(horizontal: small ? 12 : 18),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10), side: enabled ? side : BorderSide.none),
+        backgroundBuilder: kind == K.p ? gradientBackground : null, // bouton principal : dégradé de marque
       ),
       child: child,
     );
@@ -719,7 +720,7 @@ Future<bool> confirm(BuildContext context, {required String title, required Stri
       actions: [
         TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Annuler')),
         FilledButton(
-          style: FilledButton.styleFrom(backgroundColor: danger ? C.error : C.primary),
+          style: FilledButton.styleFrom(backgroundColor: danger ? C.error : C.primary, backgroundBuilder: danger ? plainBackground : gradientBackground),
           onPressed: () => Navigator.pop(c, true),
           child: Text(ok),
         ),

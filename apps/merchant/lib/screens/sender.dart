@@ -153,7 +153,7 @@ Future<bool> ask(BuildContext context, String title, String text, {String ok = '
         actions: [
           TextButton(onPressed: () => Navigator.pop(x, false), child: const Text('Retour')),
           FilledButton(
-            style: danger ? FilledButton.styleFrom(backgroundColor: C.error) : null,
+            style: danger ? FilledButton.styleFrom(backgroundColor: C.error, backgroundBuilder: plainBackground) : null,
             onPressed: () => Navigator.pop(x, true),
             child: Text(ok),
           ),
@@ -522,7 +522,7 @@ class _ChatScreenState extends State<ChatScreen> {
                               ),
                               IconButton.filled(
                                 tooltip: 'Envoyer',
-                                style: IconButton.styleFrom(backgroundColor: C.primary),
+                                style: IconButton.styleFrom(backgroundColor: C.primary).copyWith(backgroundBuilder: gradientBackground),
                                 icon: busy ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)) : const Icon(Icons.send),
                                 onPressed: busy ? null : () => send(),
                               ),
@@ -1706,7 +1706,7 @@ class SenderSettingsScreen extends StatelessWidget {
         actions: [
           TextButton(onPressed: () => Navigator.pop(x, false), child: const Text('Retour')),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: C.error),
+            style: FilledButton.styleFrom(backgroundColor: C.error, backgroundBuilder: plainBackground),
             onPressed: () => Navigator.pop(x, true),
             child: const Text('Demander la suppression'),
           ),
@@ -2165,7 +2165,7 @@ class _SenderTicketScreenState extends State<SenderTicketScreen> {
                           ),
                           IconButton.filled(
                             tooltip: 'Envoyer',
-                            style: IconButton.styleFrom(backgroundColor: C.primary),
+                            style: IconButton.styleFrom(backgroundColor: C.primary).copyWith(backgroundBuilder: gradientBackground),
                             icon: const Icon(Icons.send),
                             onPressed: busy ? null : reply,
                           ),

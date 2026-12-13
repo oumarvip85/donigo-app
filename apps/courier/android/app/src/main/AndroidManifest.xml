@@ -43,7 +43,7 @@
             android:exported="false"
             android:stopWithTask="false"
             android:foregroundServiceType="location" />
-        <!-- Sonnerie DoniGo d'une nouvelle demande, jouée par l'application (service court, au plus 45 s) -->
+        <!-- Sonnerie DoniGo d'une nouvelle demande, jouée par l'application (service court, au plus 2 min) -->
         <service
             android:name=".RingService"
             android:exported="false"

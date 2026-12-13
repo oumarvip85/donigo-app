@@ -367,7 +367,7 @@ class CourierScreen extends StatelessWidget {
         actions: [
           TextButton(onPressed: () => Navigator.pop(d), child: const Text('Retour')),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: C.error),
+            style: FilledButton.styleFrom(backgroundColor: C.error, backgroundBuilder: plainBackground),
             onPressed: () => Navigator.pop(d, c.text.trim()),
             child: const Text('Retirer'),
           ),

@@ -26,6 +26,20 @@ class C {
   static const series = [Color(0xFFD10AA4), Color(0xFFB86E00), Color(0xFF2458A6), Color(0xFF8A8F9C)];
 }
 
+/// Dégradé de marque des boutons roses (comme le champ prix) : magenta → prune, en diagonale.
+const brandGradient = LinearGradient(colors: [C.primary, C.heroEnd, C.plum], begin: Alignment.topLeft, end: Alignment.bottomRight, stops: [0, .65, 1]);
+
+/// Fond dégradé d'un bouton rose (découpé à la forme du bouton) ; désactivé, fond gris habituel.
+Widget gradientBackground(BuildContext context, Set<WidgetState> states, Widget? child) => states.contains(WidgetState.disabled)
+    ? (child ?? const SizedBox.shrink())
+    : DecoratedBox(
+        decoration: const BoxDecoration(gradient: brandGradient),
+        child: child,
+      );
+
+/// Fond uni (boutons rouges, blancs…) : annule le dégradé du thème.
+Widget plainBackground(BuildContext context, Set<WidgetState> states, Widget? child) => child ?? const SizedBox.shrink();
+
 ThemeData buildTheme() {
   final scheme = ColorScheme.fromSeed(seedColor: C.primary, primary: C.primaryDark, surface: C.surface, error: C.error);
   OutlineInputBorder b(Color c, [double w = 1]) => OutlineInputBorder(
@@ -68,5 +82,7 @@ ThemeData buildTheme() {
     checkboxTheme: CheckboxThemeData(fillColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? C.primary : null)),
     snackBarTheme: const SnackBarThemeData(behavior: SnackBarBehavior.floating),
     dividerTheme: const DividerThemeData(color: C.border, space: 1),
+    // boutons pleins roses : dégradé de marque
+    filledButtonTheme: const FilledButtonThemeData(style: ButtonStyle(backgroundBuilder: gradientBackground)),
   );
 }

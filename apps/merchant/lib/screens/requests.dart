@@ -1544,7 +1544,7 @@ class _RequestScreenState extends State<RequestScreen> {
         actions: [
           TextButton(onPressed: () => Navigator.pop(x, false), child: const Text('Retour')),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: C.error),
+            style: FilledButton.styleFrom(backgroundColor: C.error, backgroundBuilder: plainBackground),
             onPressed: () => Navigator.pop(x, true),
             child: const Text('Annuler la demande'),
           ),

@@ -337,6 +337,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     onPressed: ready ? () => toggle(true) : null,
                     style: FilledButton.styleFrom(
                       backgroundColor: Colors.white,
+                      backgroundBuilder: plainBackground, // bouton blanc sur le bandeau
                       foregroundColor: C.primaryDark,
                       disabledBackgroundColor: Colors.white24,
                       disabledForegroundColor: Colors.white70,

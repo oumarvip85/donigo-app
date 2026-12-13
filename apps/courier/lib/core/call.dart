@@ -106,7 +106,7 @@ class OfferCall {
     return d?.didNotificationLaunchApp == true && d?.notificationResponse?.payload == payload;
   }
 
-  /// Fait sonner une demande (sonnerie native, une fois par demande, jusqu'à [stop] ou son expiration, 45 s au plus).
+  /// Fait sonner une demande (sonnerie native, une fois par demande, jusqu'à [stop] ou son expiration, 2 min au plus).
   /// Sans code natif (ancienne installation), repli : notification locale sur le canal sonore.
   static Future<void> ring({String? id, String? title, String? body, String? expiresAt, int seconds = 60}) async {
     if (!supported) return;

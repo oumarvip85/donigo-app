@@ -162,7 +162,7 @@ class RingService : Service() {
     }
 
     override fun onTimeout(startId: Int) {
-        finish(true) // limite du service court (Android 14+) : jamais atteinte, la sonnerie dure au plus 45 s
+        finish(true) // limite du service court (Android 14+) : jamais atteinte, la sonnerie dure au plus 120 s
     }
 
     override fun onTimeout(startId: Int, fgsType: Int) {
@@ -245,11 +245,11 @@ class RingService : Service() {
             null
         }
 
-        /** Sonne jusqu'à l'expiration de la demande, au plus 45 s (test : 8 s). */
+        /** Sonne jusqu'à l'expiration de la demande, au plus 120 s (test : 8 s). */
         fun ringMillis(d: Map<String, String>): Long {
             if (d["type"] == "push_test") return 8000
-            val left = (expiresAt(d) ?: (System.currentTimeMillis() + 45000)) - System.currentTimeMillis()
-            return left.coerceIn(5000, 45000)
+            val left = (expiresAt(d) ?: (System.currentTimeMillis() + 120000)) - System.currentTimeMillis()
+            return left.coerceIn(5000, 120000)
         }
 
         fun notification(ctx: Context, d: Map<String, String>, ringing: Boolean): Notification {
