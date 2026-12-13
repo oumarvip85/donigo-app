@@ -49,107 +49,218 @@ class _SenderHomeScreenState extends State<SenderHomeScreen> {
     if (v.isNotEmpty) context.push('/livraisons?q=${Uri.encodeComponent(v)}');
   }
 
+  /// Barre « Suivre un envoi » en pilule grise, flèche ronde à droite.
   Widget _searchCard() => Container(
     margin: const EdgeInsets.only(bottom: 18),
-    padding: const EdgeInsets.fromLTRB(14, 6, 6, 6),
-    decoration: BoxDecoration(
-      color: C.surface,
-      borderRadius: BorderRadius.circular(16),
-      border: Border.all(color: C.border),
-      boxShadow: const [BoxShadow(color: Color(0x14000000), blurRadius: 12, offset: Offset(0, 4))],
-    ),
+    padding: const EdgeInsets.fromLTRB(18, 4, 8, 4),
+    decoration: BoxDecoration(color: C.bg, borderRadius: BorderRadius.circular(30)),
     child: Row(
       children: [
-        const Icon(Icons.search, color: C.muted),
-        const SizedBox(width: 8),
+        const Icon(Icons.search, size: 28, color: C.text),
+        const SizedBox(width: 10),
         Expanded(
           child: TextField(
             controller: track,
             textInputAction: TextInputAction.search,
             onSubmitted: (_) => _track(),
+            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
             decoration: const InputDecoration(
-              hintText: 'Suivre un envoi (réf. colis…)',
+              hintText: 'Suivre un colis (référence)',
+              hintStyle: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: C.text),
               border: InputBorder.none,
               enabledBorder: InputBorder.none,
               focusedBorder: InputBorder.none,
               filled: false,
-              isDense: true,
             ),
           ),
         ),
-        FilledButton(
+        IconButton(
+          tooltip: 'Suivre',
           onPressed: _track,
-          style: FilledButton.styleFrom(
-            backgroundColor: C.primary,
-            foregroundColor: Colors.white,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          icon: const CircleAvatar(
+            radius: 15,
+            backgroundColor: C.text,
+            child: Icon(Icons.chevron_right, color: Colors.white, size: 22),
           ),
-          child: const Text('Suivre', style: TextStyle(fontWeight: FontWeight.w800)),
         ),
       ],
     ),
   );
 
-  Widget _hero(bool open) => Container(
-    margin: const EdgeInsets.only(bottom: 20),
-    clipBehavior: Clip.antiAlias,
-    decoration: BoxDecoration(
-      gradient: const LinearGradient(colors: [C.plum, C.heroEnd, C.primary], begin: Alignment.bottomLeft, end: Alignment.topRight),
-      borderRadius: BorderRadius.circular(20),
-      boxShadow: [BoxShadow(color: C.primary.withValues(alpha: .28), blurRadius: 18, offset: const Offset(0, 8))],
+  /// Grande tuile véhicule : image du tableau de bord qui déborde d'un fond gris arrondi, libellé dessous.
+  Widget _bigTile(Map v, bool open) => Semantics(
+    button: true,
+    label: 'Envoyer un colis en ${v['label']}',
+    child: InkWell(
+      borderRadius: BorderRadius.circular(24),
+      onTap: open ? () => context.push('/demandes/nouvelle?vehicule=${Uri.encodeComponent('${v['value']}')}') : null,
+      child: Column(
+        children: [
+          SizedBox(
+            height: 118,
+            child: Stack(
+              alignment: Alignment.bottomCenter,
+              children: [
+                Container(
+                  height: 82,
+                  decoration: BoxDecoration(color: C.bg, borderRadius: BorderRadius.circular(26)),
+                ),
+                Positioned(
+                  bottom: 4,
+                  child: Opacity(
+                    opacity: open ? 1 : .45,
+                    child: VehicleImage('${v['value']}', url: v['image_url'] as String?, size: 112),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            '${v['label']}',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+          ),
+        ],
+      ),
     ),
-    child: Stack(
-      children: [
-        Positioned(right: -40, top: -50, child: _bubble(170)),
-        Positioned(right: -70, bottom: -90, child: _bubble(220)),
-        Padding(
-          padding: const EdgeInsets.all(20),
+  );
+
+  /// Petite tuile (véhicules au-delà des quatre premiers), défilement horizontal.
+  Widget _smallTile(Map v, bool open) => Padding(
+    padding: const EdgeInsets.only(right: 12),
+    child: Semantics(
+      button: true,
+      label: 'Envoyer un colis en ${v['label']}',
+      child: InkWell(
+        borderRadius: BorderRadius.circular(20),
+        onTap: open ? () => context.push('/demandes/nouvelle?vehicule=${Uri.encodeComponent('${v['value']}')}') : null,
+        child: SizedBox(
+          width: 90,
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
-                'Où souhaitez-vous envoyer votre colis ?',
-                style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w800, height: 1.25),
+              Container(
+                width: 82,
+                height: 82,
+                decoration: BoxDecoration(color: C.bg, borderRadius: BorderRadius.circular(22)),
+                alignment: Alignment.center,
+                child: Opacity(
+                  opacity: open ? 1 : .45,
+                  child: VehicleImage('${v['value']}', url: v['image_url'] as String?, size: 70),
+                ),
               ),
               const SizedBox(height: 6),
-              const Text(
-                'Proposez votre prix aux livreurs proches.',
-                style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
+              Text(
+                '${v['label']}',
+                maxLines: 2,
+                textAlign: TextAlign.center,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, height: 1.15),
               ),
-              const SizedBox(height: 18),
-              if (open)
-                SizedBox(
-                  width: double.infinity,
-                  height: 54,
-                  child: FilledButton.icon(
-                    onPressed: () => context.push('/demandes/nouvelle'),
-                    style: FilledButton.styleFrom(
-                      backgroundColor: C.primary,
-                      foregroundColor: Colors.white,
-                      elevation: 4,
-                      shadowColor: Colors.black38,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                    ),
-                    icon: const Icon(Icons.add),
-                    label: const Text('Envoyer un colis', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
-                  ),
-                )
-              else
-                const Text(
-                  'Service de livreurs à la demande pas encore ouvert. Revenez bientôt.',
-                  style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
-                ),
             ],
           ),
         ),
-      ],
+      ),
     ),
   );
 
-  Widget _bubble(double d) => Container(
-    width: d,
-    height: d,
-    decoration: BoxDecoration(shape: BoxShape.circle, color: Colors.white.withValues(alpha: .07)),
+  Widget _vehicleGrid(List vehicles, bool open) {
+    final big = vehicles.take(4).cast<Map>().toList(), small = vehicles.skip(4).cast<Map>().toList();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 18),
+      child: Column(
+        children: [
+          for (var i = 0; i < big.length; i += 2)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Row(
+                children: [
+                  Expanded(child: _bigTile(big[i], open)),
+                  const SizedBox(width: 14),
+                  Expanded(child: i + 1 < big.length ? _bigTile(big[i + 1], open) : const SizedBox()),
+                ],
+              ),
+            ),
+          if (small.isNotEmpty)
+            SizedBox(
+              height: 132,
+              child: ListView(scrollDirection: Axis.horizontal, children: [for (final v in small) _smallTile(v, open)]),
+            ),
+        ],
+      ),
+    );
+  }
+
+  /// Destination récente : pastille grise, adresse en gros, commune et date en gris ; renvoyer en un geste.
+  Widget _recent(Map r) => InkWell(
+    onTap: () => context.push('/demandes/nouvelle?depuis=${r['id']}'),
+    child: Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Row(
+        children: [
+          Container(
+            width: 56,
+            height: 56,
+            decoration: BoxDecoration(color: C.bg, borderRadius: BorderRadius.circular(16)),
+            child: const Icon(Icons.location_on, color: C.muted, size: 30),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '${r['dropoff_label'] ?? r['route']}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
+                ),
+                Text(
+                  [r['dropoff_commune'], r['recipient']].where((x) => x != null && '$x'.isNotEmpty).join(' · '),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: C.muted, fontSize: 15),
+                ),
+              ],
+            ),
+          ),
+          const Icon(Icons.replay, color: C.muted, semanticLabel: 'Renvoyer'),
+        ],
+      ),
+    ),
+  );
+
+  /// Panneau du bas : appel à l'action principal en couleur Donigo.
+  Widget _cta(bool open) => Container(
+    padding: const EdgeInsets.fromLTRB(18, 16, 18, 14),
+    decoration: const BoxDecoration(
+      color: C.surface,
+      borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+      boxShadow: [BoxShadow(color: Color(0x1F000000), blurRadius: 18, offset: Offset(0, -4))],
+    ),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(open ? 'Proposez votre prix aux livreurs proches' : 'Service bientôt disponible', style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
+        const SizedBox(height: 2),
+        Text(
+          open ? 'Le premier qui accepte vient chercher votre colis.' : 'Les livreurs à la demande ne sont pas encore ouverts. Revenez bientôt.',
+          style: const TextStyle(color: C.muted, fontSize: 14.5),
+        ),
+        const SizedBox(height: 12),
+        SizedBox(
+          width: double.infinity,
+          height: 58,
+          child: FilledButton(
+            onPressed: open ? () => context.push('/demandes/nouvelle') : null,
+            style: FilledButton.styleFrom(backgroundColor: C.primary, foregroundColor: Colors.white, shape: const StadiumBorder()),
+            child: const Text('Envoyer un colis', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
+          ),
+        ),
+      ],
+    ),
   );
 
   Widget _empty(bool open) => Container(
@@ -191,7 +302,12 @@ class _SenderHomeScreenState extends State<SenderHomeScreen> {
         automaticallyImplyLeading: false,
         backgroundColor: C.surface,
         surfaceTintColor: Colors.transparent,
-        title: Text(personal ? 'Bonjour $first 👋' : 'Livreur à la demande', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 21)),
+        title: personal
+            ? const Text(
+                'Donigo',
+                style: TextStyle(color: C.primary, fontWeight: FontWeight.w900, fontStyle: FontStyle.italic, fontSize: 32, letterSpacing: -1),
+              )
+            : const Text('Livreur à la demande', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 21)),
         leading: personal ? null : IconButton(tooltip: 'Retour', icon: const Icon(Icons.arrow_back), onPressed: () => back(context, '/aujourdhui')),
         actions: [
           IconButton(
@@ -220,22 +336,40 @@ class _SenderHomeScreenState extends State<SenderHomeScreen> {
           final active = d['active'] as List;
           final open = cfg['open'] == true;
           final rest = rows.where((x) => !active.any((y) => y['id'] == x['id'])).take(5).toList();
-          return PageBody(
+          final vehicles = (cfg['vehicles'] as List?) ?? const [];
+          return Column(
             children: [
-              _searchCard(),
-              _hero(open),
-              if (active.isNotEmpty) ...[H('En cours (${active.length})'), for (final r in active.take(3)) DeliveryTile(r)],
-              Row(
-                children: [
-                  const Expanded(
-                    child: Text('Dernières demandes', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
-                  ),
-                  if (rows.isNotEmpty) TextButton(onPressed: () => context.go('/livraisons'), child: const Text('Voir toutes')),
-                ],
+              Expanded(
+                child: PageBody(
+                  padding: const EdgeInsets.fromLTRB(18, 8, 18, 16),
+                  children: [
+                    if (personal && first.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 14),
+                        child: Text(
+                          'Bonjour $first 👋',
+                          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: C.muted),
+                        ),
+                      ),
+                    _vehicleGrid(vehicles, open),
+                    _searchCard(),
+                    if (active.isNotEmpty) ...[H('En cours (${active.length})'), for (final r in active.take(3)) DeliveryTile(r)],
+                    if (rest.isNotEmpty) ...[
+                      Row(
+                        children: [
+                          const Expanded(
+                            child: Text('Envoyer à nouveau', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+                          ),
+                          TextButton(onPressed: () => context.go('/livraisons'), child: const Text('Historique')),
+                        ],
+                      ),
+                      for (final r in rest) _recent(r),
+                    ],
+                    if (rows.isEmpty && active.isEmpty) _empty(open),
+                  ],
+                ),
               ),
-              const SizedBox(height: 8),
-              if (rows.isEmpty) _empty(open),
-              for (final r in rest) DeliveryTile(r),
+              _cta(open),
             ],
           );
         },
@@ -246,7 +380,10 @@ class _SenderHomeScreenState extends State<SenderHomeScreen> {
 
 /// Nouvelle demande : collecte (position GPS), livraison, colis, moment, prix proposé, paiement.
 class NewRequestScreen extends StatefulWidget {
-  const NewRequestScreen({super.key, this.from});
+  const NewRequestScreen({super.key, this.from, this.vehicle});
+
+  /// Véhicule choisi sur l'accueil (tuile).
+  final String? vehicle;
 
   /// Réexpédier (C25) : reprend adresses, destinataire et colis d'une demande passée, sans son prix.
   final String? from;
@@ -340,6 +477,7 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
           category = (prev['content'] as Map?)?['category'] as String?;
           code = prev['delivery_code_required'] == true;
         }
+        if (widget.vehicle != null && prev == null) vehicle = widget.vehicle;
         // uniquement les véhicules du tableau de bord : premier de la liste par défaut
         if (!_vehicles.any((v) => v['value'] == vehicle)) vehicle = _vehicles.isEmpty ? null : '${(_vehicles.first as Map)['value']}';
       });

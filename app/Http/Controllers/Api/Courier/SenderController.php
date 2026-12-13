@@ -123,7 +123,7 @@ class SenderController extends Controller
 
         return response()->json(['data' => collect($page->items())->map(fn ($q) => [
             'id' => $q->public_id, 'reference' => $q->reference, 'status' => $q->status, 'mode' => $q->mode, 'scheduled_at' => $q->scheduled_at,
-            'route' => $q->pickup_commune.' – '.$q->dropoff_commune, 'recipient' => $q->recipient_name, 'price_xof' => $q->agreed_price_xof ?? $q->proposed_price_xof,
+            'route' => $q->pickup_commune.' – '.$q->dropoff_commune, 'dropoff_label' => $q->dropoff_label, 'dropoff_commune' => $q->dropoff_commune, 'recipient' => $q->recipient_name, 'price_xof' => $q->agreed_price_xof ?? $q->proposed_price_xof,
             'shipment_reference' => $q->shipment?->reference, 'shipment_status' => $q->shipment?->status, 'created_at' => $q->created_at,
         ]), 'meta' => ['page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total()]]);
     }

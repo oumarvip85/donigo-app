@@ -43,7 +43,7 @@ GoRouter buildRouter(Session s) => GoRouter(
     GoRoute(path: '/expedier', builder: (c, st) => const SenderHomeScreen()),
     GoRoute(
       path: '/demandes/nouvelle',
-      builder: (c, st) => NewRequestScreen(from: st.uri.queryParameters['depuis']),
+      builder: (c, st) => NewRequestScreen(from: st.uri.queryParameters['depuis'], vehicle: st.uri.queryParameters['vehicule']),
     ),
     GoRoute(
       path: '/demandes/:id',
