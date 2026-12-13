@@ -31,6 +31,7 @@ class _IncomingOfferScreenState extends State<IncomingOfferScreen> with SingleTi
   void initState() {
     super.initState();
     OfferCall.showing = true;
+    OfferCall.reload = _load;
     _load();
     tick = Timer.periodic(const Duration(seconds: 1), (t) {
       if (!mounted || offer == null) return;
@@ -50,6 +51,7 @@ class _IncomingOfferScreenState extends State<IncomingOfferScreen> with SingleTi
     tick?.cancel();
     pulse.dispose();
     OfferCall.showing = false;
+    if (OfferCall.reload == _load) OfferCall.reload = null;
     OfferCall.stop();
     super.dispose();
   }
@@ -69,9 +71,13 @@ class _IncomingOfferScreenState extends State<IncomingOfferScreen> with SingleTi
       for (final o in list) {
         OfferCall.seen.add('${o['id']}');
       }
-      // la plus récente encore valide
+      // l'offre touchée dans sa notification, sinon la plus récente encore valide
       list.sort((a, b) => '${b['expires_at']}'.compareTo('${a['expires_at']}'));
-      offer = list.isEmpty ? null : list.first;
+      final want = OfferCall.focus;
+      OfferCall.focus = null;
+      // offre touchée mais expirée ou prise entre-temps : on le dit, sans substituer une autre demande
+      offer = want != null ? list.where((o) => '${o['id']}' == want).firstOrNull : list.firstOrNull;
+      if (want != null) OfferCall.clearOffer(want);
       if (offer == null || left <= 0) {
         offer = null;
         OfferCall.stop();
@@ -117,6 +123,7 @@ class _IncomingOfferScreenState extends State<IncomingOfferScreen> with SingleTi
     final api = context.session.api;
     setState(() => busy = true);
     await OfferCall.stop();
+    OfferCall.clearOffer('${o['id']}');
     try {
       final r = await api.post('/courier/offers/${o['id']}', {'action': action, 'price_xof': ?price}) as Map;
       if (!mounted) return;
@@ -184,7 +191,7 @@ class _IncomingOfferScreenState extends State<IncomingOfferScreen> with SingleTi
                                 children: [
                                   RouteStops(
                                     dense: true,
-                                    fromCaption: 'Collecte · à ${km(o['distance_to_pickup_m'])} de vous',
+                                    fromCaption: pickupCaption(o),
                                     from: '${o['pickup_commune'] ?? '—'}',
                                     toCaption: 'Livraison · trajet ${km(o['trip_distance_m'])}',
                                     to: '${o['dropoff_commune'] ?? '—'}',

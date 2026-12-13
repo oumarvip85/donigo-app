@@ -1,15 +1,14 @@
-import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
-/// Nouvelle demande d'expédition présentée comme un appel entrant : sonnerie du téléphone en boucle, vibration,
-/// affichage plein écran (même écran verrouillé) jusqu'à la réponse du livreur ou l'expiration de l'offre.
+/// Nouvelle demande d'expédition, application ouverte : sonnerie Donigo et écran de réponse.
+/// Application fermée ou en arrière-plan, c'est Android qui affiche la notification envoyée par le serveur
+/// (même canal « donigo_appel », même son) : aucune notification locale en double, aucun plein écran forcé.
 class OfferCall {
   static const _id = 7001;
   static const payload = 'offer';
   static final _fln = FlutterLocalNotificationsPlugin();
-  static const _lock = MethodChannel('donigo/call');
   static bool _ready = false;
 
   /// Écran d'appel ouvert (évite deux écrans pour la même sonnerie).
@@ -17,6 +16,12 @@ class OfferCall {
 
   /// Offres déjà présentées (pas de nouvelle sonnerie pour elles).
   static final seen = <String>{};
+
+  /// Offre à afficher en priorité (ouverte depuis sa notification).
+  static String? focus;
+
+  /// Écran de réponse ouvert : recharge (nouvelle offre touchée).
+  static VoidCallback? reload;
 
   /// Toucher la notification ou ouverture plein écran : afficher l'écran d'appel.
   static VoidCallback? onOpen;
@@ -58,7 +63,7 @@ class OfferCall {
     return d?.didNotificationLaunchApp == true && d?.notificationResponse?.payload == payload;
   }
 
-  /// Sonne (en boucle jusqu'à [stop] ou [seconds]) et affiche la notification d'appel.
+  /// Application ouverte : sonne (en boucle jusqu'à [stop] ou [seconds]) avec une notification discrète.
   static Future<void> ring({String? title, String? body, int seconds = 60}) async {
     if (!supported) return;
     await init();
@@ -74,14 +79,12 @@ class OfferCall {
           channelDescription: channel.description,
           importance: Importance.max,
           priority: Priority.max,
-          category: AndroidNotificationCategory.call,
-          fullScreenIntent: true,
-          ongoing: true,
+          category: AndroidNotificationCategory.event,
           autoCancel: true,
-          visibility: NotificationVisibility.public,
+          visibility: NotificationVisibility.private,
           timeoutAfter: seconds.clamp(10, 600) * 1000,
           vibrationPattern: Int64List.fromList([0, 1000, 700, 1000, 700, 1000, 700, 1000]),
-          // FLAG_INSISTENT (4) : la sonnerie se répète tant que la notification est affichée
+          // FLAG_INSISTENT (4) : application ouverte, la sonnerie se répète tant que l'écran de réponse est affiché
           additionalFlags: Int32List.fromList([4]),
           color: const Color(0xFFD10AA4),
           icon: 'ic_stat_donigo',
@@ -93,20 +96,28 @@ class OfferCall {
     );
   }
 
-  /// Arrête la sonnerie et rend l'écran verrouillé à son état normal.
+  /// Arrête la sonnerie.
   static Future<void> stop() async {
     if (!supported) return;
     try {
       await init();
       await _fln.cancel(id: _id);
-      await _lock.invokeMethod('release');
     } catch (_) {}
   }
-}
 
-/// Push reçu application fermée ou en arrière-plan (isolat séparé) : sonnerie d'appel pour une nouvelle demande.
-@pragma('vm:entry-point')
-Future<void> courierBackgroundMessage(RemoteMessage m) async {
-  if (m.data['kind'] != 'call') return;
-  await OfferCall.ring(title: m.data['title'], body: m.data['body'], seconds: int.tryParse('${m.data['ttl']}') ?? 60);
+  /// Retire la notification système d'une offre (tag « offer_ID » posé par le serveur) une fois traitée.
+  static Future<void> clearOffer(String id) async {
+    if (!supported) return;
+    try {
+      await init();
+      await _fln.cancel(id: 0, tag: 'offer_$id');
+    } catch (_) {}
+  }
+
+  /// Secondes restantes d'une offre d'après son expiration (données du push).
+  static int secondsLeft(Object? expiresAt) {
+    final exp = DateTime.tryParse('${expiresAt ?? ''}');
+    if (exp == null) return 60;
+    return exp.difference(DateTime.now()).inSeconds.clamp(5, 600);
+  }
 }

@@ -35,10 +35,32 @@ class Presence {
     }
   }
 
-  static Future<void> askBattery() async {
-    if (!supported) return;
+  /// Réglages d'économie de batterie (jamais de demande d'exemption forcée : le livreur décide).
+  static Future<bool> openBatterySettings() => _open('batterySettings');
+
+  /// Réglages des notifications de l'application.
+  static Future<bool> openNotificationSettings() => _open('notificationSettings');
+
+  /// Réglages du canal « Nouvelles demandes » (son, importance).
+  static Future<bool> openChannelSettings([String id = 'donigo_appel']) => _open('channelSettings', {'id': id});
+
+  static Future<bool> _open(String m, [Map<String, Object?>? args]) async {
+    if (!supported) return false;
     try {
-      await _ch.invokeMethod('askBattery');
-    } catch (_) {}
+      return await _ch.invokeMethod<bool>(m, args) ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// État réel : notifications autorisées pour l'application, importance du canal des demandes (-1 : canal absent).
+  static Future<({bool enabled, int channelImportance})> notificationState([String id = 'donigo_appel']) async {
+    if (!supported) return (enabled: true, channelImportance: 4);
+    try {
+      final m = await _ch.invokeMapMethod<String, Object?>('notificationState', {'id': id});
+      return (enabled: m?['enabled'] != false, channelImportance: (m?['channel_importance'] as int?) ?? -1);
+    } catch (_) {
+      return (enabled: true, channelImportance: -1);
+    }
   }
 }

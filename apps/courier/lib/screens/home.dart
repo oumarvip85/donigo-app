@@ -17,6 +17,9 @@ import 'company.dart';
 const payLabels = {'cash_pickup': 'Espèces à la collecte', 'cash_delivery': 'Espèces à la livraison', 'prepaid': 'Déjà payé en ligne'};
 const sizeLabels = {'small': 'Petit colis', 'medium': 'Colis moyen', 'large': 'Grand colis'};
 
+/// Distance au point de collecte, seulement si la position est récente ; sinon « proximité non vérifiée » (ciblage par zone).
+String pickupCaption(Map o) => o['distance_to_pickup_m'] == null ? 'Collecte · proximité non vérifiée' : 'Collecte · à ${km(o['distance_to_pickup_m'] as num?)} de vous';
+
 String km(num? m) => m == null ? '—' : (m < 1000 ? '${m.round()} m' : '${(m / 1000).toStringAsFixed(1).replaceAll('.', ',')} km');
 
 /// Accueil livreur : statut du dossier, passage en ligne (GPS), mission en cours et offres reçues en temps réel.
@@ -116,19 +119,20 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  /// Économie de batterie active : le téléphone peut couper Donigo une fois quitté, et les demandes n'arrivent plus.
+  /// Économie de batterie active : certains téléphones retardent les notifications une fois l'application quittée.
+  /// Information seulement : le livreur choisit d'ouvrir les réglages (aucune exemption forcée).
   Future<void> _batteryCheck() async {
     if (await Presence.batteryFree() || !mounted) return;
     final ok = await confirm(
       context,
-      title: 'Recevoir les demandes application fermée',
+      title: 'Économie de batterie',
       body:
-          'L’économie de batterie de votre téléphone peut arrêter Donigo quand vous quittez l’application : vous ne recevriez plus les demandes. '
-          'Autorisez Donigo Livreur à fonctionner sans restriction de batterie.',
-      ok: 'Autoriser',
+          'Sur certains téléphones, l’économie de batterie peut retarder les notifications de Donigo Livreur une fois l’application quittée. '
+          'Si des demandes vous échappent, vous pouvez retirer Donigo Livreur de l’optimisation dans les réglages.',
+      ok: 'Ouvrir les réglages',
       danger: false,
     );
-    if (ok) await Presence.askBattery();
+    if (ok) await Presence.openBatterySettings();
   }
 
   int left(Map o) {
@@ -262,7 +266,13 @@ class _HomeScreenState extends State<HomeScreen> {
             ],
           ),
           const SizedBox(height: 6),
-          Text(online ? (requests ? 'Vous recevez les missions et les demandes proches de vous.' : 'Vous recevez les missions de votre entreprise.') : 'Passez en ligne pour recevoir des missions.'),
+          Text(
+            online
+                ? (requests ? 'Vous recevez les missions et les demandes proches de vous.' : 'Vous recevez les missions de votre entreprise.')
+                : (requests && s.me['receives_offers'] != false
+                      ? 'Les demandes de vos zones vous arrivent quand même par notification. En ligne, vous êtes proposé en priorité.'
+                      : 'Passez en ligne pour recevoir des missions.'),
+          ),
           if (online || s.activeMission != null) ...[const SizedBox(height: 4), Text(gps, style: TextStyle(fontSize: 12, color: s.gpsIssue != null ? const Color(0xFFFFE08A) : Colors.white))],
           if (today != null) ...[
             const SizedBox(height: 14),
@@ -449,7 +459,7 @@ class _HomeScreenState extends State<HomeScreen> {
             Expanded(
               child: RouteStops(
                 dense: true,
-                fromCaption: 'Collecte · à ${km(o['distance_to_pickup_m'])} de vous',
+                fromCaption: pickupCaption(o),
                 from: '${o['pickup_commune'] ?? '—'}',
                 toCaption: 'Livraison · trajet ${km(o['trip_distance_m'])}',
                 to: '${o['dropoff_commune'] ?? '—'}',

@@ -9,6 +9,7 @@ import 'screens/call.dart';
 import 'screens/earnings.dart';
 import 'screens/home.dart';
 import 'screens/missions.dart';
+import 'screens/reception.dart';
 
 class SessionScope extends InheritedNotifier<Session> {
   const SessionScope({super.key, required Session session, required super.child}) : super(notifier: session);
@@ -68,6 +69,7 @@ GoRouter buildRouter(Session s) => GoRouter(
     GoRoute(path: '/dossier', builder: (c, st) => const DossierScreen()),
     GoRoute(path: '/notifications', builder: (c, st) => const NotificationsScreen()),
     GoRoute(path: '/appel', builder: (c, st) => const IncomingOfferScreen()),
+    GoRoute(path: '/reception', builder: (c, st) => const ReceptionScreen()),
   ],
   errorBuilder: (c, st) => Scaffold(
     appBar: AppBar(title: const Text('Page introuvable')),

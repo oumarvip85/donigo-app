@@ -49,6 +49,10 @@ class PresenceService : Service() {
             stopAll()
             return START_NOT_STICKY
         }
+        if (intent?.action == OFFLINE) {
+            goOffline() // bouton « Passer hors ligne » de la notification
+            return START_NOT_STICKY
+        }
         intent?.getStringExtra("base")?.let { base = it }
         intent?.getStringExtra("token")?.let { token = it }
         if (base == null || token == null) {
@@ -115,6 +119,33 @@ class PresenceService : Service() {
         }
     }
 
+    /** Hors ligne depuis la notification : le serveur est prévenu, puis le service s'arrête (les alertes de zone restent actives). */
+    private fun goOffline() {
+        val b = base
+        val t = token
+        if (b == null || t == null) {
+            stopAll()
+            return
+        }
+        io.execute {
+            try {
+                val c = URL("$b/api/v1/courier/availability").openConnection() as HttpURLConnection
+                c.requestMethod = "POST"
+                c.connectTimeout = 15_000
+                c.readTimeout = 15_000
+                c.doOutput = true
+                c.setRequestProperty("Content-Type", "application/json")
+                c.setRequestProperty("Accept", "application/json")
+                c.setRequestProperty("Authorization", "Bearer $t")
+                c.outputStream.use { it.write("{\"available\":false}".toByteArray()) }
+                c.responseCode
+                c.disconnect()
+            } catch (_: Exception) {
+            }
+            android.os.Handler(Looper.getMainLooper()).post { stopAll() }
+        }
+    }
+
     private fun startForegroundCompat() {
         val nm = getSystemService(NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -127,10 +158,16 @@ class PresenceService : Service() {
         val n: Notification = (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) Notification.Builder(this, CHANNEL) else @Suppress("DEPRECATION") Notification.Builder(this))
             .setSmallIcon(R.drawable.ic_stat_donigo)
             .setContentTitle("Donigo Livreur : vous êtes en ligne")
-            .setContentText("Vous recevez les demandes proches, même application fermée.")
+            .setContentText("Position partagée toutes les 30 s pour les demandes proches.")
             .setColor(0xFFD10AA4.toInt())
             .setOngoing(true)
             .setContentIntent(open)
+            .addAction(
+                @Suppress("DEPRECATION") Notification.Action.Builder(
+                    0, "Passer hors ligne",
+                    PendingIntent.getService(this, 1, Intent(this, PresenceService::class.java).setAction(OFFLINE), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+                ).build()
+            )
             .build()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             startForeground(NOTIF_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
@@ -160,6 +197,7 @@ class PresenceService : Service() {
 
     companion object {
         const val STOP = "ci.donigo.livreur.STOP_PRESENCE"
+        const val OFFLINE = "ci.donigo.livreur.GO_OFFLINE"
         private const val CHANNEL = "presence"
         private const val NOTIF_ID = 7101
         private const val INTERVAL_MS = 30_000L

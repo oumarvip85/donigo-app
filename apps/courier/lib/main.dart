@@ -1,4 +1,3 @@
-import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_web_plugins/url_strategy.dart';
@@ -16,8 +15,8 @@ void main() {
   WidgetsFlutterBinding.ensureInitialized();
   // arbre d'accessibilité toujours actif sur le web : lecteurs d'écran et navigation clavier
   if (kIsWeb) SemanticsBinding.instance.ensureSemantics();
-  // sonnerie d'appel pour les nouvelles demandes reçues application fermée
-  if (Push.configured) FirebaseMessaging.onBackgroundMessage(courierBackgroundMessage);
+  // Application fermée : la notification d'offre est affichée par Android (message « notification + données »),
+  // sans code Dart en arrière-plan ni notification locale en double.
   final session = Session(Api());
   runApp(DonigoLivreur(session: session));
   session.restore();
@@ -31,7 +30,7 @@ class DonigoLivreur extends StatefulWidget {
   State<DonigoLivreur> createState() => _DonigoLivreurState();
 }
 
-class _DonigoLivreurState extends State<DonigoLivreur> {
+class _DonigoLivreurState extends State<DonigoLivreur> with WidgetsBindingObserver {
   late final router = buildRouter(widget.session);
   final messenger = GlobalKey<ScaffoldMessengerState>();
   bool registered = false;
@@ -40,12 +39,18 @@ class _DonigoLivreurState extends State<DonigoLivreur> {
   void initState() {
     super.initState();
     final s = widget.session;
-    Push.onOpen = (d) => router.go(_target(d));
+    Push.onOpen = _opened;
     OfferCall.onOpen = showCall;
-    OfferCall.init();
+    OfferCall.init(); // crée le canal « Nouvelles demandes » (son Donigo) dès le premier lancement
+    WidgetsBinding.instance.addObserver(this);
     Push.onForeground = (title, body, d) {
-      if (d['kind'] == 'call') {
-        ringAndShow(d['title'] as String?, d['body'] as String?, int.tryParse('${d['ttl']}') ?? 60);
+      if (d['type'] == 'delivery_offer') {
+        // application ouverte : Android n'affiche pas la notification, l'application sonne et présente l'offre
+        final id = '${d['offer_id'] ?? ''}';
+        if (OfferCall.seen.contains(id)) return;
+        OfferCall.seen.add(id);
+        OfferCall.focus = id;
+        ringAndShow(title, body, OfferCall.secondsLeft(d['expires_at']));
         return;
       }
       messenger.currentState
@@ -58,6 +63,35 @@ class _DonigoLivreurState extends State<DonigoLivreur> {
         );
     };
     s.addListener(_sync);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState st) {
+    if (st == AppLifecycleState.resumed && widget.session.stage == Stage.app) Push.resync();
+  }
+
+  /// Notification touchée (application en arrière-plan ou lancée par elle, après restauration de la session).
+  void _opened(Map<String, dynamic> d) {
+    if (widget.session.stage != Stage.app) return; // jamais d'offre hors session
+    if (d['type'] == 'delivery_offer') {
+      final id = '${d['offer_id'] ?? ''}';
+      OfferCall.seen.add(id);
+      OfferCall.focus = id;
+      widget.session.api.post('/courier/push-opened', {'offer_id': id}).catchError((_) => null);
+      if (OfferCall.showing) {
+        OfferCall.reload?.call(); // écran déjà ouvert : afficher cette offre
+      } else {
+        showCall();
+      }
+      return;
+    }
+    router.go(_target(d));
   }
 
   /// Écran d'appel entrant (une seule fois à la fois), seulement si le livreur est connecté.
@@ -95,7 +129,8 @@ class _DonigoLivreurState extends State<DonigoLivreur> {
     final link = '${d['link'] ?? ''}';
     if (link.startsWith('l:/')) return link.substring(2);
     return switch ('${d['type']}') {
-      'offer' => '/accueil',
+      'offer' || 'delivery_offer' => '/accueil',
+      'push_test' => '/reception',
       'mission' || 'tour' => '/missions',
       _ => '/notifications',
     };

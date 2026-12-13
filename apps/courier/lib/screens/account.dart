@@ -170,6 +170,8 @@ class AccountScreen extends StatelessWidget {
             children: [
               MenuTile(Icons.badge_outlined, 'Véhicule, zone et pièces', subtitle: 'Dossier de vérification et réservations', onTap: () => context.push('/dossier')),
               const Divider(height: 1),
+              MenuTile(Icons.phonelink_ring_outlined, 'Réception des commandes', subtitle: 'Alertes, zones, notifications, test', onTap: () => context.push('/reception')),
+              const Divider(height: 1),
               MenuTile(Icons.notifications_outlined, 'Notifications', subtitle: 'Missions, dossier, messages de la plateforme', onTap: () => context.push('/notifications')),
               const Divider(height: 1),
               MenuTile(Icons.account_balance_wallet_outlined, 'Mes gains', subtitle: 'Jour, semaine, mois et commission due', onTap: () => context.go('/gains')),

@@ -15,6 +15,8 @@ void main() {
       return switch (c.method) {
         'start' => true,
         'batteryFree' => false,
+        'batterySettings' || 'notificationSettings' || 'channelSettings' => true,
+        'notificationState' => {'enabled': false, 'channel_importance': 2},
         _ => null,
       };
     });
@@ -34,10 +36,15 @@ void main() {
     await Presence.stop();
   });
 
-  test('économie de batterie : état lu et demande transmise', () async {
+  test('batterie et notifications : état lu, seulement ouverture des réglages (aucune exemption forcée)', () async {
     expect(await Presence.batteryFree(), isFalse);
-    await Presence.askBattery();
-    expect(calls.map((c) => c.method), ['batteryFree', 'askBattery']);
+    expect(await Presence.openBatterySettings(), isTrue);
+    expect(await Presence.openNotificationSettings(), isTrue);
+    expect(await Presence.openChannelSettings(), isTrue);
+    final n = await Presence.notificationState();
+    expect((n.enabled, n.channelImportance), (false, 2));
+    expect(calls.map((c) => c.method), ['batteryFree', 'batterySettings', 'notificationSettings', 'channelSettings', 'notificationState']);
+    expect(calls[3].arguments, {'id': 'donigo_appel'});
   });
 
   test('hors Android : aucun appel natif', () async {

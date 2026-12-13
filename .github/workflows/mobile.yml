@@ -91,9 +91,9 @@ jobs:
       - run: flutter pub get
       - run: flutter analyze --no-fatal-infos
       - name: APK
-        run: flutter build apk --release --dart-define=API_BASE=$API_BASE $FB_DEFINES --build-number=$((GITHUB_RUN_NUMBER + 100))
+        run: flutter build apk --release --dart-define=API_BASE=$API_BASE $FB_DEFINES --dart-define=APP_VERSION=$((GITHUB_RUN_NUMBER + 100)) --build-number=$((GITHUB_RUN_NUMBER + 100))
       - name: AAB (Google Play)
-        run: flutter build appbundle --release --dart-define=API_BASE=$API_BASE $FB_DEFINES --build-number=$((GITHUB_RUN_NUMBER + 100))
+        run: flutter build appbundle --release --dart-define=API_BASE=$API_BASE $FB_DEFINES --dart-define=APP_VERSION=$((GITHUB_RUN_NUMBER + 100)) --build-number=$((GITHUB_RUN_NUMBER + 100))
       - name: Vérifier les signatures
         run: |
           APKSIGNER=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner

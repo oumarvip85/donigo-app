@@ -23,7 +23,7 @@ class Push {
   static bool _started = false;
   static StreamSubscription<String>? _refresh;
 
-  /// Ouverture d'une notification (application en arrière-plan ou fermée) : données {id, type, link}.
+  /// Ouverture d'une notification (application en arrière-plan ou fermée) : données {type, offer_id…} ou {id, type, link}.
   static void Function(Map<String, dynamic> data)? onOpen;
 
   /// Notification reçue application ouverte (le système ne l'affiche pas) : titre, texte, données.
@@ -51,25 +51,66 @@ class Push {
     return true;
   }
 
-  /// Après connexion : autorisation (Android 13+), jeton, enregistrement sur le serveur. Silencieux en cas d'échec.
-  static Future<void> register(Api api, String path) async {
+  /// Version de l'application (numéro de build injecté par l'intégration continue).
+  static const appVersion = String.fromEnvironment('APP_VERSION', defaultValue: 'dev');
+
+  /// Dernière synchronisation réussie du téléphone avec le serveur, dernière erreur, autorisation connue.
+  static DateTime? lastSync;
+  static String? lastError;
+  static bool? allowed;
+  static Api? _api;
+  static String? _path;
+
+  /// Après connexion : autorisation (Android 13+, demandée une fois), jeton, enregistrement sur le serveur avec l'état
+  /// des notifications. Même refusées, le jeton est enregistré : le diagnostic montre « notifications refusées ».
+  static Future<bool> register(Api api, String path, {bool ask = true}) async {
+    _api = api;
+    _path = path;
     try {
-      if (!await _init()) return;
-      final perm = await FirebaseMessaging.instance.requestPermission();
-      if (perm.authorizationStatus == AuthorizationStatus.denied) return;
+      if (!await _init()) {
+        lastError = 'Notifications push non disponibles sur cette version.';
+        return false;
+      }
+      final perm = ask ? await FirebaseMessaging.instance.requestPermission() : await FirebaseMessaging.instance.getNotificationSettings();
+      allowed = perm.authorizationStatus == AuthorizationStatus.authorized || perm.authorizationStatus == AuthorizationStatus.provisional;
       final t = await FirebaseMessaging.instance.getToken();
-      if (t == null) return;
+      if (t == null) {
+        lastError = 'Jeton de notification indisponible (services Google Play ?).';
+        return false;
+      }
       _token = t;
-      await api.post(path, {'token': t, 'platform': 'android'});
+      await api.post(path, _body(t));
+      lastSync = DateTime.now();
+      lastError = null;
       await _refresh?.cancel();
       _refresh = FirebaseMessaging.instance.onTokenRefresh.listen((n) {
         _token = n;
-        api.post(path, {'token': n, 'platform': 'android'}).catchError((_) => null);
+        api.post(path, _body(n)).then<void>((_) => lastSync = DateTime.now()).catchError((_) {});
       });
+      return true;
+    } on ApiError catch (e) {
+      lastError = e.message;
     } catch (e) {
+      lastError = 'Synchronisation impossible. Réessayez.';
       debugPrint('push: $e');
     }
+    return false;
   }
+
+  /// Retour au premier plan : resynchronise (sans redemander l'autorisation) si l'état a changé ou après 6 h.
+  static Future<void> resync() async {
+    final api = _api, path = _path;
+    if (api == null || path == null || !configured) return;
+    bool? now;
+    try {
+      final st = (await FirebaseMessaging.instance.getNotificationSettings()).authorizationStatus;
+      now = st == AuthorizationStatus.authorized || st == AuthorizationStatus.provisional;
+    } catch (_) {}
+    final stale = lastSync == null || DateTime.now().difference(lastSync!) > const Duration(hours: 6);
+    if (stale || now != allowed) await register(api, path, ask: false);
+  }
+
+  static Map<String, Object?> _body(String t) => {'token': t, 'platform': 'android', 'app_version': appVersion, if (allowed != null) 'notifications_allowed': allowed};
 
   /// Avant déconnexion : le téléphone ne reçoit plus les notifications de ce compte.
   static Future<void> unregister(Api api, String path) async {
@@ -77,6 +118,8 @@ class Push {
     await _refresh?.cancel();
     _refresh = null;
     _token = null;
+    _api = null;
+    lastSync = null;
     if (t == null) return;
     try {
       await api.delete('$path?token=${Uri.encodeQueryComponent(t)}');
