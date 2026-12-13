@@ -183,7 +183,7 @@ class _FleetMapScreenState extends State<FleetMapScreen> {
         onTap: () => context.push('/missions/${m['id']}'),
         child: Container(
           decoration: BoxDecoration(
-            color: pickup ? C.primary : C.plum,
+            color: pickup ? C.primary : C.success, // livraison en vert (distincte de la collecte)
             shape: BoxShape.circle,
             border: Border.all(color: Colors.white, width: 2.5),
             boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 4)],

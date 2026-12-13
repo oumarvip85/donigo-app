@@ -159,7 +159,7 @@ class PresenceService : Service() {
             .setSmallIcon(R.drawable.ic_stat_donigo)
             .setContentTitle("DoniGo Livreur : vous êtes en ligne")
             .setContentText("Position partagée toutes les 30 s pour les demandes proches.")
-            .setColor(0xFFD10AA4.toInt())
+            .setColor(0xFF4A1640.toInt())
             .setOngoing(true)
             .setContentIntent(open)
             .addAction(

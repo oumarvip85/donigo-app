@@ -144,7 +144,7 @@ class OfferCall {
           vibrationPattern: Int64List.fromList([0, 1000, 700, 1000, 700, 1000, 700, 1000]),
           // FLAG_INSISTENT (4) : application ouverte, la sonnerie se répète tant que l'écran de réponse est affiché
           additionalFlags: Int32List.fromList([4]),
-          color: const Color(0xFFD10AA4),
+          color: const Color(0xFF4A1640),
           icon: 'ic_stat_donigo',
           sound: const RawResourceAndroidNotificationSound('donigo_sonnerie'),
           audioAttributesUsage: AudioAttributesUsage.notificationRingtone,

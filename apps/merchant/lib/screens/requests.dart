@@ -1408,6 +1408,71 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
 }
 
 /// Suivi d'une demande : recherche, contre-offres, livreur attribué, code de collecte, étapes.
+/// Motifs proposés à l'annulation d'une demande (un toucher remplit le champ ; motif facultatif).
+const cancelReasons = ['Plus besoin', 'Attente trop longue', 'Prix trop élevé', 'Erreur dans la demande', 'Changement d’adresse', 'Autre moyen trouvé'];
+
+/// Confirmation d'annulation compacte : motif facultatif, motifs suggérés. Renvoie le motif ('' : aucun), null si « Retour ».
+Future<String?> askCancelReason(BuildContext context) async {
+  final ctl = TextEditingController();
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (x) => StatefulBuilder(
+      builder: (x, set) => AlertDialog(
+        key: const Key('cancel-dialog'),
+        insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+        titlePadding: const EdgeInsets.fromLTRB(22, 20, 22, 0),
+        contentPadding: const EdgeInsets.fromLTRB(22, 12, 22, 0),
+        actionsPadding: const EdgeInsets.fromLTRB(14, 8, 14, 12),
+        title: const Text('Annuler la demande ?', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              TextField(
+                key: const Key('cancel-reason'),
+                controller: ctl,
+                maxLength: 200,
+                textCapitalization: TextCapitalization.sentences,
+                onChanged: (_) => set(() {}),
+                decoration: const InputDecoration(labelText: 'Motif (facultatif)', hintText: 'Ex. plus besoin', counterText: '', isDense: true, floatingLabelBehavior: FloatingLabelBehavior.always),
+              ),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final m in cancelReasons)
+                    ChoiceChip(
+                      label: Text(m),
+                      selected: ctl.text == m,
+                      showCheckmark: false,
+                      visualDensity: VisualDensity.compact,
+                      color: WidgetStatePropertyAll(ctl.text == m ? C.primary : C.primarySoft),
+                      side: BorderSide.none,
+                      labelStyle: TextStyle(color: ctl.text == m ? Colors.white : C.primary, fontWeight: FontWeight.w600, fontSize: 13),
+                      onSelected: (_) => set(() => ctl.text = ctl.text == m ? '' : m),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(x, false), child: const Text('Retour')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: C.error, backgroundBuilder: plainBackground),
+            onPressed: () => Navigator.pop(x, true),
+            child: const Text('Annuler la demande'),
+          ),
+        ],
+      ),
+    ),
+  );
+  final reason = ctl.text.trim();
+  return ok == true ? reason : null;
+}
+
 class RequestScreen extends StatefulWidget {
   const RequestScreen({super.key, required this.id});
   final String id;
@@ -1535,23 +1600,8 @@ class _RequestScreenState extends State<RequestScreen> {
   }
 
   Future<void> cancel() async {
-    final ctl = TextEditingController();
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (x) => AlertDialog(
-        title: const Text('Annuler la demande ?'),
-        content: Field('Motif', controller: ctl, hint: 'Ex. plus besoin'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(x, false), child: const Text('Retour')),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: C.error, backgroundBuilder: plainBackground),
-            onPressed: () => Navigator.pop(x, true),
-            child: const Text('Annuler la demande'),
-          ),
-        ],
-      ),
-    );
-    if (ok == true && mounted) await post('/cancel', {'reason': ctl.text.trim()}, 'Demande annulée.');
+    final reason = await askCancelReason(context);
+    if (reason != null && mounted) await post('/cancel', {if (reason.isNotEmpty) 'reason': reason}, 'Demande annulée.');
   }
 
   static LatLng? _pt(Map? m) {

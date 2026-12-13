@@ -260,7 +260,7 @@ class RingService : Service() {
             val pi = PendingIntent.getActivity(ctx, notifId(id), open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
             val b = (if (Build.VERSION.SDK_INT >= 26) Notification.Builder(ctx, CHANNEL) else @Suppress("DEPRECATION") Notification.Builder(ctx))
                 .setSmallIcon(R.drawable.ic_stat_donigo)
-                .setColor(0xFFD10AA4.toInt())
+                .setColor(0xFF4A1640.toInt())
                 .setContentTitle(d["title"] ?: "Nouvelle demande de livraison")
                 .setContentText(d["body"] ?: "Touchez pour voir et répondre")
                 .setCategory(Notification.CATEGORY_EVENT)

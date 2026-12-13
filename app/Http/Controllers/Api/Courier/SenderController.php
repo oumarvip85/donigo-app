@@ -160,9 +160,11 @@ class SenderController extends Controller
 
     public function cancel(Request $r, string $id)
     {
-        $d = $r->validate(['reason' => 'required|string|min:3|max:500']);
+        // motif facultatif : sans motif, la raison enregistrée l'indique simplement
+        $d = $r->validate(['reason' => 'nullable|string|max:500']);
+        $reason = trim((string) ($d['reason'] ?? '')) ?: 'Annulée par l\'expéditeur (sans motif)';
 
-        return response()->json(['data' => $this->detail(Marketplace::cancel($this->find($r, $id), $r->user(), $d['reason']))]);
+        return response()->json(['data' => $this->detail(Marketplace::cancel($this->find($r, $id), $r->user(), $reason))]);
     }
 
     private function shipment(Request $r, string $id): Shipment

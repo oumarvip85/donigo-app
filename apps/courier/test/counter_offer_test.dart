@@ -111,15 +111,15 @@ void main() {
     final style = t.widget<Text>(btn).style!;
     expect(style.color, Colors.black);
     expect(style.fontWeight, FontWeight.w900);
-    final pill = t.widgetList<Container>(find.ancestor(of: btn, matching: find.byType(Container))).firstWhere((c) => c.decoration is BoxDecoration && (c.decoration as BoxDecoration).gradient != null);
-    expect(((pill.decoration as BoxDecoration).gradient as LinearGradient).colors.first, Colors.white);
+    final pill = t.widgetList<Container>(find.ancestor(of: btn, matching: find.byType(Container))).firstWhere((c) => c.decoration is BoxDecoration && (c.decoration as BoxDecoration).borderRadius != null);
+    expect((pill.decoration as BoxDecoration).color, Colors.white);
 
     await snap(t, 'appel');
     await t.tap(btn);
     await t.pump();
     await t.pump(const Duration(milliseconds: 500));
 
-    // feuille : prix pré-rempli, dégradé, centré, blanc, gros, gras ; − et +
+    // feuille : prix pré-rempli, fond prune, centré, blanc, gros, gras ; − et +
     expect(find.byType(AlertDialog), findsNothing);
     final field = t.widget<TextField>(find.byType(TextField));
     expect(field.controller!.text, '1600');

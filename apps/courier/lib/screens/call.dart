@@ -239,12 +239,12 @@ class _IncomingOfferScreenState extends State<IncomingOfferScreen> with SingleTi
     );
   }
 
-  /// « Proposer un autre prix » : pastille à fond dégradé blanc, texte noir gras, sous la carte du trajet.
+  /// « Proposer un autre prix » : pastille à fond blanc, texte noir gras, sous la carte du trajet.
   Widget _counterButton() => Padding(
     padding: const EdgeInsets.symmetric(horizontal: 20),
     child: Container(
       decoration: BoxDecoration(
-        gradient: const LinearGradient(colors: [Colors.white, Color(0xFFF6E6F2)], begin: Alignment.topCenter, end: Alignment.bottomCenter),
+        color: Colors.white,
         borderRadius: BorderRadius.circular(30),
         boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: .18), blurRadius: 12, offset: const Offset(0, 5))],
       ),

@@ -162,7 +162,8 @@ class MarketplaceTest extends TenantTestCase
         $this->travel(21)->minutes();
         $this->bt($stok)->getJson("/api/v1/sender/requests/$id2")->assertJsonPath('data.status', 'expired');
         $this->bt($stok)->postJson("/api/v1/sender/requests/$id2/raise", ['price_xof' => 2500])->assertOk()->assertJsonPath('data.status', 'searching')->assertJsonPath('data.proposed_price_xof', 2500);
-        $this->bt($stok)->postJson("/api/v1/sender/requests/$id2/cancel", ['reason' => 'Plus besoin'])->assertOk()->assertJsonPath('data.status', 'cancelled');
+        $this->bt($stok)->postJson("/api/v1/sender/requests/$id2/cancel", [])->assertOk()->assertJsonPath('data.status', 'cancelled'); // motif facultatif
+        $this->assertSame('Annulée par l\'expéditeur (sans motif)', \App\Models\DeliveryRequest::where('public_id', $id2)->value('cancel_reason'));
     }
 
     /** D50 : prix minimum par palier de distance (1–5 km : 800, 6–10 : 1000, 11–20 : 1500, 21 et plus : 2000), contrôlé à l'envoi et au changement de prix. */
