@@ -4,6 +4,8 @@ import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'package:latlong2/latlong.dart';
+
 import '../core/api.dart';
 import '../core/geo.dart';
 import '../core/pro.dart';
@@ -11,6 +13,7 @@ import '../core/theme.dart';
 import '../core/ui.dart';
 import '../router.dart';
 import 'home.dart';
+import 'navigate.dart';
 
 /// Missions : en cours (dont réservations à venir) et historique.
 class MissionsScreen extends StatefulWidget {
@@ -162,22 +165,30 @@ class _MissionScreenState extends State<MissionScreen> {
     }
   }
 
-  /// « Suivre l'itinéraire » : guidage vocal pas à pas dans Google Maps (tracé routier exact) ;
-  /// sinon Maps dans le navigateur, sinon le lien du serveur.
-  Future<void> navigate(Map p, bool pickup) async {
+  /// « Suivre l'itinéraire » : navigation dans l'application (tracé routier Google haute précision) ;
+  /// sans coordonnées, Google Maps via le lien du serveur.
+  void navigate(Map p, bool pickup) {
     final lat = asCoord(p['lat']), lng = asCoord(p['lng']);
-    final url = p['navigation_url'];
-    final links = [if (lat != null && lng != null) ...navigationLinks(lat, lng), if (url is String && url.isNotEmpty) Uri.parse(url)];
-    if (links.isEmpty) {
-      toast(context, 'Adresse sans position sur la carte : appelez le contact.', error: true);
+    if (lat == null || lng == null) {
+      final url = p['navigation_url'];
+      if (url is String && url.isNotEmpty) {
+        openNavigation(context, [Uri.parse(url)]);
+      } else {
+        toast(context, 'Adresse sans position sur la carte : appelez le contact.', error: true);
+      }
       return;
     }
-    for (final u in links) {
-      try {
-        if (await launchUrl(u, mode: LaunchMode.externalApplication)) return;
-      } catch (_) {}
-    }
-    if (mounted) toast(context, 'Impossible d’ouvrir Google Maps. Installez ou activez l’application Maps.', error: true);
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => NavigateScreen(
+          target: LatLng(lat, lng),
+          label: [p['label'], p['commune']].where((x) => '${x ?? ''}'.isNotEmpty).join(', '),
+          pickup: pickup,
+          phone: p['phone'] as String?,
+          contact: p['contact'] as String?,
+        ),
+      ),
+    );
   }
 
   Future<void> run(Map m, String a) async {
@@ -510,10 +521,3 @@ bool routeOpen(String? status, bool pickup) {
   const after = ['COLLECTED', 'EN_ROUTE_DROPOFF', 'ARRIVED_DROPOFF', 'FAILED_ATTEMPT', 'RESCHEDULED'];
   return pickup ? before.contains(status) : after.contains(status);
 }
-
-/// Liens de navigation vers (lat, lng), du plus direct au plus général :
-/// 1. Google Maps en guidage pas à pas ; 2. itinéraire Google Maps (application ou navigateur).
-List<Uri> navigationLinks(double lat, double lng) => [
-  Uri.parse('google.navigation:q=$lat,$lng&mode=d'),
-  Uri.https('www.google.com', '/maps/dir/', {'api': '1', 'destination': '$lat,$lng', 'travelmode': 'driving', 'dir_action': 'navigate'}),
-];

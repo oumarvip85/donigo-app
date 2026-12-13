@@ -8,6 +8,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../core/geo.dart';
 import '../core/theme.dart';
+import '../core/ui.dart';
 import '../router.dart';
 
 /// Navigation intégrée : carte aux couleurs DoniGo, position du livreur en direct et tracé routier réel
@@ -151,8 +152,16 @@ class _NavigateScreenState extends State<NavigateScreen> {
                 if (route != null)
                   PolylineLayer(
                     polylines: [
-                      Polyline(points: route!.points, color: C.plum, strokeWidth: 9),
-                      Polyline(points: route!.points, color: C.primary, strokeWidth: 6),
+                      // reste à parcourir seulement : contour blanc + ligne prune, lisible sur la carte
+                      if (me != null && ahead.isNotEmpty)
+                        Polyline(
+                          points: [me!, ahead.first],
+                          color: C.primary,
+                          strokeWidth: 4,
+                          pattern: StrokePattern.dashed(segments: const [8, 6]),
+                        ),
+                      Polyline(points: ahead, color: Colors.white, strokeWidth: 11),
+                      Polyline(points: ahead, color: C.primary, strokeWidth: 7),
                     ],
                   )
                 else if (me != null)
@@ -272,6 +281,8 @@ class _NavigateScreenState extends State<NavigateScreen> {
             bottom: 150,
             child: Column(
               children: [
+                _fab(Icons.map_outlined, 'Ouvrir dans Google Maps', () => openNavigation(context, navigationLinks(widget.target.latitude, widget.target.longitude))),
+                const SizedBox(height: 10),
                 _fab(Icons.zoom_out_map, 'Vue d’ensemble', _overview),
                 const SizedBox(height: 10),
                 _fab(follow ? Icons.navigation : Icons.my_location, 'Suivre ma position', _recenter, active: follow),
@@ -332,6 +343,9 @@ class _NavigateScreenState extends State<NavigateScreen> {
     );
   }
 
+  /// Tracé restant devant le livreur (la partie déjà parcourue disparaît).
+  List<LatLng> get ahead => route == null ? const [] : (me == null ? route!.points : remainingRoute(me!, route!.points));
+
   Widget _fab(IconData i, String tip, VoidCallback f, {bool active = false}) => Material(
     color: active ? C.primary : Colors.white,
     shape: const CircleBorder(),
@@ -368,4 +382,33 @@ double navBearing(LatLng me, List<LatLng>? route, LatLng target) {
   }
   if (d.as(LengthUnit.Meter, me, ahead) < 1) return 0;
   return (d.bearing(me, ahead) + 360) % 360;
+}
+
+/// Tracé restant : à partir du point du tracé le plus proche du livreur.
+List<LatLng> remainingRoute(LatLng me, List<LatLng> route) {
+  if (route.length < 2) return route;
+  const d = Distance();
+  var best = 0;
+  var bestD = double.infinity;
+  for (var i = 0; i < route.length; i++) {
+    final x = d.as(LengthUnit.Meter, me, route[i]);
+    if (x < bestD) (bestD, best) = (x, i);
+  }
+  return best >= route.length - 1 ? [route.last, route.last] : route.sublist(best);
+}
+
+/// Liens de navigation vers (lat, lng) : Google Maps en guidage pas à pas, sinon itinéraire Google Maps (application ou navigateur).
+List<Uri> navigationLinks(double lat, double lng) => [
+  Uri.parse('google.navigation:q=$lat,$lng&mode=d'),
+  Uri.https('www.google.com', '/maps/dir/', {'api': '1', 'destination': '$lat,$lng', 'travelmode': 'driving', 'dir_action': 'navigate'}),
+];
+
+/// Ouvre le premier lien de navigation accepté par le téléphone.
+Future<void> openNavigation(BuildContext context, List<Uri> links) async {
+  for (final u in links) {
+    try {
+      if (await launchUrl(u, mode: LaunchMode.externalApplication)) return;
+    } catch (_) {}
+  }
+  if (context.mounted) toast(context, 'Impossible d’ouvrir Google Maps. Installez ou activez l’application Maps.', error: true);
 }

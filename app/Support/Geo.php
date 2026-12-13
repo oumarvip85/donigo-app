@@ -100,7 +100,7 @@ class Geo
         }
         [$prov, $s] = self::need();
         // départ arrondi à ~20 m : un livreur immobile ne relance pas le calcul
-        $ck = 'geo:route:'.$prov.':'.round($fLat, 4).','.round($fLng, 4).'>'.round($tLat, 5).','.round($tLng, 5);
+        $ck = 'geo:route2:'.$prov.':'.round($fLat, 4).','.round($fLng, 4).'>'.round($tLat, 5).','.round($tLng, 5);
         if ($hit = Cache::get($ck)) {
             return $hit;
         }
@@ -115,11 +115,11 @@ class Geo
 
     private static function googleRoute(string $key, float $fLat, float $fLng, float $tLat, float $tLng): ?array
     {
-        // Routes API (computeRoutes), repli sur l'ancienne Directions API si Routes n'est pas activée sur la clé
+        // Routes API (computeRoutes), tracé haute précision (l'aperçu par défaut coupe les virages et traverse les pâtés), repli sur l'ancienne Directions API si Routes n'est pas activée sur la clé
         try {
             $wp = fn ($a, $b) => ['location' => ['latLng' => ['latitude' => $a, 'longitude' => $b]]];
             $res = Http::timeout(10)->withHeaders(['X-Goog-Api-Key' => $key, 'X-Goog-FieldMask' => 'routes.distanceMeters,routes.duration,routes.polyline.encodedPolyline'])
-                ->post('https://routes.googleapis.com/directions/v2:computeRoutes', ['origin' => $wp($fLat, $fLng), 'destination' => $wp($tLat, $tLng), 'travelMode' => 'DRIVE', 'languageCode' => 'fr', 'regionCode' => 'CI']);
+                ->post('https://routes.googleapis.com/directions/v2:computeRoutes', ['origin' => $wp($fLat, $fLng), 'destination' => $wp($tLat, $tLng), 'travelMode' => 'DRIVE', 'polylineQuality' => 'HIGH_QUALITY', 'languageCode' => 'fr', 'regionCode' => 'CI']);
             $x = $res->json('routes.0');
             if ($res->ok() && ! empty($x['polyline']['encodedPolyline'])) {
                 return ['points' => self::decode($x['polyline']['encodedPolyline']), 'distance_m' => (int) ($x['distanceMeters'] ?? 0), 'duration_s' => (int) rtrim((string) ($x['duration'] ?? '0'), 's'), 'provider' => 'google'];
@@ -127,7 +127,17 @@ class Geo
             $g = Http::timeout(10)->get('https://maps.googleapis.com/maps/api/directions/json', ['origin' => $fLat.','.$fLng, 'destination' => $tLat.','.$tLng, 'mode' => 'driving', 'language' => 'fr', 'region' => 'ci', 'key' => $key])->json();
             $leg = $g['routes'][0]['legs'][0] ?? null;
             if (($g['status'] ?? '') === 'OK' && $leg) {
-                return ['points' => self::decode($g['routes'][0]['overview_polyline']['points']), 'distance_m' => (int) $leg['distance']['value'], 'duration_s' => (int) $leg['duration']['value'], 'provider' => 'google'];
+                // tracé détaillé : polylignes de chaque étape bout à bout (l'aperçu global est simplifié)
+                $pts = [];
+                foreach ($leg['steps'] ?? [] as $st) {
+                    $seg = self::decode($st['polyline']['points'] ?? '');
+                    if ($pts && $seg && $pts[count($pts) - 1] === $seg[0]) {
+                        array_shift($seg);
+                    }
+                    array_push($pts, ...$seg);
+                }
+
+                return ['points' => count($pts) >= 2 ? $pts : self::decode($g['routes'][0]['overview_polyline']['points']), 'distance_m' => (int) $leg['distance']['value'], 'duration_s' => (int) $leg['duration']['value'], 'provider' => 'google'];
             }
             report(new \RuntimeException('Geo route: '.($res->json('error.status') ?? $res->status()).' / '.($g['status'] ?? '?')));
         } catch (\Throwable $e) {

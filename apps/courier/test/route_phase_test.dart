@@ -34,4 +34,11 @@ void main() {
     expect(l[1].path, '/maps/dir/');
     expect(l[1].queryParameters, {'api': '1', 'destination': '5.3456,-4.0123', 'travelmode': 'driving', 'dir_action': 'navigate'});
   });
+
+  test('tracé restant : la partie déjà parcourue disparaît', () {
+    final route = [const LatLng(5.3600, -4.0), const LatLng(5.3610, -4.0), const LatLng(5.3620, -4.0), const LatLng(5.3630, -4.0)];
+    expect(remainingRoute(const LatLng(5.36101, -4.00001), route), route.sublist(1));
+    expect(remainingRoute(const LatLng(5.3590, -4.0), route), route);
+    expect(remainingRoute(const LatLng(5.3640, -4.0), route).length, 2);
+  });
 }

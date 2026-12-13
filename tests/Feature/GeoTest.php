@@ -99,6 +99,8 @@ class GeoTest extends TenantTestCase
         $this->assertSame([38.5, -120.2], $r->json('data.points.0'));
         $this->assertStringNotContainsString('SRV-SECRET', $r->getContent());
         Http::assertSent(fn (Request $x) => str_contains($x->url(), 'computeRoutes') && $x->header('X-Goog-Api-Key')[0] === 'SRV-SECRET');
+        // tracé haute précision, comme dans Google Maps (pas l'aperçu simplifié)
+        Http::assertSent(fn (Request $x) => str_contains($x->url(), 'computeRoutes') && $x['polylineQuality'] === 'HIGH_QUALITY');
         // hors Côte d'Ivoire : refusé
         $this->bt($tok)->getJson('/api/v1/sender/geo/route?from_lat=48.85&from_lng=2.35&to_lat=5.32&to_lng=-4.02')->assertStatus(422);
     }
@@ -109,11 +111,14 @@ class GeoTest extends TenantTestCase
         Http::fake([
             'routes.googleapis.com/*' => Http::response(['error' => ['status' => 'PERMISSION_DENIED']], 403),
             'maps.googleapis.com/maps/api/directions/*' => Http::sequence()
-                ->push(['status' => 'OK', 'routes' => [['overview_polyline' => ['points' => '_p~iF~ps|U'], 'legs' => [['distance' => ['value' => 3100], 'duration' => ['value' => 500]]]]]])
+                ->push(['status' => 'OK', 'routes' => [['overview_polyline' => ['points' => '_p~iF~ps|U'], 'legs' => [['distance' => ['value' => 3100], 'duration' => ['value' => 500],
+                    'steps' => [['polyline' => ['points' => '_p~iF~ps|U_ulLnnqC']], ['polyline' => ['points' => '_flwFn`faV_mqNvxq`@']]]]]]]])
                 ->push(['status' => 'REQUEST_DENIED']),
         ]);
         [$tok] = $this->sender();
-        $this->bt($tok)->getJson('/api/v1/sender/geo/route?from_lat=5.36&from_lng=-3.99&to_lat=5.32&to_lng=-4.02')->assertOk()->assertJsonPath('data.distance_m', 3100);
+        $r = $this->bt($tok)->getJson('/api/v1/sender/geo/route?from_lat=5.36&from_lng=-3.99&to_lat=5.32&to_lng=-4.02')->assertOk()->assertJsonPath('data.distance_m', 3100);
+        // repli Directions : polylignes détaillées des étapes, pas l'aperçu (1 point)
+        $this->assertSame([[38.5, -120.2], [40.7, -120.95], [43.252, -126.453]], $r->json('data.points'));
         // aucun tracé inventé quand le fournisseur refuse
         $this->bt($tok)->getJson('/api/v1/sender/geo/route?from_lat=5.37&from_lng=-3.98&to_lat=5.32&to_lng=-4.02')->assertStatus(502)->assertJsonPath('error.code', 'route_unavailable');
     }
