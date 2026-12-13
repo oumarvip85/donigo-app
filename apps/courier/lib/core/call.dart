@@ -114,6 +114,19 @@ class OfferCall {
     } catch (_) {}
   }
 
+  /// Retire du tiroir les notifications d'offres qui ne sont plus ouvertes (prises, refusées, expirées).
+  static Future<void> pruneStale(Set<String> open) async {
+    if (!supported) return;
+    try {
+      await init();
+      final android = _fln.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
+      for (final n in await android?.getActiveNotifications() ?? const <ActiveNotification>[]) {
+        final tag = n.tag ?? '';
+        if (tag.startsWith('offer_') && !open.contains(tag.substring(6))) await _fln.cancel(id: n.id ?? 0, tag: tag);
+      }
+    } catch (_) {}
+  }
+
   /// Secondes restantes d'une offre d'après son expiration (données du push).
   static int secondsLeft(Object? expiresAt) {
     final exp = DateTime.tryParse('${expiresAt ?? ''}');

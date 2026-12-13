@@ -65,11 +65,13 @@ class _HomeScreenState extends State<HomeScreen> {
       final m = s.activeMission?['id'] as String?;
       if (m != null && _lastMission != m && _lastMission != null && mounted) toast(context, 'Mission attribuée : ${s.activeMission!['reference']}');
       _lastMission = m ?? '';
-      if (s.online) {
+      // en ligne, ou hors ligne avec alertes de zone actives (D52) : les offres reçues restent consultables ici
+      if (s.online || (s.me['receives_offers'] != false && s.me['receives_requests'] == true)) {
         final r = await s.api.get('/courier/offers') as Map;
         final st = DateTime.tryParse('${r['server_time']}');
         if (st != null) skew = st.difference(DateTime.now().toUtc());
         offers = r['data'] as List;
+        OfferCall.pruneStale(offers.map((o) => '${(o as Map)['id']}').toSet());
         _ringIfNew();
       } else {
         offers = [];
@@ -210,7 +212,7 @@ class _HomeScreenState extends State<HomeScreen> {
             ..._status(s.me),
             _hero(s, ready, requests),
             if (mission != null) _mission(mission),
-            if (s.online && requests) ...[
+            if ((s.online || s.me['receives_offers'] != false) && requests) ...[
               Padding(
                 padding: const EdgeInsets.only(top: 4, bottom: 10),
                 child: Row(
@@ -232,7 +234,11 @@ class _HomeScreenState extends State<HomeScreen> {
               if (offers.isEmpty)
                 const ProCard(
                   children: [
-                    Empty(title: 'Aucune demande pour le moment', text: 'Restez en ligne : les demandes sont proposées d’abord aux livreurs les plus proches du point de collecte.', icon: Icons.radar),
+                    Empty(
+                      title: 'Aucune demande pour le moment',
+                      text: 'Les demandes de vos zones arrivent par notification, même application fermée. En ligne, vous êtes proposé en priorité selon votre position.',
+                      icon: Icons.radar,
+                    ),
                   ],
                 ),
               for (final o in offers) _offer(o as Map),
