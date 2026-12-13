@@ -42,7 +42,7 @@ class Presence {
   static Future<bool> openNotificationSettings() => _open('notificationSettings');
 
   /// Réglages du canal « Nouvelles demandes » (son, importance).
-  static Future<bool> openChannelSettings([String id = 'donigo_appel']) => _open('channelSettings', {'id': id});
+  static Future<bool> openChannelSettings([String id = 'donigo_demande']) => _open('channelSettings', {'id': id});
 
   static Future<bool> _open(String m, [Map<String, Object?>? args]) async {
     if (!supported) return false;
@@ -54,7 +54,7 @@ class Presence {
   }
 
   /// État réel : notifications autorisées pour l'application, importance du canal des demandes (-1 : canal absent).
-  static Future<({bool enabled, int channelImportance})> notificationState([String id = 'donigo_appel']) async {
+  static Future<({bool enabled, int channelImportance})> notificationState([String id = 'donigo_demande']) async {
     if (!supported) return (enabled: true, channelImportance: 4);
     try {
       final m = await _ch.invokeMapMethod<String, Object?>('notificationState', {'id': id});

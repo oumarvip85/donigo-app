@@ -31,6 +31,11 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     channelCalls.clear();
     posts.clear();
+    // état sonnerie lu sur le téléphone (natif)
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
+      const MethodChannel('donigo/ring'),
+      (c) async => c.method == 'state' ? 'ringer=normal vol=0/15 perm=0 ch=4 dnd=2 bat=opt sdk=34 TECNO' : null,
+    );
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('donigo/presence'), (c) async {
       channelCalls.add(c);
       return switch (c.method) {
@@ -130,7 +135,10 @@ void main() {
     expect(find.text('Connecté : Awa Koné'), findsOneWidget);
     expect(find.text('Notifications refusées : aucune demande ne s’affichera'), findsOneWidget);
     expect(find.text('Canal « Nouvelles demandes » actif avec le son DoniGo'), findsOneWidget);
+    expect(find.text('Volume de la sonnerie à zéro : aucune sonnerie'), findsOneWidget);
+    expect(find.textContaining('« Ne pas déranger » actif'), findsOneWidget);
     expect(find.textContaining('Dernier envoi : accepté par Firebase'), findsOneWidget);
+    await t.scrollUntilVisible(find.textContaining('Économie de batterie active'), 200, scrollable: find.byType(Scrollable).first);
     expect(find.textContaining('Économie de batterie active'), findsOneWidget);
 
     // alertes en pause puis réactivées : réglage distinct de « en ligne »
@@ -156,7 +164,8 @@ void main() {
     await t.pump(const Duration(milliseconds: 100));
     expect(posts.containsKey('/api/v1/courier/push-test'), isTrue);
     expect(find.byKey(const Key('test-result')), findsOneWidget);
-    expect(find.textContaining('accepté par Firebase. Quittez'), findsOneWidget);
+    expect(find.textContaining('accepté par Firebase. Le téléphone doit sonner'), findsOneWidget);
+    await t.pump(const Duration(seconds: 7)); // relecture de l'accusé du téléphone
 
     // réglages : seulement l'ouverture des pages système
     t.state<ScaffoldMessengerState>(find.byType(ScaffoldMessenger)).removeCurrentSnackBar();

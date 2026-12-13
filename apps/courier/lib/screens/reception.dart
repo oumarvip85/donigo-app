@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../core/api.dart';
+import '../core/call.dart';
 import '../core/presence.dart';
 import '../core/pro.dart';
 import '../core/push.dart';
@@ -19,6 +20,9 @@ class ReceptionScreen extends StatefulWidget {
 class _ReceptionScreenState extends State<ReceptionScreen> with WidgetsBindingObserver {
   ({bool enabled, int channelImportance})? notif;
   bool? battery;
+
+  /// État sonnerie du téléphone (natif) : « ringer=normal vol=9/15 perm=1 ch=4 dnd=1 … ».
+  String? phone;
   bool saving = false, syncing = false, testing = false;
   Set<String>? zones;
   String? testResult;
@@ -48,7 +52,8 @@ class _ReceptionScreenState extends State<ReceptionScreen> with WidgetsBindingOb
   Future<void> _probe() async {
     final n = await Presence.notificationState();
     final b = await Presence.batteryFree();
-    if (mounted) setState(() => (notif = n, battery = b));
+    final ph = await OfferCall.phoneState();
+    if (mounted) setState(() => (notif = n, battery = b, phone = ph));
   }
 
   Future<void> _prefs(Map<String, Object?> body, String ok) async {
@@ -85,8 +90,12 @@ class _ReceptionScreenState extends State<ReceptionScreen> with WidgetsBindingOb
       final res = ((r['data'] as List?) ?? const []).cast<Map>();
       final ok = res.any((x) => x['status'] == 'fcm_accepted');
       testResult = ok
-          ? 'Envoyé par DoniGo et accepté par Firebase. Quittez l’application : la notification « Test de réception » doit s’afficher avec le son DoniGo.'
+          ? 'Envoyé par DoniGo et accepté par Firebase. Le téléphone doit sonner quelques secondes (sonnerie DoniGo), même application ouverte.'
           : 'Échec de l’envoi (${res.map((x) => x['error_code'] ?? x['status']).join(', ')}). Touchez « Synchroniser » puis réessayez.';
+      if (ok) {
+        // accusé du téléphone (reçu / sonné) quelques secondes après
+        Future.delayed(const Duration(seconds: 6), () => mounted ? s.reload().catchError((_) {}) : null);
+      }
     } on ApiError catch (e) {
       testResult = e.status == 429 ? 'Trop de tests : réessayez dans quelques minutes.' : e.message;
     }
@@ -156,10 +165,11 @@ class _ReceptionScreenState extends State<ReceptionScreen> with WidgetsBindingOb
               _line(n?.enabled ?? true, (n?.enabled ?? true) ? 'Notifications autorisées' : 'Notifications refusées : aucune demande ne s’affichera'),
               _line((n?.channelImportance ?? 4) >= 3 || n?.channelImportance == -1, switch (n?.channelImportance) {
                 0 => 'Canal « Nouvelles demandes » désactivé',
-                1 || 2 => 'Canal « Nouvelles demandes » silencieux',
+                1 || 2 => 'Canal « Nouvelles demandes » discret (pas d’affichage en haut de l’écran)',
                 -1 => 'Canal « Nouvelles demandes » créé à la première demande',
                 _ => 'Canal « Nouvelles demandes » actif avec le son DoniGo',
               }),
+              ..._ringLines(phone),
               const SizedBox(height: 10),
               Wrap(
                 spacing: 8,
@@ -179,6 +189,8 @@ class _ReceptionScreenState extends State<ReceptionScreen> with WidgetsBindingOb
               _line(dev != null, dev == null ? 'Téléphone non inscrit aux notifications' : 'Téléphone inscrit · ${Fmt.dt(dev['synced_at'])}'),
               if (dev?['notifications_allowed'] == false) _line(false, 'Le serveur voit les notifications refusées'),
               if (last != null) _line(last['status'] == 'fcm_accepted', 'Dernier envoi : ${_pushLabel(last)} · ${Fmt.dt(last['at'])}'),
+              if (last?['rang_at'] != null) _line(true, 'Sonnerie confirmée par ce téléphone · ${Fmt.dt(last!['rang_at'])}'),
+              if (last?['rang_at'] == null && last?['received_at'] != null) _line(false, 'Reçu sans sonnerie : ${_silence('${last!['ring_state'] ?? ''}')}'),
               if (Push.lastError != null) _line(false, Push.lastError!),
               const SizedBox(height: 10),
               Wrap(
@@ -247,6 +259,44 @@ class _ReceptionScreenState extends State<ReceptionScreen> with WidgetsBindingOb
   }
 
   static bool _same(Set<String> a, Set<String> b) => a.length == b.length && a.containsAll(b);
+
+  /// Mode sonnerie, volume et « Ne pas déranger » lus sur le téléphone : la sonnerie DoniGo suit le volume de la sonnerie.
+  static List<Widget> _ringLines(String? st) {
+    if (st == null) return const [];
+    final v = {for (final m in RegExp(r'(\w+)=(\S+)').allMatches(st)) m.group(1)!: m.group(2)!};
+    final vol = (v['vol'] ?? '').split('/');
+    final level = int.tryParse(vol.first) ?? -1;
+    return [
+      switch (v['ringer']) {
+        'silent' => _lineS(false, 'Téléphone en silencieux : aucune sonnerie'),
+        'vibrate' => _lineS(false, 'Téléphone en vibreur : vibration seule, pas de son'),
+        _ => _lineS(level != 0, level == 0 ? 'Volume de la sonnerie à zéro : aucune sonnerie' : 'Volume de la sonnerie : ${vol.join(' sur ')}'),
+      },
+      if (v['dnd'] != null && v['dnd'] != '1' && v['dnd'] != '0') _lineS(false, '« Ne pas déranger » actif : la sonnerie peut être coupée'),
+    ];
+  }
+
+  static String _silence(String s) {
+    if (s.startsWith('silent_mode')) return 'téléphone en silencieux';
+    if (s.startsWith('vibrate_only')) return 'téléphone en vibreur';
+    if (s.startsWith('muted_volume')) return 'volume de la sonnerie à zéro';
+    if (s.startsWith('fallback_channel')) return 'démarrage de la sonnerie refusé par le téléphone (son du canal utilisé)';
+    if (s.startsWith('expired_on_arrival')) return 'arrivé après expiration de la demande';
+    if (s.startsWith('received')) return 'sonnerie non confirmée';
+    return s.split(' ').first;
+  }
+
+  static Widget _lineS(bool ok, String text) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 3),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(ok ? Icons.check_circle : Icons.error_outline, size: 18, color: ok ? C.success : C.error),
+        const SizedBox(width: 8),
+        Expanded(child: Text(text)),
+      ],
+    ),
+  );
 
   static String _pushLabel(Map p) => switch ('${p['status']}') {
     'fcm_accepted' => 'accepté par Firebase',

@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:flutter/services.dart';
+
 import 'package:donigo_livreur/core/api.dart';
 import 'package:donigo_livreur/core/call.dart';
 import 'package:donigo_livreur/core/session.dart';
@@ -31,9 +33,25 @@ void main() {
     'parcel': {'size': 'small'},
   };
 
+  testWidgets('sonnerie jouée par le code natif : identifiant et expiration transmis, arrêt et retrait de la notification', (t) async {
+    final calls = <MethodCall>[];
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('donigo/ring'), (c) async {
+      calls.add(c);
+      return c.method == 'ring' ? true : null;
+    });
+    await OfferCall.ring(id: 'O9', title: 'Nouvelle demande : Abobo → Cocody', body: '1 100 F CFA', expiresAt: '2026-12-13T18:00:00Z');
+    await OfferCall.stop();
+    await OfferCall.clearOffer('O9');
+    final ring = calls.firstWhere((c) => c.method == 'ring');
+    expect(ring.arguments, {'type': 'delivery_offer', 'offer_id': 'O9', 'title': 'Nouvelle demande : Abobo → Cocody', 'body': '1 100 F CFA', 'expires_at': '2026-12-13T18:00:00Z'});
+    expect(calls.map((c) => c.method), containsAllInOrder(['ring', 'stop', 'cancel']));
+    expect(calls.lastWhere((c) => c.method == 'cancel').arguments, {'id': 'O9'});
+  });
+
   testWidgets('offre prise ailleurs : écran au repos (sonnerie possible), la demande suivante s’y affiche', (t) async {
     FlutterSecureStorage.setMockInitialValues({});
     SharedPreferences.setMockInitialValues({});
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('donigo/ring'), (c) async => null); // sonnerie native
     t.view.physicalSize = const Size(1080, 2340);
     t.view.devicePixelRatio = 2.6;
     addTearDown(t.view.reset);

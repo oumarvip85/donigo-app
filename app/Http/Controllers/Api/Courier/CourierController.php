@@ -542,12 +542,13 @@ class CourierController extends Controller
             'last_decision_reason' => $c->status !== 'approved' ? $last?->reason : null,
             'receives_offers' => (bool) $c->receives_offers, 'work_zones' => array_values((array) ($c->work_zones ?? [])), 'zone_catalog' => self::WORK_ZONES,
             'push_enabled' => \App\Support\Push::enabled(),
-            'push_devices' => \App\Models\DeviceToken::where('user_id', $u->id)->where('app', 'courier')->orderByDesc('last_seen_at')->get(['id', 'last_seen_at', 'app_version', 'notifications_allowed'])
+            'push_devices' => \App\Models\DeviceToken::where('user_id', $u->id)->where('app', 'courier')->orderByDesc('last_seen_at')->get(['id', 'last_seen_at', 'app_version', 'notifications_allowed', 'ring', 'channel_state'])
                 ->map(function ($t) {
-                    $p = \App\Models\PushAttempt::where('device_token_id', $t->id)->latest('id')->first(['status', 'kind', 'error_code', 'updated_at']);
+                    $p = \App\Models\PushAttempt::where('device_token_id', $t->id)->latest('id')->first(['status', 'kind', 'error_code', 'updated_at', 'received_at', 'rang_at', 'ring_state']);
 
-                    return ['synced_at' => $t->last_seen_at, 'app_version' => $t->app_version, 'notifications_allowed' => $t->notifications_allowed,
-                        'last_push' => $p ? ['status' => $p->status, 'kind' => $p->kind, 'error_code' => $p->error_code, 'at' => $p->updated_at] : null];
+                    return ['synced_at' => $t->last_seen_at, 'app_version' => $t->app_version, 'notifications_allowed' => $t->notifications_allowed, 'ring' => $t->ring, 'channel_state' => $t->channel_state,
+                        'last_push' => $p ? ['status' => $p->status, 'kind' => $p->kind, 'error_code' => $p->error_code, 'at' => $p->updated_at,
+                            'received_at' => $p->received_at, 'rang_at' => $p->rang_at, 'ring_state' => $p->ring_state] : null];
                 }),
             'active_mission' => $active?->shipment ? ['id' => $active->shipment->public_id, 'reference' => $active->shipment->reference, 'status' => $active->shipment->status] : null,
         ];

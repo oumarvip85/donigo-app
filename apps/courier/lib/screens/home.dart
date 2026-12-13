@@ -101,7 +101,13 @@ class _HomeScreenState extends State<HomeScreen> {
     }
     if (!OfferCall.canRing) return; // une offre sonne déjà à l'écran
     final o = fresh.first;
-    OfferCall.ring(title: 'Nouvelle demande : ${o['pickup_commune'] ?? ''} → ${o['dropoff_commune'] ?? ''}', body: Fmt.xof(o['price_xof']), seconds: left(o));
+    OfferCall.ring(
+      id: '${o['id']}',
+      title: 'Nouvelle demande : ${o['pickup_commune'] ?? ''} → ${o['dropoff_commune'] ?? ''}',
+      body: Fmt.xof(o['price_xof']),
+      expiresAt: o['expires_at']?.toString(),
+      seconds: left(o),
+    );
     if (OfferCall.showing) {
       OfferCall.focus = '${o['id']}';
       OfferCall.reload?.call(); // écran resté ouvert sur une offre terminée : il affiche la nouvelle

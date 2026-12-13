@@ -85,6 +85,58 @@ class OfferPushTest extends TenantTestCase
         $this->assertNotNull($d->json('data.offers.0.pushes.0.opened_at'));
     }
 
+    public function test_native_ring_device_gets_data_only_message_and_acknowledges_ring(): void
+    {
+        $this->enablePush();
+        $this->fcm([[['name' => 'projects/donigo-test/messages/78'], 200, null]]);
+        $this->network();
+        $this->settings();
+        [$cp, $ctok] = $this->offline('Natif');
+        // l'application déclare la sonnerie native à l'inscription du téléphone
+        $this->bt($ctok)->postJson('/api/v1/courier/devices', ['token' => 'fcm-native-token-0123456789', 'app_version' => '121', 'notifications_allowed' => true, 'ring' => 'native',
+            'channel_state' => 'ringer=normal vol=5/15 perm=1 ch=4'])->assertOk();
+        DeviceToken::where('user_id', $cp->user_id)->where('token', '!=', 'fcm-native-token-0123456789')->delete();
+        [$stok] = $this->sender();
+        $id = $this->bt($stok)->postJson('/api/v1/sender/requests', $this->payload())->assertCreated()->json('data.id');
+        $offer = DeliveryRequest::where('public_id', $id)->firstOrFail()->offers()->firstOrFail();
+        $a = PushAttempt::firstOrFail();
+        $this->assertSame('fcm_accepted', $a->status, (string) $a->error_code);
+        $sent = null;
+        Http::assertSent(function ($r) use (&$sent) {
+            if (str_contains($r->url(), 'fcm.googleapis.com')) {
+                $sent = $r['message'];
+            }
+
+            return true;
+        });
+        // message « données » seul : pas de notification système (affichée et sonnée par l'application), priorité haute
+        $this->assertArrayNotHasKey('notification', $sent);
+        $this->assertArrayNotHasKey('notification', $sent['android']);
+        $this->assertSame('HIGH', $sent['android']['priority']);
+        $this->assertSame('delivery_offer', $sent['data']['type']);
+        $this->assertSame($offer->public_id, $sent['data']['offer_id']);
+        $this->assertSame((string) $a->id, $sent['data']['attempt']);
+        $this->assertSame(OfferPush::ackKey($a->id), $sent['data']['ack']);
+        $this->assertStringEndsWith('/api/v1/push/ack', $sent['data']['ack_url']);
+        foreach ($sent['data'] as $v) {
+            $this->assertIsString($v); // FCM : valeurs de données en texte uniquement
+        }
+        // accusé : mauvaise clé refusée, bonne clé enregistrée (reçu puis sonné), sans session
+        $this->postJson('/api/v1/push/ack', ['attempt' => $a->id, 'ack' => str_repeat('0', 32), 'state' => 'rang'])->assertNotFound();
+        $this->postJson('/api/v1/push/ack', ['attempt' => $a->id, 'ack' => $sent['data']['ack'], 'state' => 'received'])->assertOk();
+        $a->refresh();
+        $this->assertNotNull($a->received_at);
+        $this->assertNull($a->rang_at);
+        $this->postJson('/api/v1/push/ack', ['attempt' => $a->id, 'ack' => $sent['data']['ack'], 'state' => 'rang ringer=normal vol=9/15 perm=1 ch=4'])->assertOk();
+        $a->refresh();
+        $this->assertNotNull($a->rang_at);
+        $this->assertSame('ringer=normal vol=9/15 perm=1 ch=4', $a->token->channel_state);
+        $this->bt($ctok)->getJson('/api/v1/courier/me')->assertOk()->assertJsonPath('me.push_devices.0.ring', 'native')
+            ->assertJsonPath('me.push_devices.0.last_push.ring_state', 'rang ringer=normal vol=9/15 perm=1 ch=4');
+        // diagnostic lecture seule
+        $this->artisan('push:diagnose')->assertSuccessful();
+    }
+
     public function test_retry_with_backoff_then_accepted_and_retry_after_beyond_ttl_expires(): void
     {
         $this->enablePush();

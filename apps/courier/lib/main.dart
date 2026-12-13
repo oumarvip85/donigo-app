@@ -41,6 +41,7 @@ class _DonigoLivreurState extends State<DonigoLivreur> with WidgetsBindingObserv
     final s = widget.session;
     Push.onOpen = _opened;
     OfferCall.onOpen = showCall;
+    OfferCall.onOpenOffer = (id) => _opened({'type': 'delivery_offer', 'offer_id': id}); // notification de sonnerie native touchée
     OfferCall.init(); // crée le canal « Nouvelles demandes » (son DoniGo) dès le premier lancement
     WidgetsBinding.instance.addObserver(this);
     Push.onForeground = (title, body, d) {
@@ -50,14 +51,15 @@ class _DonigoLivreurState extends State<DonigoLivreur> with WidgetsBindingObserv
         if (OfferCall.seen.contains(id)) return;
         OfferCall.seen.add(id);
         OfferCall.focus = id;
-        ringAndShow(title, body, OfferCall.secondsLeft(d['expires_at']));
+        // message « données » : la sonnerie native a déjà démarré à la réception (une seule sonnerie par demande)
+        ringAndShow(id, title ?? d['title']?.toString(), body ?? d['body']?.toString(), d['expires_at']?.toString());
         return;
       }
       messenger.currentState
         ?..hideCurrentSnackBar()
         ..showSnackBar(
           SnackBar(
-            content: Text([title, body].where((x) => x != null && x.isNotEmpty).join(' — ')),
+            content: Text([title ?? d['title']?.toString(), body ?? d['body']?.toString()].where((x) => x != null && x.isNotEmpty).join(' — ')),
             action: SnackBarAction(label: 'Voir', onPressed: () => router.go(_target(d))),
           ),
         );
@@ -102,9 +104,9 @@ class _DonigoLivreurState extends State<DonigoLivreur> with WidgetsBindingObserv
   }
 
   /// Nouvelle demande, application ouverte : sonnerie + écran d'appel.
-  void ringAndShow(String? title, String? body, int seconds) {
+  void ringAndShow(String id, String? title, String? body, String? expiresAt) {
     if (!OfferCall.canRing) return; // une offre sonne déjà à l'écran
-    OfferCall.ring(title: title, body: body, seconds: seconds);
+    OfferCall.ring(id: id, title: title, body: body, expiresAt: expiresAt, seconds: OfferCall.secondsLeft(expiresAt));
     if (OfferCall.showing) {
       OfferCall.reload?.call(); // écran resté ouvert sur une offre terminée : il affiche la nouvelle
     } else {
@@ -122,6 +124,10 @@ class _DonigoLivreurState extends State<DonigoLivreur> with WidgetsBindingObserv
       // ouverte par la notification d'appel (écran verrouillé) : afficher la demande
       OfferCall.launchedByCall().then((yes) {
         if (yes) showCall();
+      });
+      // ouverte par la notification de sonnerie native : afficher cette demande
+      OfferCall.pendingOffer().then((id) {
+        if (id != null) _opened({'type': 'delivery_offer', 'offer_id': id});
       });
     } else if (!ready && s.stage == Stage.out) {
       registered = false;

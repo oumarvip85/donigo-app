@@ -52,6 +52,7 @@ void main() {
   testWidgets('écran d’appel : bouton remonté, feuille prix, envoi de la contre-offre', (t) async {
     FlutterSecureStorage.setMockInitialValues({});
     SharedPreferences.setMockInitialValues({});
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('donigo/ring'), (c) async => null); // sonnerie native
     if (shot) {
       await t.runAsync(() async {
         for (final w in ['Regular', 'Medium', 'Bold', 'Black']) {

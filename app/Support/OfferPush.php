@@ -215,6 +215,15 @@ class OfferPush
         $body = $q->pickup_commune.' → '.$q->dropoff_commune.' · '.number_format((int) $q->proposed_price_xof, 0, ',', ' ').' F CFA'
             .($o->match_basis === 'zone' ? ' · dans votre zone' : '');
 
+        $data = ['type' => 'delivery_offer', 'offer_id' => (string) $o->public_id, 'reference' => (string) $q->reference, 'expires_at' => $o->expires_at->toIso8601String(),
+            'match_basis' => (string) ($o->match_basis ?? ''), 'title' => $title, 'body' => $body, 'attempt' => (string) $a->id];
+        if ($t->ring === 'native') {
+            // application avec sonnerie native : message « données » seul, l'application affiche la notification et joue elle-même
+            // la sonnerie DoniGo (indépendante du son du canal, réglable ou bridé selon les téléphones), puis accuse réception.
+            return ['token' => $t->token, 'data' => $data + self::ackData($a),
+                'android' => ['priority' => 'HIGH', 'ttl' => $ttl.'s', 'collapse_key' => 'offer_'.$o->public_id]];
+        }
+
         return ['token' => $t->token,
             'notification' => ['title' => $title, 'body' => $body],
             'data' => ['type' => 'delivery_offer', 'offer_id' => (string) $o->public_id, 'reference' => (string) $q->reference, 'expires_at' => $o->expires_at->toIso8601String(),
@@ -230,10 +239,46 @@ class OfferPush
             return null;
         }
 
+        if ($t->ring === 'native') {
+            return ['token' => $t->token, 'data' => ['type' => 'push_test', 'attempt' => (string) $a->id, 'title' => 'Test de sonnerie DoniGo',
+                'body' => 'Si votre téléphone sonne, les demandes vous parviendront application fermée.', 'expires_at' => now()->addSeconds(20)->toIso8601String()] + self::ackData($a),
+                'android' => ['priority' => 'HIGH', 'ttl' => '300s']];
+        }
+
         return ['token' => $t->token,
-            'notification' => ['title' => 'Test de réception Donigo', 'body' => 'Si vous voyez ce message, les demandes vous parviendront application fermée.'],
+            'notification' => ['title' => 'Test de réception DoniGo', 'body' => 'Si vous voyez ce message, les demandes vous parviendront application fermée.'],
             'data' => ['type' => 'push_test', 'attempt' => (string) $a->id],
             'android' => ['priority' => 'HIGH', 'ttl' => '300s', 'notification' => ['channel_id' => 'donigo_appel', 'sound' => 'donigo_sonnerie', 'tag' => 'push_test', 'visibility' => 'PRIVATE']]];
+    }
+
+    /** Accusé de réception signé : le téléphone le renvoie sans session (application fermée), jamais réutilisable pour un autre envoi. */
+    public static function ackKey(int $attemptId): string
+    {
+        return substr(hash_hmac('sha256', 'push-ack:'.$attemptId, (string) config('app.key')), 0, 32);
+    }
+
+    private static function ackData(PushAttempt $a): array
+    {
+        return ['ack' => self::ackKey($a->id), 'ack_url' => url('/api/v1/push/ack')];
+    }
+
+    /** Accusé du téléphone : reçu, puis sonné (ou raison du silence : mode silencieux, autorisation, canal…). */
+    public static function ack(int $attemptId, string $key, string $state): bool
+    {
+        if (! hash_equals(self::ackKey($attemptId), $key)) {
+            return false;
+        }
+        $a = PushAttempt::find($attemptId);
+        if (! $a) {
+            return false;
+        }
+        $rang = str_starts_with($state, 'rang');
+        $a->update(['received_at' => $a->received_at ?? now(), 'rang_at' => $rang ? ($a->rang_at ?? now()) : $a->rang_at, 'ring_state' => mb_substr($state, 0, 160)]);
+        if ($a->token && preg_match('/\b(ringer=\S+ vol=\S+ perm=\S+ ch=\S+)/', $state, $m)) {
+            $a->token->update(['channel_state' => mb_substr($m[1], 0, 160)]);
+        }
+
+        return true;
     }
 
     /** Push de test du livreur vers ses propres téléphones (envoi immédiat, résultat FCM renvoyé). */
@@ -244,7 +289,7 @@ class OfferPush
             $a = PushAttempt::create(['user_id' => $userId, 'device_token_id' => $t->id, 'kind' => 'test', 'status' => 'sending', 'send_started_at' => now(), 'expires_at' => now()->addMinutes(5)]);
             self::sendOne($a);
             $a->refresh();
-            $out[] = ['status' => $a->status, 'error_code' => $a->error_code, 'app_version' => $t->app_version];
+            $out[] = ['status' => $a->status, 'error_code' => $a->error_code, 'app_version' => $t->app_version, 'attempt' => $a->id];
         }
 
         return $out;

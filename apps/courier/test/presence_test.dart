@@ -44,7 +44,7 @@ void main() {
     final n = await Presence.notificationState();
     expect((n.enabled, n.channelImportance), (false, 2));
     expect(calls.map((c) => c.method), ['batteryFree', 'batterySettings', 'notificationSettings', 'channelSettings', 'notificationState']);
-    expect(calls[3].arguments, {'id': 'donigo_appel'});
+    expect(calls[3].arguments, {'id': 'donigo_demande'});
   });
 
   test('hors Android : aucun appel natif', () async {

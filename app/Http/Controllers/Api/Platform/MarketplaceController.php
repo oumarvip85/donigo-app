@@ -65,7 +65,9 @@ class MarketplaceController extends Controller
                 'pushes' => ($attempts[$o->id] ?? collect())->map(fn ($a) => [
                     'status' => $a->status, 'retry_count' => $a->retry_count, 'error_code' => $a->error_code, 'http_status' => $a->http_status,
                     'fcm_accepted_at' => $a->fcm_accepted_at, 'opened_at' => $a->opened_at, 'created_at' => $a->created_at,
-                    'device' => $a->token ? ['app_version' => $a->token->app_version, 'notifications_allowed' => $a->token->notifications_allowed, 'synced_at' => $a->token->last_seen_at] : null,
+                    'received_at' => $a->received_at, 'rang_at' => $a->rang_at, 'ring_state' => $a->ring_state,
+                    'device' => $a->token ? ['app_version' => $a->token->app_version, 'notifications_allowed' => $a->token->notifications_allowed, 'synced_at' => $a->token->last_seen_at,
+                        'ring' => $a->token->ring, 'channel_state' => $a->token->channel_state] : null,
                 ])->values(),
             ]),
         ]]);

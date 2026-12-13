@@ -13,8 +13,15 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
+    private var ring: MethodChannel? = null
+
+    /** Demande touchée dans sa notification (sonnerie native) avant que l'interface soit prête. */
+    private var pendingOffer: String? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        takeOffer(intent)
+        RingService.ensureChannels(this)
         // Canal des notifications push (identifiant « donigo » envoyé par le serveur).
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel("donigo", "Notifications DoniGo", NotificationManager.IMPORTANCE_HIGH)
@@ -23,8 +30,53 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        takeOffer(intent)
+    }
+
+    private fun takeOffer(i: Intent?) {
+        if (i?.action != OPEN_OFFER) return
+        val id = i.getStringExtra("offer_id") ?: return
+        val ch = ring
+        if (ch != null) ch.invokeMethod("open", id) else pendingOffer = id
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        // Sonnerie native des demandes (même chemin que le push) : lancer, couper, état du téléphone, demande touchée au lancement
+        ring = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "donigo/ring").apply {
+            setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "ring" -> {
+                        val data = HashMap<String, String>()
+                        (call.arguments as? Map<*, *>)?.forEach { (k, v) -> if (k is String && v != null) data[k] = v.toString() }
+                        data["src"] = "app"
+                        result.success(RingService.ring(this@MainActivity, data))
+                    }
+                    "stop" -> {
+                        RingService.stop(this@MainActivity)
+                        result.success(null)
+                    }
+                    "cancel" -> {
+                        val id = call.argument<String>("id")
+                        if (id != null) {
+                            val nm = getSystemService(NotificationManager::class.java)
+                            nm?.cancel("offer_$id", 0)
+                            nm?.cancel(RingService.notifId(id))
+                        }
+                        result.success(null)
+                    }
+                    "state" -> result.success(RingService.phoneState(this@MainActivity))
+                    "pending" -> {
+                        result.success(pendingOffer)
+                        pendingOffer = null
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+        }
         // Présence en ligne (service natif, survit à la fermeture de l'application) et économie de batterie
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "donigo/presence").setMethodCallHandler { call, result ->
             when (call.method) {
@@ -80,6 +132,10 @@ class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
+    }
+
+    companion object {
+        const val OPEN_OFFER = "ci.donigo.livreur.OPEN_OFFER"
     }
 
     private fun open(i: Intent): Boolean = try {

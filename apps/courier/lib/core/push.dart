@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 // ignore_for_file: deprecated_member_use
 
 import 'api.dart';
+import 'call.dart';
 
 /// Notifications push (Firebase Cloud Messaging). Identifiants publics de l'application Firebase injectés à la compilation
 /// par l'intégration continue (--dart-define, depuis le secret GOOGLE_SERVICES_JSON) : sans eux, le push reste inactif.
@@ -79,6 +80,7 @@ class Push {
         return false;
       }
       _token = t;
+      _phone = await OfferCall.phoneState();
       await api.post(path, _body(t));
       lastSync = DateTime.now();
       lastError = null;
@@ -110,7 +112,18 @@ class Push {
     if (stale || now != allowed) await register(api, path, ask: false);
   }
 
-  static Map<String, Object?> _body(String t) => {'token': t, 'platform': 'android', 'app_version': appVersion, if (allowed != null) 'notifications_allowed': allowed};
+  /// État du téléphone (mode sonnerie, volume, canal) transmis pour le diagnostic des sonneries.
+  static String? _phone;
+
+  // « ring: native » : cette installation joue elle-même la sonnerie ; le serveur lui envoie des messages « données »
+  static Map<String, Object?> _body(String t) => {
+    'token': t,
+    'platform': 'android',
+    'app_version': appVersion,
+    if (allowed != null) 'notifications_allowed': allowed,
+    if (OfferCall.supported) 'ring': 'native',
+    if (_phone != null) 'channel_state': _phone!.length > 160 ? _phone!.substring(0, 160) : _phone,
+  };
 
   /// Avant déconnexion : le téléphone ne reçoit plus les notifications de ce compte.
   static Future<void> unregister(Api api, String path) async {

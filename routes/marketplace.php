@@ -12,6 +12,9 @@ use Illuminate\Support\Facades\Route;
 Route::get('vehicle-types', [\App\Http\Controllers\Api\VehicleTypeController::class, 'index'])->middleware('throttle:120,1,marketplace:vehicle-types');
 Route::get('vehicle-types/{code}/image', [\App\Http\Controllers\Api\VehicleTypeController::class, 'image'])->where('code', '[a-z][a-z0-9_]{0,29}')->middleware('throttle:300,1,marketplace:vehicle-image');
 
+// accusé de sonnerie du téléphone livreur (application fermée : pas de session, clé signée propre à chaque envoi)
+Route::post('push/ack', [\App\Http\Controllers\Api\PushAckController::class, 'store'])->middleware('throttle:240,1,marketplace:push-ack');
+
 Route::prefix('courier')->group(function () {
     Route::post('register', [Cou::class, 'register'])->middleware('throttle:5,1,marketplace:register');
     Route::post('auth/login', [Cou::class, 'login'])->middleware('throttle:20,1,marketplace:auth-login');

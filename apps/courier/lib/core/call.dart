@@ -2,10 +2,46 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
-/// Nouvelle demande d'expédition, application ouverte : sonnerie DoniGo et écran de réponse.
-/// Application fermée ou en arrière-plan, c'est Android qui affiche la notification envoyée par le serveur
-/// (même canal « donigo_appel », même son) : aucune notification locale en double, aucun plein écran forcé.
+/// Nouvelle demande d'expédition : sonnerie DoniGo et écran de réponse.
+/// La sonnerie est jouée par le code natif Android (RingService) : à la réception du push, application ouverte, en arrière-plan
+/// ou fermée, et ici quand l'application voit la demande la première (actualisation). Elle ne dépend plus du son du canal de
+/// notification, que certains téléphones coupent. Une seule sonnerie par demande ; aucun plein écran forcé.
 class OfferCall {
+  static const _native = MethodChannel('donigo/ring');
+  static bool _nativeReady = false;
+
+  /// Demande touchée dans la notification de sonnerie native (application ouverte ou relancée par elle).
+  static void Function(String offerId)? onOpenOffer;
+
+  static void _listenNative() {
+    if (_nativeReady || !supported) return;
+    _nativeReady = true;
+    _native.setMethodCallHandler((c) async {
+      if (c.method == 'open' && c.arguments is String) onOpenOffer?.call(c.arguments as String);
+    });
+  }
+
+  /// Demande touchée au lancement de l'application (notification de sonnerie native), une seule fois.
+  static Future<String?> pendingOffer() async {
+    if (!supported) return null;
+    _listenNative();
+    try {
+      return await _native.invokeMethod<String>('pending');
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// État du téléphone pour le diagnostic serveur (mode sonnerie, volume, autorisation, canal) ; null si indisponible.
+  static Future<String?> phoneState() async {
+    if (!supported) return null;
+    try {
+      return await _native.invokeMethod<String>('state');
+    } catch (_) {
+      return null;
+    }
+  }
+
   static const _id = 7001;
   static const payload = 'offer';
   static final _fln = FlutterLocalNotificationsPlugin();
@@ -48,6 +84,7 @@ class OfferCall {
   static Future<void> init() async {
     if (!supported || _ready) return;
     _ready = true;
+    _listenNative();
     await _fln.initialize(
       settings: const InitializationSettings(android: AndroidInitializationSettings('ic_stat_donigo')),
       onDidReceiveNotificationResponse: (r) {
@@ -69,9 +106,24 @@ class OfferCall {
     return d?.didNotificationLaunchApp == true && d?.notificationResponse?.payload == payload;
   }
 
-  /// Application ouverte : sonne (en boucle jusqu'à [stop] ou [seconds]) avec une notification discrète.
-  static Future<void> ring({String? title, String? body, int seconds = 60}) async {
+  /// Fait sonner une demande (sonnerie native, une fois par demande, jusqu'à [stop] ou son expiration, 45 s au plus).
+  /// Sans code natif (ancienne installation), repli : notification locale sur le canal sonore.
+  static Future<void> ring({String? id, String? title, String? body, String? expiresAt, int seconds = 60}) async {
     if (!supported) return;
+    _listenNative();
+    try {
+      // natif d'abord : la sonnerie ne dépend jamais de l'initialisation des notifications locales
+      await _native.invokeMethod('ring', {
+        'type': 'delivery_offer',
+        'offer_id': ?id,
+        'title': title ?? 'Nouvelle demande de livraison',
+        'body': body ?? 'Touchez pour voir et répondre',
+        'expires_at': expiresAt ?? DateTime.now().toUtc().add(Duration(seconds: seconds)).toIso8601String(),
+      });
+      return;
+    } on MissingPluginException {
+      // repli ci-dessous
+    } catch (_) {}
     await init();
     await _fln.show(
       id: _id,
@@ -106,6 +158,9 @@ class OfferCall {
   static Future<void> stop() async {
     if (!supported) return;
     try {
+      await _native.invokeMethod('stop');
+    } catch (_) {}
+    try {
       await init();
       await _fln.cancel(id: _id);
     } catch (_) {}
@@ -114,6 +169,9 @@ class OfferCall {
   /// Retire la notification système d'une offre (tag « offer_ID » posé par le serveur) une fois traitée.
   static Future<void> clearOffer(String id) async {
     if (!supported) return;
+    try {
+      await _native.invokeMethod('cancel', {'id': id});
+    } catch (_) {}
     try {
       await init();
       await _fln.cancel(id: 0, tag: 'offer_$id');

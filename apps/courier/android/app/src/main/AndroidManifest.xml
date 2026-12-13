@@ -43,6 +43,20 @@
             android:exported="false"
             android:stopWithTask="false"
             android:foregroundServiceType="location" />
+        <!-- Sonnerie DoniGo d'une nouvelle demande, jouée par l'application (service court, au plus 45 s) -->
+        <service
+            android:name=".RingService"
+            android:exported="false"
+            android:foregroundServiceType="shortService" />
+        <!-- Réception des messages Firebase : lance la sonnerie native dès l'arrivée d'une demande, application fermée comprise -->
+        <receiver
+            android:name=".OfferPushReceiver"
+            android:exported="true"
+            android:permission="com.google.android.c2dm.permission.SEND">
+            <intent-filter>
+                <action android:name="com.google.android.c2dm.intent.RECEIVE" />
+            </intent-filter>
+        </receiver>
         <!-- Notifications push : canal, icône et couleur par défaut -->
         <meta-data android:name="com.google.firebase.messaging.default_notification_channel_id" android:value="donigo" />
         <meta-data android:name="com.google.firebase.messaging.default_notification_icon" android:resource="@drawable/ic_stat_donigo" />

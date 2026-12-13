@@ -11,7 +11,7 @@ class PushAttempt extends Model
 
     protected function casts(): array
     {
-        return ['next_attempt_at' => 'datetime', 'expires_at' => 'datetime', 'send_started_at' => 'datetime', 'fcm_accepted_at' => 'datetime', 'opened_at' => 'datetime'];
+        return ['next_attempt_at' => 'datetime', 'expires_at' => 'datetime', 'send_started_at' => 'datetime', 'fcm_accepted_at' => 'datetime', 'opened_at' => 'datetime', 'received_at' => 'datetime', 'rang_at' => 'datetime'];
     }
 
     public function token(): \Illuminate\Database\Eloquent\Relations\BelongsTo
