@@ -111,7 +111,9 @@ void main() {
     final style = t.widget<Text>(btn).style!;
     expect(style.color, Colors.black);
     expect(style.fontWeight, FontWeight.w900);
-    final pill = t.widgetList<Container>(find.ancestor(of: btn, matching: find.byType(Container))).firstWhere((c) => c.decoration is BoxDecoration && (c.decoration as BoxDecoration).borderRadius != null);
+    final pill = t
+        .widgetList<Container>(find.ancestor(of: btn, matching: find.byType(Container)))
+        .firstWhere((c) => c.decoration is BoxDecoration && (c.decoration as BoxDecoration).borderRadius != null);
     expect((pill.decoration as BoxDecoration).color, Colors.white);
 
     await snap(t, 'appel');

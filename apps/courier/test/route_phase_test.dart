@@ -26,4 +26,12 @@ void main() {
     // destination au sud-ouest
     expect(navBearing(me, null, const LatLng(5.3500, -4.0100)), inInclusiveRange(220, 230));
   });
+
+  test('« Suivre l’itinéraire » : Google Maps en guidage pas à pas, puis itinéraire Maps', () {
+    final l = navigationLinks(5.3456, -4.0123);
+    expect(l.first.toString(), 'google.navigation:q=5.3456,-4.0123&mode=d');
+    expect(l[1].host, 'www.google.com');
+    expect(l[1].path, '/maps/dir/');
+    expect(l[1].queryParameters, {'api': '1', 'destination': '5.3456,-4.0123', 'travelmode': 'driving', 'dir_action': 'navigate'});
+  });
 }
