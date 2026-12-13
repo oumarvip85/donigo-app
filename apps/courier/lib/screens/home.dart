@@ -94,13 +94,19 @@ class _HomeScreenState extends State<HomeScreen> {
   /// Nouvelle demande vue par l'actualisation (push absent ou en retard) : sonnerie + écran d'appel, une fois par offre.
   void _ringIfNew() {
     final fresh = offers.cast<Map>().where((o) => o['status'] != 'countered' && left(o) > 0 && !OfferCall.seen.contains('${o['id']}')).toList();
-    if (fresh.isEmpty) return;
+    // application pas au premier plan : rien n'est marqué vu, la notification push (ou le retour au premier plan) fera sonner
+    if (fresh.isEmpty || !mounted || WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) return;
     for (final o in fresh) {
       OfferCall.seen.add('${o['id']}');
     }
-    if (OfferCall.showing || !mounted || WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) return;
+    if (!OfferCall.canRing) return; // une offre sonne déjà à l'écran
     final o = fresh.first;
     OfferCall.ring(title: 'Nouvelle demande : ${o['pickup_commune'] ?? ''} → ${o['dropoff_commune'] ?? ''}', body: Fmt.xof(o['price_xof']), seconds: left(o));
+    if (OfferCall.showing) {
+      OfferCall.focus = '${o['id']}';
+      OfferCall.reload?.call(); // écran resté ouvert sur une offre terminée : il affiche la nouvelle
+      return;
+    }
     OfferCall.showing = true;
     context.push('/appel');
   }

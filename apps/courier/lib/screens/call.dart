@@ -31,6 +31,7 @@ class _IncomingOfferScreenState extends State<IncomingOfferScreen> with SingleTi
   void initState() {
     super.initState();
     OfferCall.showing = true;
+    OfferCall.idle = false;
     OfferCall.reload = _load;
     _load();
     tick = Timer.periodic(const Duration(seconds: 1), (t) {
@@ -39,6 +40,7 @@ class _IncomingOfferScreenState extends State<IncomingOfferScreen> with SingleTi
       if (t.tick % 3 == 0 && !busy) _recheck();
       if (left <= 0) {
         OfferCall.stop();
+        OfferCall.idle = true;
         setState(() => offer = null);
       } else {
         setState(() {});
@@ -51,6 +53,7 @@ class _IncomingOfferScreenState extends State<IncomingOfferScreen> with SingleTi
     tick?.cancel();
     pulse.dispose();
     OfferCall.showing = false;
+    OfferCall.idle = false;
     if (OfferCall.reload == _load) OfferCall.reload = null;
     OfferCall.stop();
     super.dispose();
@@ -63,6 +66,7 @@ class _IncomingOfferScreenState extends State<IncomingOfferScreen> with SingleTi
   }
 
   Future<void> _load() async {
+    error = null;
     try {
       final r = await context.session.api.get('/courier/offers') as Map;
       final st = DateTime.tryParse('${r['server_time']}');
@@ -86,6 +90,7 @@ class _IncomingOfferScreenState extends State<IncomingOfferScreen> with SingleTi
       error = e.message;
       OfferCall.stop();
     }
+    OfferCall.idle = offer == null; // écran sans offre active : la prochaine demande sonne et s'affiche ici
     if (mounted) setState(() => loading = false);
   }
 
@@ -96,6 +101,7 @@ class _IncomingOfferScreenState extends State<IncomingOfferScreen> with SingleTi
       final still = ((r['data'] as List?) ?? const []).cast<Map>().any((o) => o['id'] == id && o['status'] != 'countered');
       if (!still && mounted && offer?['id'] == id && !busy) {
         OfferCall.stop();
+        OfferCall.idle = true;
         setState(() => offer = null);
       }
     } catch (_) {}

@@ -14,6 +14,12 @@ class OfferCall {
   /// Écran d'appel ouvert (évite deux écrans pour la même sonnerie).
   static bool showing = false;
 
+  /// Écran d'appel ouvert mais sans offre active (prise par un autre livreur, expirée) : une nouvelle demande doit sonner et s'y afficher.
+  static bool idle = false;
+
+  /// Une nouvelle demande peut sonner : aucun écran d'appel, ou écran resté ouvert sans offre active.
+  static bool get canRing => !showing || idle;
+
   /// Offres déjà présentées (pas de nouvelle sonnerie pour elles).
   static final seen = <String>{};
 

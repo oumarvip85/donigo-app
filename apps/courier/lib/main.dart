@@ -103,9 +103,13 @@ class _DonigoLivreurState extends State<DonigoLivreur> with WidgetsBindingObserv
 
   /// Nouvelle demande, application ouverte : sonnerie + écran d'appel.
   void ringAndShow(String? title, String? body, int seconds) {
-    if (OfferCall.showing) return;
+    if (!OfferCall.canRing) return; // une offre sonne déjà à l'écran
     OfferCall.ring(title: title, body: body, seconds: seconds);
-    showCall();
+    if (OfferCall.showing) {
+      OfferCall.reload?.call(); // écran resté ouvert sur une offre terminée : il affiche la nouvelle
+    } else {
+      showCall();
+    }
   }
 
   /// Enregistre le téléphone pour le push une fois connecté (une seule fois par session).
