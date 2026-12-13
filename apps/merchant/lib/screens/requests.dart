@@ -315,10 +315,13 @@ class _SenderHomeScreenState extends State<SenderHomeScreen> {
             icon: Badge(isLabelVisible: s.unread > 0, smallSize: 9, backgroundColor: C.primary, child: const Icon(Icons.notifications_none)),
             onPressed: () => context.push('/alertes'),
           ),
-          IconButton(tooltip: 'Aide', icon: const Icon(Icons.help_outline), onPressed: () => context.push('/aide')),
+          Builder(
+            builder: (c) => IconButton(tooltip: 'Menu', icon: const Icon(Icons.menu, size: 30), onPressed: () => Scaffold.of(c).openEndDrawer()),
+          ),
           const SizedBox(width: 4),
         ],
       ),
+      endDrawer: const SenderMenu(),
       bottomNavigationBar: const SenderNav(0),
       body: Loader(
         refreshPath: '/expedier',
@@ -373,6 +376,92 @@ class _SenderHomeScreenState extends State<SenderHomeScreen> {
             ],
           );
         },
+      ),
+    );
+  }
+}
+
+/// Menu ☰ de l'accueil : raccourcis du compte expéditeur.
+class SenderMenu extends StatelessWidget {
+  const SenderMenu({super.key});
+
+  static const items = [
+    (Icons.local_shipping_outlined, 'Mes livraisons', '/livraisons'),
+    (Icons.notifications_none, 'Notifications', '/alertes'),
+    (Icons.place_outlined, 'Mes adresses', '/adresses'),
+    (Icons.contacts_outlined, 'Mes destinataires', '/destinataires'),
+    (Icons.receipt_long_outlined, 'Reçus', '/moncompte/recus'),
+    (Icons.report_problem_outlined, 'Réclamations', '/reclamations'),
+    (Icons.help_outline, 'Aide et assistance', '/aide'),
+    (Icons.person_outline, 'Mon compte', '/moncompte'),
+    (Icons.settings_outlined, 'Paramètres et sécurité', '/moncompte/parametres'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final s = SessionScope.of(context);
+    final name = '${s.user['name'] ?? s.user['first_name'] ?? ''}'.trim();
+    return Drawer(
+      backgroundColor: C.surface,
+      child: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 12, 8, 12),
+              child: Row(
+                children: [
+                  CircleAvatar(
+                    radius: 24,
+                    backgroundColor: C.primarySoft,
+                    child: Text(
+                      name.isEmpty ? '?' : name[0].toUpperCase(),
+                      style: const TextStyle(color: C.primary, fontWeight: FontWeight.w800, fontSize: 20),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      name.isEmpty ? 'Expéditeur' : name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+                    ),
+                  ),
+                  IconButton(tooltip: 'Fermer', icon: const Icon(Icons.close), onPressed: () => Navigator.of(context).pop()),
+                ],
+              ),
+            ),
+            const Divider(height: 1),
+            for (final (icon, label, path) in items)
+              ListTile(
+                leading: Icon(icon, color: C.text),
+                title: Text(label, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+                trailing: path == '/alertes' && s.unread > 0 ? Badge(label: Text('${s.unread}'), backgroundColor: C.primary) : null,
+                onTap: () {
+                  final router = GoRouter.of(context);
+                  Navigator.of(context).pop();
+                  router.push(path);
+                },
+              ),
+            if (s.stage.name == 'personal') ...[
+              const Divider(height: 1),
+              ListTile(
+                leading: const Icon(Icons.logout, color: C.error),
+                title: const Text(
+                  'Se déconnecter',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: C.error),
+                ),
+                onTap: () async {
+                  final nav = Navigator.of(context);
+                  if (!await ask(context, 'Se déconnecter ?', 'Vous devrez saisir à nouveau votre e-mail et votre mot de passe.', ok: 'Se déconnecter')) return;
+                  nav.pop();
+                  await s.logout();
+                },
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }

@@ -107,6 +107,9 @@ void main() {
       await t.pump();
       await t.pump();
       await expectLater(find.byType(MaterialApp), matchesGoldenFile('shots/home.png'));
+      await t.tap(find.byTooltip('Menu'));
+      await t.pumpAndSettle();
+      await expectLater(find.byType(MaterialApp), matchesGoldenFile('shots/menu.png'));
       return;
     }
     await pumpHome(t);
@@ -140,6 +143,18 @@ void main() {
     await t.tap(find.text('Voiture'));
     await t.pumpAndSettle();
     expect(pushed, '/demandes/nouvelle?vehicule=car');
+  });
+
+  testWidgets('menu ☰ : tiroir avec les raccourcis du compte', (t) async {
+    await pumpHome(t);
+    await t.tap(find.byTooltip('Menu'));
+    await t.pumpAndSettle();
+    for (final l in ['Mes livraisons', 'Notifications', 'Mes adresses', 'Mes destinataires', 'Reçus', 'Réclamations', 'Aide et assistance', 'Mon compte', 'Paramètres et sécurité']) {
+      expect(find.text(l), findsOneWidget, reason: l);
+    }
+    await t.tap(find.byTooltip('Fermer'));
+    await t.pumpAndSettle();
+    expect(find.text('Mes adresses'), findsNothing);
   });
 
   testWidgets('service fermé : tuiles et bouton inactifs', (t) async {
