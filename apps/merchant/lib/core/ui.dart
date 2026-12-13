@@ -112,8 +112,16 @@ class Field extends StatefulWidget {
     this.initial,
     this.prefix,
     this.suffix,
+    this.focusNode,
+    this.onSubmitted,
+    this.action,
   });
   final String label;
+
+  /// Enchaînement de saisie (focus, touche « Suivant » du clavier).
+  final FocusNode? focusNode;
+  final ValueChanged<String>? onSubmitted;
+  final TextInputAction? action;
 
   /// Bouton en fin de champ (ex. choix dans le répertoire).
   final Widget? suffix;
@@ -162,6 +170,9 @@ class _FieldState extends State<Field> {
               keyboardType: widget.keyboard,
               maxLines: widget.password ? 1 : widget.lines,
               onChanged: widget.onChanged,
+              focusNode: widget.focusNode,
+              onFieldSubmitted: widget.onSubmitted,
+              textInputAction: widget.action,
               inputFormatters: widget.formatters,
               autofillHints: widget.autofill,
               decoration: InputDecoration(
@@ -766,8 +777,9 @@ Tone shipmentTone(String? s) => switch (s) {
 };
 
 class PageBody extends StatelessWidget {
-  const PageBody({super.key, required this.children, this.padding = const EdgeInsets.all(16), this.bottom});
+  const PageBody({super.key, required this.children, this.padding = const EdgeInsets.all(16), this.bottom, this.controller});
   final List<Widget> children;
+  final ScrollController? controller;
   final EdgeInsets padding;
   final Widget? bottom;
 
@@ -779,7 +791,7 @@ class PageBody extends StatelessWidget {
           alignment: Alignment.topCenter,
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 760),
-            child: ListView(padding: padding, physics: const AlwaysScrollableScrollPhysics(), children: children),
+            child: ListView(controller: controller, padding: padding, physics: const AlwaysScrollableScrollPhysics(), children: children),
           ),
         ),
       ),

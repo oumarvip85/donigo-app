@@ -518,13 +518,62 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
   Map<String, String> fields = {};
   String? err;
 
+  final scroll = ScrollController();
+  final descFocus = FocusNode();
+  bool _phoneDone = false, _autoScrolled = false;
+
   @override
   void initState() {
     super.initState();
     final u = context.session.user;
     c['pickup_contact']!.text = '${u['name'] ?? ''}';
     c['pickup_phone']!.text = '${u['phone'] ?? '+225'}';
+    c['recipient_phone']!.addListener(_phoneChanged);
+    c['parcel_description']!.addListener(_refresh);
+    c['price']!.addListener(_refresh);
     load();
+  }
+
+  @override
+  void dispose() {
+    scroll.dispose();
+    descFocus.dispose();
+    for (final x in c.values) {
+      x.dispose();
+    }
+    super.dispose();
+  }
+
+  void _refresh() {
+    if (mounted) setState(() {});
+  }
+
+  int get _phoneDigits => c['recipient_phone']!.text.replaceAll(RegExp(r'\D'), '').length;
+  int get _price => int.tryParse(c['price']!.text.replaceAll(RegExp(r'\D'), '')) ?? 0;
+
+  /// Étape 2 : téléphone (10 chiffres) et nature du colis renseignés.
+  bool get step1Ok => _phoneDigits == 10 && c['parcel_description']!.text.trim().isNotEmpty;
+
+  /// Étape 3 : prix au moins égal au minimum, paiement choisi, date si programmée.
+  bool get step2Ok => _price > 0 && _price >= minPrice && pay.isNotEmpty && (!later || when != null);
+
+  /// Défilement automatique vers le bas pour montrer les champs suivants.
+  void _scrollEnd({Duration delay = Duration.zero}) {
+    Future.delayed(delay, () {
+      if (!mounted || !scroll.hasClients) return;
+      scroll.animateTo(scroll.position.maxScrollExtent, duration: const Duration(milliseconds: 450), curve: Curves.easeOutCubic);
+    });
+  }
+
+  /// Numéro complet : on descend vers la nature du colis et on y place le curseur.
+  void _phoneChanged() {
+    final done = _phoneDigits == 10;
+    if (done && !_phoneDone && step == 1) {
+      if (c['parcel_description']!.text.trim().isEmpty) descFocus.requestFocus();
+      _scrollEnd(delay: const Duration(milliseconds: 350));
+    }
+    _phoneDone = done;
+    _refresh();
   }
 
   Future<void> load() async {
@@ -780,8 +829,10 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
       err = null;
       fields = {};
       step++;
+      _autoScrolled = false;
+      _phoneDone = _phoneDigits == 10;
     });
-    if (step == 2) _loadQuote();
+    if (step == 2) _loadQuote().then((_) => _showRest());
   }
 
   /// Prix minimum du trajet (règle du tableau de bord pour la distance et le véhicule), jamais sous le minimum général.
@@ -810,6 +861,13 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
     } catch (_) {
       // devis indisponible : le serveur contrôle le minimum à l'envoi
     }
+  }
+
+  /// Étape 3 : une fois le prix prérempli, on fait apparaître paiement et moment.
+  void _showRest() {
+    if (_autoScrolled || step != 2) return;
+    _autoScrolled = true;
+    _scrollEnd(delay: const Duration(milliseconds: 500));
   }
 
   void prev() => step == 0 ? back(context, '/expedier') : setState(() => (step--, err = null));
@@ -1144,7 +1202,15 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
       onChanged: (v) => setState(() => fragile = v ?? false),
       title: const Text('Colis fragile'),
     ),
-    Field('Nature du colis (contenu)', controller: c['parcel_description'], required: true, hint: 'Ex. 2 chemises, un dossier', error: fields['parcel_description']),
+    Field(
+      'Nature du colis (contenu)',
+      controller: c['parcel_description'],
+      focusNode: descFocus,
+      required: true,
+      hint: 'Ex. 2 chemises, un dossier',
+      action: TextInputAction.done,
+      error: fields['parcel_description'],
+    ),
     Align(
       alignment: Alignment.centerLeft,
       child: TextButton.icon(onPressed: restrictions, icon: const Icon(Icons.block, size: 18), label: const Text('Voir les objets interdits')),
@@ -1164,36 +1230,17 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
     return [
       _recap(full: true),
       _section('Votre prix'),
-      Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.only(top: 22),
-            child: PriceStepButton(add: false, onPressed: () => _stepPrice(-priceStep)),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Field(
-              'Prix proposé (F CFA)',
-              controller: c['price'],
-              required: true,
-              keyboard: TextInputType.number,
-              formatters: [FilteringTextInputFormatter.digitsOnly],
-              help: [
-                if (quote?['distance_m'] != null) 'Trajet ~${_dist(quote!['distance_m'] as num)}${quote!['distance_source'] == 'crow' ? ' à vol d’oiseau' : ''}',
-                if (minPrice > 0) 'minimum ${Fmt.xof(minPrice)}, vous pouvez augmenter',
-                '− / + : 100 F CFA',
-              ].join(' · '),
-              onChanged: (_) => _autoPrice = false,
-              error: fields['proposed_price_xof'],
-            ),
-          ),
-          const SizedBox(width: 8),
-          Padding(
-            padding: const EdgeInsets.only(top: 22),
-            child: PriceStepButton(add: true, onPressed: () => _stepPrice(priceStep)),
-          ),
-        ],
+      PriceBox(
+        controller: c['price']!,
+        onStep: _stepPrice,
+        onTyped: () => _autoPrice = false,
+        onDone: () => _scrollEnd(delay: const Duration(milliseconds: 300)),
+        error: fields['proposed_price_xof'] ?? (_price > 0 && _price < minPrice ? 'Minimum pour ce trajet : ${Fmt.xof(minPrice)}.' : null),
+        help: [
+          if (quote?['distance_m'] != null) 'Trajet ~${_dist(quote!['distance_m'] as num)}${quote!['distance_source'] == 'crow' ? ' à vol d’oiseau' : ''}',
+          if (minPrice > 0) 'minimum ${Fmt.xof(minPrice)}, vous pouvez augmenter',
+          '− / + : 100 F CFA',
+        ].join(' · '),
       ),
       _section('Paiement en espèces (un seul choix)'),
       _payTile('cash_pickup', 'Payer à la collecte', modes['cash_pickup']?['available'] == true),
@@ -1207,7 +1254,10 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
           ButtonSegment(value: true, label: Text('Programmer')),
         ],
         selected: {later},
-        onSelectionChanged: (v) => setState(() => later = v.first),
+        onSelectionChanged: (v) {
+          setState(() => later = v.first);
+          if (later) _scrollEnd(delay: const Duration(milliseconds: 100));
+        },
       ),
       if (later) ...[
         const SizedBox(height: 10),
@@ -1235,7 +1285,13 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
             ? (loadErr != null ? ErrorView(loadErr!, onRetry: load) : const Padding(padding: EdgeInsets.all(16), child: Skeleton()))
             : PageBody(
                 key: ValueKey(step),
-                bottom: step < 2 ? Btn('Suivant', onPressed: locating && step == 0 ? null : next) : Btn(later ? 'Réserver un livreur' : 'Chercher un livreur', loading: busy, onPressed: submit),
+                controller: scroll,
+                // bouton grisé tant que les champs obligatoires de l'étape ne sont pas remplis
+                bottom: switch (step) {
+                  0 => Btn('Suivant', onPressed: locating ? null : next),
+                  1 => Btn('Suivant', onPressed: step1Ok ? next : null),
+                  _ => Btn(later ? 'Réserver un livreur' : 'Chercher un livreur', loading: busy, onPressed: step2Ok ? submit : null),
+                },
                 children: [
                   if (err != null) Alert(err!, tone: Tone.error),
                   ...switch (step) {
@@ -2502,6 +2558,91 @@ class _CopyCode extends StatelessWidget {
 }
 
 const priceStep = 100;
+
+/// Prix proposé : fond dégradé Donigo, montant centré en grand, gras et blanc, − / + de part et d'autre.
+class PriceBox extends StatelessWidget {
+  const PriceBox({super.key, required this.controller, required this.onStep, this.onTyped, this.onDone, this.help, this.error});
+  final TextEditingController controller;
+  final void Function(int delta) onStep;
+  final VoidCallback? onTyped;
+  final VoidCallback? onDone;
+  final String? help;
+  final String? error;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 8),
+    child: Column(
+      children: [
+        const Text('Prix proposé (F CFA) *', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            PriceStepButton(add: false, onPressed: () => onStep(-priceStep)),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Container(
+                height: 76,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(colors: [C.primary, C.heroEnd, C.plum], begin: Alignment.topLeft, end: Alignment.bottomRight, stops: [0, .65, 1]),
+                  borderRadius: BorderRadius.circular(20),
+                  border: error != null ? Border.all(color: C.error, width: 2) : null,
+                  boxShadow: [BoxShadow(color: C.primary.withValues(alpha: .3), blurRadius: 14, offset: const Offset(0, 6))],
+                ),
+                child: Semantics(
+                  label: 'Prix proposé en francs CFA',
+                  child: TextField(
+                    controller: controller,
+                    keyboardType: TextInputType.number,
+                    textInputAction: TextInputAction.done,
+                    textAlign: TextAlign.center,
+                    inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(8)],
+                    cursorColor: Colors.white,
+                    onChanged: (_) => onTyped?.call(),
+                    onSubmitted: (_) => onDone?.call(),
+                    style: const TextStyle(color: Colors.white, fontSize: 34, fontWeight: FontWeight.w900, letterSpacing: .5),
+                    decoration: const InputDecoration(
+                      filled: false,
+                      border: InputBorder.none,
+                      enabledBorder: InputBorder.none,
+                      focusedBorder: InputBorder.none,
+                      errorBorder: InputBorder.none,
+                      isDense: true,
+                      contentPadding: EdgeInsets.zero,
+                      hintText: '0',
+                      hintStyle: TextStyle(color: Colors.white70, fontSize: 34, fontWeight: FontWeight.w900),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            PriceStepButton(add: true, onPressed: () => onStep(priceStep)),
+          ],
+        ),
+        if (error != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              error!,
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: C.error, fontWeight: FontWeight.w600),
+            ),
+          ),
+        if (help != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              help!,
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: C.muted, fontSize: 13.5),
+            ),
+          ),
+      ],
+    ),
+  );
+}
 
 /// Prix après un appui sur − ou + : pas de 100 F CFA, jamais sous le minimum de la plateforme.
 int stepPrice(int current, int delta, int min) {
