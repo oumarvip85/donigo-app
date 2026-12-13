@@ -234,6 +234,38 @@ class CourierController extends Controller
         return response()->json(['me' => $this->me($c->fresh())]);
     }
 
+    /** Communes d'Abidjan et environs proposées comme zones de travail (liste modifiable par saisie libre). */
+    public const WORK_ZONES = ['Abobo', 'Adjamé', 'Anyama', 'Attécoubé', 'Bingerville', 'Cocody', 'Koumassi', 'Marcory', 'Plateau', 'Port-Bouët', 'Songon', 'Treichville', 'Yopougon'];
+
+    /**
+     * D52 — réception des demandes : alertes d'offres (distinctes de « en ligne ») et zones de travail.
+     * Alertes en pause : plus aucune nouvelle demande, offres en cours retirées.
+     */
+    public function dispatchPreferences(Request $r)
+    {
+        $c = $this->c($r);
+        $d = $r->validate(['receives_offers' => 'sometimes|boolean', 'work_zones' => 'sometimes|array|max:12', 'work_zones.*' => 'string|min:2|max:60']);
+        $upd = [];
+        if (array_key_exists('receives_offers', $d)) {
+            $upd['receives_offers'] = $d['receives_offers'];
+        }
+        if (array_key_exists('work_zones', $d)) {
+            $seen = [];
+            $upd['work_zones'] = array_values(array_filter(array_map('trim', $d['work_zones']), function ($z) use (&$seen) {
+                $k = Marketplace::zoneKey($z);
+
+                return $k !== '' && ! isset($seen[$k]) && ($seen[$k] = true);
+            }));
+        }
+        $c->update($upd);
+        if (($upd['receives_offers'] ?? true) === false && ! $c->available) {
+            Couriers::withdrawOffers($c);
+        }
+        Platform::audit($r->user(), 'courier.dispatch_preferences', 'courier', $c->public_id, after: $upd, companyId: $c->company_id, role: '—');
+
+        return response()->json(['me' => $this->me($c->fresh())]);
+    }
+
     /** D44 — accord du livreur pour les colis des particuliers (en plus de l'autorisation de son entreprise). */
     public function requestsPreference(Request $r)
     {
@@ -312,7 +344,10 @@ class CourierController extends Controller
             'mode' => $q->mode, 'scheduled_at' => $q->scheduled_at, 'reference' => $q->reference,
             // localisation approximative uniquement avant attribution
             'pickup_commune' => $q->pickup_commune, 'dropoff_commune' => $q->dropoff_commune,
-            'distance_to_pickup_m' => $pos && $q->pickup_lat !== null ? Dispatch::haversine((float) $pos->lat, (float) $pos->lng, (float) $q->pickup_lat, (float) $q->pickup_lng) : $o->distance_m,
+            // position récente uniquement : une position ancienne n'est jamais présentée comme actuelle (proximité non vérifiée)
+            'distance_to_pickup_m' => $pos && $q->pickup_lat !== null && $pos->recorded_at->gte(now()->subMinutes((int) Marketplace::cfg()['gps_stale_minutes']))
+                ? Dispatch::haversine((float) $pos->lat, (float) $pos->lng, (float) $q->pickup_lat, (float) $q->pickup_lng) : null,
+            'match_basis' => $o->match_basis,
             'trip_distance_m' => $trip,
             'parcel' => ['size' => $q->parcel_size, 'description' => $q->parcel_description, 'weight_g' => $q->weight_g, 'fragile' => $q->fragile],
             'price_xof' => $q->proposed_price_xof, 'commission_pct' => $bps / 100, 'net_xof' => $q->proposed_price_xof - intdiv($q->proposed_price_xof * $bps, 10000),
@@ -480,6 +515,9 @@ class CourierController extends Controller
             'documents' => $docs->map(fn ($x) => ['id' => $x->public_id, 'type' => $x->type, 'name' => $x->original_name, 'status' => $x->status, 'note' => $x->note, 'at' => $x->created_at]),
             'missing_documents' => collect($req)->reject(fn ($t) => $docs->where('type', $t)->whereIn('status', ['pending', 'approved'])->isNotEmpty())->values(),
             'last_decision_reason' => $c->status !== 'approved' ? $last?->reason : null,
+            'receives_offers' => (bool) $c->receives_offers, 'work_zones' => array_values((array) ($c->work_zones ?? [])), 'zone_catalog' => self::WORK_ZONES,
+            'push_devices' => \App\Models\DeviceToken::where('user_id', $u->id)->where('app', 'courier')->orderByDesc('last_seen_at')->get(['last_seen_at', 'app_version', 'notifications_allowed'])
+                ->map(fn ($t) => ['synced_at' => $t->last_seen_at, 'app_version' => $t->app_version, 'notifications_allowed' => $t->notifications_allowed]),
             'active_mission' => $active?->shipment ? ['id' => $active->shipment->public_id, 'reference' => $active->shipment->reference, 'status' => $active->shipment->status] : null,
         ];
     }

@@ -167,7 +167,7 @@ class Marketplace
             // diffusion à tous les livreurs disponibles du rayon, du plus proche au plus éloigné (ordre d'envoi des notifications)
             $picked = collect(self::eligible($r, $cfg))->filter(fn ($c) => $c['distance_m'] === null ? $c['zone_match'] : $c['distance_m'] <= $radius);
             foreach ($picked as $c) {
-                RequestOffer::create(['request_id' => $r->id, 'courier_id' => $c['courier']->id, 'wave' => $r->wave + 1, 'distance_m' => $c['distance_m'], 'status' => 'sent',
+                RequestOffer::create(['request_id' => $r->id, 'courier_id' => $c['courier']->id, 'wave' => $r->wave + 1, 'distance_m' => $c['distance_m'], 'match_basis' => $c['basis'], 'status' => 'sent',
                     'expires_at' => now()->addSeconds((int) ($r->mode === 'scheduled' ? max((int) $cfg['offer_ttl_seconds'], 600) : $cfg['offer_ttl_seconds']))]);
                 if ($c['courier']->user) {
                     Tenant::notifyUser($c['courier']->user, 'offer', ($r->mode === 'scheduled' ? 'Réservation proposée : ' : 'Nouvelle demande : ').$r->pickup_commune.' → '.$r->dropoff_commune,
@@ -181,8 +181,11 @@ class Marketplace
     }
 
     /**
-     * Livreurs éligibles non encore sollicités, du plus proche au plus éloigné du point de collecte.
-     * Immédiate : en ligne, position récente, sans mission en cours au-delà du plafond. Programmée : accepte les réservations.
+     * Livreurs éligibles non encore sollicités, du plus proche au plus éloigné du point de collecte (D52).
+     * Immédiate : (a) en ligne avec position récente dans le rayon, ou (b) alertes d'offres activées, session mobile valide,
+     * téléphone inscrit aux notifications et commune de collecte parmi ses zones de travail — même application fermée ou « hors ligne ».
+     * Une position ancienne n'est jamais présentée comme actuelle : ciblage par zone, distance inconnue.
+     * Programmée : accepte les réservations (règles existantes).
      */
     public static function eligible(DeliveryRequest $r, array $cfg): array
     {
@@ -192,27 +195,61 @@ class Marketplace
         if ($r->owner_type === 'customer') {
             $q->whereHas('user', fn ($w) => $w->where('id', '!=', $r->sender_user_id)); // pas d'auto-attribution
         }
-        $r->mode === 'now' ? $q->where('available', true) : $q->where('accepts_bookings', true);
+        if ($r->mode !== 'now') {
+            $q->where('accepts_bookings', true);
+        } else {
+            $q->where(fn ($w) => $w->where('available', true)->orWhere('receives_offers', true));
+        }
         if ($r->vehicle_type) {
             $q->where('vehicle', $r->vehicle_type); // seuls les livreurs du véhicule demandé sont sollicités
         }
         $loads = Assignment::whereNotNull('active_shipment_id')->selectRaw('courier_id, count(*) n')->groupBy('courier_id')->pluck('n', 'courier_id');
+        $rows = $q->get();
+        $userIds = $rows->pluck('user_id')->all();
+        // session mobile livreur encore valide (jamais de notification à un compte déconnecté)
+        $signedIn = DB::table('personal_access_tokens')->where('tokenable_type', \App\Models\User::class)->whereIn('tokenable_id', $userIds)
+            ->where('name', 'like', 'l:%')->where(fn ($w) => $w->whereNull('expires_at')->orWhere('expires_at', '>', now()))->pluck('tokenable_id')->flip();
+        $withDevice = \App\Models\DeviceToken::whereIn('user_id', $userIds)->where('app', 'courier')->pluck('user_id')->flip();
+        $pickup = self::zoneKey($r->pickup_commune);
+        $radius = (float) $cfg['max_radius_km'] * 1000;
         $out = [];
-        foreach ($q->get() as $c) {
+        foreach ($rows as $c) {
             if ($r->mode === 'now' && (int) ($loads[$c->id] ?? 0) >= (int) $cfg['max_active_missions']) {
                 continue;
             }
             $pos = Dispatch::lastPosition($c->id);
             $fresh = $pos && $pos->recorded_at->gte(now()->subMinutes((int) $cfg['gps_stale_minutes']));
-            if ($r->mode === 'now' && ! $fresh) {
-                continue; // jamais de localisation inventée : sans position récente, pas d'offre immédiate
+            $dist = ($fresh && $r->pickup_lat !== null) ? Dispatch::haversine((float) $pos->lat, (float) $pos->lng, (float) $r->pickup_lat, (float) $r->pickup_lng) : null;
+            $zoneMatch = $pickup !== '' && in_array($pickup, self::zonesOf($c), true);
+            if ($r->mode !== 'now') {
+                $out[] = ['courier' => $c, 'distance_m' => $dist, 'zone_match' => $zoneMatch, 'basis' => $dist !== null ? 'gps' : 'zone'];
+
+                continue;
             }
-            $dist = ($pos && $r->pickup_lat !== null) ? Dispatch::haversine((float) $pos->lat, (float) $pos->lng, (float) $r->pickup_lat, (float) $r->pickup_lng) : null;
-            $out[] = ['courier' => $c, 'distance_m' => $dist, 'zone_match' => $c->zone && mb_strtolower(trim($c->zone)) === mb_strtolower(trim($r->pickup_commune))];
+            $reachable = isset($signedIn[$c->user_id]) && isset($withDevice[$c->user_id]);
+            if ($c->available && $dist !== null && $dist <= $radius) {
+                $out[] = ['courier' => $c, 'distance_m' => $dist, 'zone_match' => $zoneMatch, 'basis' => 'gps'];
+            } elseif ($c->receives_offers && $reachable && $dist !== null && $dist <= $radius) {
+                $out[] = ['courier' => $c, 'distance_m' => $dist, 'zone_match' => $zoneMatch, 'basis' => 'gps'];
+            } elseif ($c->receives_offers && $reachable && $zoneMatch) {
+                $out[] = ['courier' => $c, 'distance_m' => null, 'zone_match' => true, 'basis' => 'zone']; // proximité non vérifiée
+            }
         }
         usort($out, fn ($a, $b) => ($a['distance_m'] ?? PHP_INT_MAX) <=> ($b['distance_m'] ?? PHP_INT_MAX));
 
         return $out;
+    }
+
+    /** Commune normalisée pour comparer zones et adresses (« Port-Bouët » = « port bouet »). */
+    public static function zoneKey(?string $z): string
+    {
+        return trim(preg_replace('/[^a-z0-9]+/', ' ', strtolower(\Illuminate\Support\Str::ascii((string) $z))));
+    }
+
+    /** Zones de travail déclarées par le livreur (et sa zone principale historique). */
+    public static function zonesOf(CourierProfile $c): array
+    {
+        return array_values(array_filter(array_unique(array_map(fn ($z) => self::zoneKey($z), array_merge((array) ($c->work_zones ?? []), [$c->zone])))));
     }
 
     /** Progression des demandes en recherche et rappels (cron chaque minute + lectures, limité à toutes les 5 s). */
@@ -275,7 +312,7 @@ class Marketplace
             throw DomainError::rule('wrong_vehicle', 'Cette demande requiert un autre type de véhicule.');
         }
         if ($r->mode === 'now') {
-            if (! $c->available) {
+            if (! $c->available && ! $c->receives_offers) {
                 throw DomainError::rule('offline', 'Passez en ligne pour accepter une demande.');
             }
             if (Assignment::where('courier_id', $c->id)->whereNotNull('active_shipment_id')->count() >= (int) self::cfg()['max_active_missions']) {
