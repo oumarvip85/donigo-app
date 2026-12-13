@@ -82,7 +82,7 @@ class Api {
     if (f is Map) {
       f.forEach((k, v) => fields['$k'] = v is List && v.isNotEmpty ? '${v.first}' : '$v');
     }
-    // Fin de session UNIQUEMENT si le serveur Donigo le confirme (jeton inconnu, révoqué ou expiré) ;
+    // Fin de session UNIQUEMENT si le serveur DoniGo le confirme (jeton inconnu, révoqué ou expiré) ;
     // un 401 sans réponse JSON de l'API (proxy, portail Wi-Fi) ne déconnecte pas.
     if (r.statusCode == 401 && token != null && sessionEnded(body)) {
       token = null;

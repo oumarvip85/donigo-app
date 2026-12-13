@@ -85,7 +85,7 @@ class _ReceptionScreenState extends State<ReceptionScreen> with WidgetsBindingOb
       final res = ((r['data'] as List?) ?? const []).cast<Map>();
       final ok = res.any((x) => x['status'] == 'fcm_accepted');
       testResult = ok
-          ? 'Envoyé par Donigo et accepté par Firebase. Quittez l’application : la notification « Test de réception » doit s’afficher avec le son Donigo.'
+          ? 'Envoyé par DoniGo et accepté par Firebase. Quittez l’application : la notification « Test de réception » doit s’afficher avec le son DoniGo.'
           : 'Échec de l’envoi (${res.map((x) => x['error_code'] ?? x['status']).join(', ')}). Touchez « Synchroniser » puis réessayez.';
     } on ApiError catch (e) {
       testResult = e.status == 429 ? 'Trop de tests : réessayez dans quelques minutes.' : e.message;
@@ -158,7 +158,7 @@ class _ReceptionScreenState extends State<ReceptionScreen> with WidgetsBindingOb
                 0 => 'Canal « Nouvelles demandes » désactivé',
                 1 || 2 => 'Canal « Nouvelles demandes » silencieux',
                 -1 => 'Canal « Nouvelles demandes » créé à la première demande',
-                _ => 'Canal « Nouvelles demandes » actif avec le son Donigo',
+                _ => 'Canal « Nouvelles demandes » actif avec le son DoniGo',
               }),
               const SizedBox(height: 10),
               Wrap(
@@ -172,7 +172,7 @@ class _ReceptionScreenState extends State<ReceptionScreen> with WidgetsBindingOb
             ],
           ),
           ProCard(
-            title: 'Synchronisation avec Donigo',
+            title: 'Synchronisation avec DoniGo',
             icon: Icons.sync,
             children: [
               if (me['push_enabled'] == false) _line(false, 'Notifications push pas encore activées par la plateforme'),
@@ -235,7 +235,7 @@ class _ReceptionScreenState extends State<ReceptionScreen> with WidgetsBindingOb
             children: [
               _line(
                 battery ?? true,
-                (battery ?? true) ? 'Donigo Livreur n’est pas limité par l’économie de batterie' : 'Économie de batterie active : certains téléphones retardent les notifications',
+                (battery ?? true) ? 'DoniGo Livreur n’est pas limité par l’économie de batterie' : 'Économie de batterie active : certains téléphones retardent les notifications',
               ),
               const SizedBox(height: 10),
               Btn('Ouvrir les réglages de batterie', kind: K.o, small: true, full: false, onPressed: Presence.openBatterySettings),

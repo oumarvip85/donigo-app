@@ -157,7 +157,7 @@ class PresenceService : Service() {
         )
         val n: Notification = (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) Notification.Builder(this, CHANNEL) else @Suppress("DEPRECATION") Notification.Builder(this))
             .setSmallIcon(R.drawable.ic_stat_donigo)
-            .setContentTitle("Donigo Livreur : vous êtes en ligne")
+            .setContentTitle("DoniGo Livreur : vous êtes en ligne")
             .setContentText("Position partagée toutes les 30 s pour les demandes proches.")
             .setColor(0xFFD10AA4.toInt())
             .setOngoing(true)

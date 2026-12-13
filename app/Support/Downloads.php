@@ -6,9 +6,9 @@ namespace App\Support;
 class Downloads
 {
     public const APPS = [
-        'sender' => ['file' => 'donigo-expediteur.apk', 'name' => 'Donigo Expéditeur'],
-        'courier' => ['file' => 'donigo-livreur.apk', 'name' => 'Donigo Livreur'],
-        'company' => ['file' => 'donigo-entreprise.apk', 'name' => 'Donigo Entreprise'],
+        'sender' => ['file' => 'donigo-expediteur.apk', 'name' => 'DoniGo Expéditeur'],
+        'courier' => ['file' => 'donigo-livreur.apk', 'name' => 'DoniGo Livreur'],
+        'company' => ['file' => 'donigo-entreprise.apk', 'name' => 'DoniGo Entreprise'],
     ];
 
     /** @return array{url:string,size_mb:string,sha256:?string,updated:string}|null */

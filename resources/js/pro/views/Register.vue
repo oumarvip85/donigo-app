@@ -8,7 +8,7 @@
     </aside>
     <div class="panel">
       <form class="auth-card" style="max-width:560px" novalidate @submit.prevent="submit">
-        <div class="brand" style="padding:0"><span class="logo" aria-hidden="true">{{ session.brand.charAt(0) }}</span>{{ session.brand }}</div>
+        <div class="brand" style="padding:0"><img class="brand-logo" src="/logo/donigo-horizontal-couleur.svg" :alt="session.brand" width="146" height="40" /></div>
         <h1 style="font-size:22px">Candidature entreprise de livraison</h1>
         <p class="muted small">Les pièces justificatives (RCCM, pièce d'identité) se déposent ensuite dans votre espace privé, après vérification de votre e-mail.</p>
         <fieldset class="stack" style="border:0;padding:0;margin:0;min-width:0">

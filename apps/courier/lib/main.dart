@@ -41,7 +41,7 @@ class _DonigoLivreurState extends State<DonigoLivreur> with WidgetsBindingObserv
     final s = widget.session;
     Push.onOpen = _opened;
     OfferCall.onOpen = showCall;
-    OfferCall.init(); // crée le canal « Nouvelles demandes » (son Donigo) dès le premier lancement
+    OfferCall.init(); // crée le canal « Nouvelles demandes » (son DoniGo) dès le premier lancement
     WidgetsBinding.instance.addObserver(this);
     Push.onForeground = (title, body, d) {
       if (d['type'] == 'delivery_offer') {

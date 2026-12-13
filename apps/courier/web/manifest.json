@@ -1,9 +1,9 @@
 {
-    "name": "Donigo Livreur",
-    "short_name": "Donigo",
+    "name": "DoniGo Livreur",
+    "short_name": "DoniGo",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#F5F6FA",
+    "background_color": "#F9D5EF",
     "theme_color": "#D10AA4",
     "description": "Courses, missions et gains des livreurs.",
     "orientation": "any",

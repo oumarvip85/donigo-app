@@ -74,7 +74,7 @@ class _DonigoEntrepriseState extends State<DonigoEntreprise> {
   Widget build(BuildContext context) => SessionScope(
     session: widget.session,
     child: MaterialApp.router(
-      title: 'Donigo Entreprise',
+      title: 'DoniGo Entreprise',
       debugShowCheckedModeBanner: false,
       theme: buildTheme(),
       routerConfig: router,

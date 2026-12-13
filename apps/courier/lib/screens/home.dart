@@ -129,8 +129,8 @@ class _HomeScreenState extends State<HomeScreen> {
       context,
       title: 'Économie de batterie',
       body:
-          'Sur certains téléphones, l’économie de batterie peut retarder les notifications de Donigo Livreur une fois l’application quittée. '
-          'Si des demandes vous échappent, vous pouvez retirer Donigo Livreur de l’optimisation dans les réglages.',
+          'Sur certains téléphones, l’économie de batterie peut retarder les notifications de DoniGo Livreur une fois l’application quittée. '
+          'Si des demandes vous échappent, vous pouvez retirer DoniGo Livreur de l’optimisation dans les réglages.',
       ok: 'Ouvrir les réglages',
       danger: false,
     );
@@ -375,7 +375,7 @@ class _HomeScreenState extends State<HomeScreen> {
   List<Widget> _status(Map me) {
     final out = <Widget>[];
     if (me['suspended'] == true) {
-      out.add(const Alert('Compte suspendu par la plateforme : contactez le support Donigo.', tone: Tone.error));
+      out.add(const Alert('Compte suspendu par la plateforme : contactez le support DoniGo.', tone: Tone.error));
     } else if (me['status'] != 'approved') {
       final missing = (me['missing_documents'] as List?) ?? [];
       final noVehicle = me['vehicle'] == null;

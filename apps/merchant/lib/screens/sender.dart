@@ -2004,7 +2004,7 @@ class _SenderNewTicketScreenState extends State<SenderNewTicketScreen> {
       bottom: Btn('Envoyer', loading: busy, onPressed: submit),
       children: [
         if (err != null) Alert(err!, tone: Tone.error),
-        const Alert('L’équipe Donigo répond dans cette discussion ; vous êtes prévenu dans vos notifications.', tone: Tone.info),
+        const Alert('L’équipe DoniGo répond dans cette discussion ; vous êtes prévenu dans vos notifications.', tone: Tone.info),
         Field('Sujet', controller: subject, required: true, error: fields['subject']),
         Field('Votre message', controller: body, required: true, lines: 5, error: fields['body']),
         for (final f in files) ListTile(contentPadding: EdgeInsets.zero, leading: const Icon(Icons.attach_file), title: Text(f.name)),

@@ -122,7 +122,7 @@ class _CouriersScreenState extends State<CouriersScreen> {
                   children: [
                     Empty(
                       title: filter == 'suspended' ? 'Aucun livreur suspendu' : 'Aucun livreur',
-                      text: filter == 'suspended' ? null : 'Ajoutez un livreur avec son e-mail ou son numéro. Il doit être inscrit dans l’application Donigo Livreur et approuvé par la plateforme ; il accepte ensuite votre invitation.',
+                      text: filter == 'suspended' ? null : 'Ajoutez un livreur avec son e-mail ou son numéro. Il doit être inscrit dans l’application DoniGo Livreur et approuvé par la plateforme ; il accepte ensuite votre invitation.',
                       icon: Icons.groups_outlined,
                     ),
                     if (filter == 'approved' && s.can('couriers.invite')) Btn('Ajouter un livreur', icon: Icons.person_add_alt_1, onPressed: () => _invite(context)),

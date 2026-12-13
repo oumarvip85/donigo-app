@@ -1,9 +1,9 @@
 {
-    "name": "Donigo Expéditeurs",
-    "short_name": "Donigo",
+    "name": "DoniGo Expéditeur",
+    "short_name": "DoniGo",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#F5F6FA",
+    "background_color": "#D10AA4",
     "theme_color": "#D10AA4",
     "description": "Expéditions, factures et encaissements.",
     "orientation": "any",

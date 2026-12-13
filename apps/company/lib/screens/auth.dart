@@ -23,16 +23,8 @@ class Logo extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Column(
     children: [
-      Container(
-        width: 84,
-        height: 84,
-        decoration: BoxDecoration(
-          gradient: const LinearGradient(colors: [C.plum, C.heroEnd, C.primary], begin: Alignment.bottomLeft, end: Alignment.topRight),
-          borderRadius: BorderRadius.circular(24),
-          boxShadow: [BoxShadow(color: C.primary.withValues(alpha: .3), blurRadius: 18, offset: const Offset(0, 8))],
-        ),
-        child: const Icon(Icons.apartment, color: Colors.white, size: 44),
-      ),
+      // logo officiel DoniGo (kit « Le pli ») : fichier fourni, jamais retapé ni recoloré
+      Image.asset('assets/brand/donigo-horizontal.png', height: 44, semanticLabel: 'DoniGo', filterQuality: FilterQuality.medium),
       const SizedBox(height: 16),
       Semantics(
         header: true,

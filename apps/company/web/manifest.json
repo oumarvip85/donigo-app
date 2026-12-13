@@ -1,9 +1,9 @@
 {
-    "name": "donigo_entreprise",
-    "short_name": "donigo_entreprise",
+    "name": "DoniGo Entreprise",
+    "short_name": "DoniGo",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
+    "background_color": "#1F1630",
     "theme_color": "#0175C2",
     "description": "A new Flutter project.",
     "orientation": "portrait-primary",

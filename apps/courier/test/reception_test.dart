@@ -129,7 +129,7 @@ void main() {
 
     expect(find.text('Connecté : Awa Koné'), findsOneWidget);
     expect(find.text('Notifications refusées : aucune demande ne s’affichera'), findsOneWidget);
-    expect(find.text('Canal « Nouvelles demandes » actif avec le son Donigo'), findsOneWidget);
+    expect(find.text('Canal « Nouvelles demandes » actif avec le son DoniGo'), findsOneWidget);
     expect(find.textContaining('Dernier envoi : accepté par Firebase'), findsOneWidget);
     expect(find.textContaining('Économie de batterie active'), findsOneWidget);
 

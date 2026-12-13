@@ -10,7 +10,7 @@ import '../core/geo.dart';
 import '../core/theme.dart';
 import '../router.dart';
 
-/// Navigation intégrée : carte aux couleurs Donigo, position du livreur en direct et tracé routier réel
+/// Navigation intégrée : carte aux couleurs DoniGo, position du livreur en direct et tracé routier réel
 /// jusqu'au point de collecte ou de livraison, sans quitter l'application.
 class NavigateScreen extends StatefulWidget {
   const NavigateScreen({super.key, required this.target, required this.label, required this.pickup, this.phone, this.contact});

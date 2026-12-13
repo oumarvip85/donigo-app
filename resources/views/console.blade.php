@@ -6,6 +6,7 @@
 <meta name="robots" content="noindex, nofollow">
 <title>{{ $space === 'pro' ? 'Gestion logistique' : 'Administration' }} — {{ \App\Support\Settings::get('identity')['brand_name'] }}</title>
 @vite([$space === 'pro' ? 'resources/js/pro/main.js' : 'resources/js/admin/main.js'])
+@include('partials.icons')
 </head>
 <body>
 <div id="app" data-space="{{ $space }}" data-brand="{{ \App\Support\Settings::get('identity')['brand_name'] }}"></div>

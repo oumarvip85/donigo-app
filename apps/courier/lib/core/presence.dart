@@ -25,7 +25,7 @@ class Presence {
     } catch (_) {}
   }
 
-  /// L'économie de batterie du téléphone peut endormir l'application : vrai si Donigo en est exempté.
+  /// L'économie de batterie du téléphone peut endormir l'application : vrai si DoniGo en est exempté.
   static Future<bool> batteryFree() async {
     if (!supported) return true;
     try {

@@ -12,6 +12,7 @@ th{background:#fbeef6}
 .total{font-size:15px;font-weight:bold}
 .badge{display:inline-block;padding:2px 8px;border-radius:8px;background:#e8f6ee;color:#14623a}
 </style></head><body>
+@include('pdf._logo')
 @php($modes = ['cash_pickup' => 'Espèces remises au livreur à la collecte', 'cash_delivery' => 'Espèces remises au livreur à la livraison', 'prepaid' => 'Paiement avant expédition'])
 <h1>Reçu de course {{ $s->reference }}</h1>
 <div class="muted">Demande {{ $q->reference }} · émis le {{ now()->timezone('Africa/Abidjan')->format('d/m/Y H:i') }} (heure d'Abidjan)</div>

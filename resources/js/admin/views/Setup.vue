@@ -1,7 +1,7 @@
 <template>
   <div class="auth-page">
     <form class="auth-card" novalidate @submit.prevent="submit">
-      <div class="brand" style="padding:0"><span class="logo" aria-hidden="true">{{ session.brand.charAt(0) }}</span>{{ session.brand }}</div>
+      <div class="brand" style="padding:0"><img class="brand-logo" src="/logo/donigo-horizontal-couleur.svg" :alt="session.brand" width="146" height="40" /></div>
       <h1 style="font-size:22px">Installation : compte propriétaire</h1>
       <div v-if="done" class="stack"><div class="alert alert-success">Compte propriétaire créé. Connectez-vous : la double authentification sera configurée à la première connexion.</div><a class="btn btn-p" href="/admin/connexion">Se connecter</a></div>
       <template v-else>

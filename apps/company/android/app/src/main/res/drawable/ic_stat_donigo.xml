@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Icône de notification (barre d'état) : silhouette blanche d'un colis. -->
+<!-- Icône de notification (barre d'état) : symbole DoniGo « Le pli » en silhouette blanche (kit officiel, version une couleur). -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
-    <path android:fillColor="#FFFFFFFF"
-        android:pathData="M12,2 L21,6.5 L21,17.5 L12,22 L3,17.5 L3,6.5 Z M12,4.24 L6.2,7.1 L12,9.96 L17.8,7.1 Z M5,8.7 L5,16.26 L11,19.26 L11,11.7 Z M13,11.7 L13,19.26 L19,16.26 L19,8.7 Z"/>
+    android:width="24dp" android:height="24dp" android:viewportWidth="204" android:viewportHeight="204">
+    <group android:translateX="-34" android:translateY="-26">
+        <path android:fillColor="#FFFFFFFF" android:pathData="M127,40 H136 A88,88 0 0,1 136,216 H48 V119 H127 Z"/>
+        <path android:fillColor="#FFFFFFFF" android:pathData="M118,40 L48,110 H118 Z"/>
+    </group>
 </vector>

@@ -252,7 +252,7 @@ class _SenderHomeScreenState extends State<SenderHomeScreen> {
     ),
   );
 
-  /// Panneau du bas : appel à l'action principal en couleur Donigo.
+  /// Panneau du bas : appel à l'action principal en couleur DoniGo.
   Widget _cta(bool open) => Container(
     padding: const EdgeInsets.fromLTRB(18, 16, 18, 14),
     decoration: const BoxDecoration(
@@ -2665,7 +2665,7 @@ class _CopyCode extends StatelessWidget {
 
 const priceStep = 100;
 
-/// Prix proposé : fond dégradé Donigo, montant centré en grand, gras et blanc, − / + de part et d'autre.
+/// Prix proposé : fond dégradé DoniGo, montant centré en grand, gras et blanc, − / + de part et d'autre.
 class PriceBox extends StatelessWidget {
   const PriceBox({super.key, required this.controller, required this.onStep, this.onDone, this.min, this.error});
   final TextEditingController controller;

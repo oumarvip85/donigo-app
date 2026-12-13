@@ -1,7 +1,7 @@
 <template>
   <div>
     <header class="topbar" style="position:static">
-      <div class="brand" style="padding:0"><span class="logo" aria-hidden="true">{{ session.brand.charAt(0) }}</span>{{ session.brand }}</div>
+      <div class="brand" style="padding:0"><img class="brand-logo" src="/logo/donigo-horizontal-couleur.svg" :alt="session.brand" width="146" height="40" /></div>
       <div class="title"><h1>Ma candidature</h1></div>
       <Btn kind="o" sm :loading="leaving" @click="logout">Se déconnecter</Btn>
     </header>

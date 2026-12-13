@@ -12,6 +12,7 @@ th{background:#fbeef6}
 .total{font-size:15px;font-weight:bold}
 .badge{display:inline-block;padding:2px 8px;border-radius:8px;background:#e8f6ee;color:#14623a}
 </style></head><body>
+@include('pdf._logo')
 <h1>{{ $receipt ? 'Reçu de règlement' : 'Facture' }} {{ $i->number }}</h1>
 <div class="muted">Période du {{ $i->period_start->format('d/m/Y') }} au {{ $i->period_end->format('d/m/Y') }} · Échéance {{ $i->due_on->format('d/m/Y') }}</div>
 @if($receipt)<p><span class="badge">Réglée le {{ $i->paid_at->format('d/m/Y') }} — référence {{ $i->payment_reference }}</span></p>@endif

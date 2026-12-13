@@ -2,7 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
-/// Nouvelle demande d'expédition, application ouverte : sonnerie Donigo et écran de réponse.
+/// Nouvelle demande d'expédition, application ouverte : sonnerie DoniGo et écran de réponse.
 /// Application fermée ou en arrière-plan, c'est Android qui affiche la notification envoyée par le serveur
 /// (même canal « donigo_appel », même son) : aucune notification locale en double, aucun plein écran forcé.
 class OfferCall {
@@ -29,9 +29,9 @@ class OfferCall {
   static bool get supported => !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
   static const channel = AndroidNotificationChannel(
-    // la sonnerie d'un canal Android est figée à sa création : nouveau canal pour la sonnerie Donigo
+    // la sonnerie d'un canal Android est figée à sa création : nouveau canal pour la sonnerie DoniGo
     'donigo_appel',
-    'Nouvelles demandes (sonnerie Donigo)',
+    'Nouvelles demandes (sonnerie DoniGo)',
     description: 'Sonne comme un appel quand une demande d’expédition vous est proposée',
     importance: Importance.max,
     sound: RawResourceAndroidNotificationSound('donigo_sonnerie'),

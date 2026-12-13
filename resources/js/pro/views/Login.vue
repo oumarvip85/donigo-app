@@ -7,7 +7,7 @@
     </aside>
     <div class="panel">
       <form class="auth-card" novalidate @submit.prevent="submit">
-        <div class="brand" style="padding:0"><span class="logo" aria-hidden="true">{{ session.brand.charAt(0) }}</span>{{ session.brand }}</div>
+        <div class="brand" style="padding:0"><img class="brand-logo" src="/logo/donigo-horizontal-couleur.svg" :alt="session.brand" width="146" height="40" /></div>
         <h1 style="font-size:22px">Espace entreprises de livraison</h1>
         <div v-if="route.query.expired" class="alert alert-info">Votre session a expiré. Reconnectez-vous.</div>
         <template v-if="step === 'password'">

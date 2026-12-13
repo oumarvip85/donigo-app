@@ -164,7 +164,7 @@ class _MissionScreenState extends State<MissionScreen> {
     }
   }
 
-  /// Navigation dans l'application (carte Donigo + tracé routier) ; lien externe seulement sans coordonnées.
+  /// Navigation dans l'application (carte DoniGo + tracé routier) ; lien externe seulement sans coordonnées.
   void navigate(Map p, bool pickup) {
     final lat = asCoord(p['lat']), lng = asCoord(p['lng']);
     if (lat == null || lng == null) {
