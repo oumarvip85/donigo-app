@@ -189,6 +189,14 @@ class TrackingTest extends TenantTestCase
         $this->assertSame(1, $d['route']['version']);
     }
 
+    public function test_tracking_diagnostic_command_hides_coordinates(): void
+    {
+        $this->maps();
+        [, $ctok, , $s] = $this->assigned();
+        $this->fix($ctok, $s, 5.389, -3.99)->assertOk();
+        $this->artisan('tracking:recent')->expectsOutputToContain('statut=EN_ROUTE_PICKUP phase=TO_PICKUP')->doesntExpectOutputToContain('5.389')->assertSuccessful();
+    }
+
     public function test_route_unavailable_keeps_real_position_without_inventing_a_route(): void
     {
         IntegrationConfig::updateOrCreate(['key' => 'maps'], ['provider' => 'google', 'status' => 'active', 'secret' => json_encode(['server_key' => 'K'])]);
