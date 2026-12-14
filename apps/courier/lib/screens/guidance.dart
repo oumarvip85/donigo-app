@@ -494,7 +494,9 @@ class _GuidanceScreenState extends State<GuidanceScreen> with WidgetsBindingObse
     return Scaffold(
       body: Stack(
         children: [
+          // carte au-dessus de la barre système du téléphone : temps, distance et heure d'arrivée de Google restent visibles
           Positioned.fill(
+            bottom: MediaQuery.viewPaddingOf(context).bottom,
             child: gn.GoogleMapsNavigationView(
               initialNavigationUIEnabledPreference: gn.NavigationUIEnabledPreference.automatic,
               initialCameraPosition: gn.CameraPosition(
@@ -512,16 +514,23 @@ class _GuidanceScreenState extends State<GuidanceScreen> with WidgetsBindingObse
           ),
           Positioned(
             right: 12,
-            bottom: showPanel ? 200 : 150,
+            bottom: showPanel ? 200 : 150 + MediaQuery.viewPaddingOf(context).bottom,
             child: Column(
               children: [
                 _fab(muted ? Icons.volume_off : Icons.volume_up, muted ? 'Activer le guidage vocal' : 'Couper le guidage vocal', _toggleMute),
                 const SizedBox(height: 12),
                 _fab(Icons.alt_route, 'Vue d’ensemble', () => view?.showRouteOverview()),
+                const SizedBox(height: 12),
+                _fab(Icons.navigation, 'Revenir sur l’itinéraire', () => _follow()),
               ],
             ),
           ),
-          Positioned(left: 12, bottom: showPanel ? 200 : 150, child: _fab(Icons.close, 'Retour à la mission (la mission continue)', () => Navigator.of(context).maybePop())),
+          // retour aux commandes, sous le bandeau « Puis » de Google, aux couleurs DoniGo
+          Positioned(
+            left: 12,
+            top: MediaQuery.sizeOf(context).height * .2,
+            child: _fab(Icons.arrow_back, 'Retour à mes commandes (la mission continue)', () => Navigator.of(context).maybePop(), color: C.primary),
+          ),
           if (showPanel) Positioned(left: 0, right: 0, bottom: 0, child: _panel()),
         ],
       ),
@@ -529,8 +538,8 @@ class _GuidanceScreenState extends State<GuidanceScreen> with WidgetsBindingObse
   }
 
   /// Bouton rond sombre comme ceux de Google Maps en navigation.
-  Widget _fab(IconData i, String tip, VoidCallback f) => Material(
-    color: const Color(0xFF202124),
+  Widget _fab(IconData i, String tip, VoidCallback f, {Color color = const Color(0xFF202124)}) => Material(
+    color: color,
     shape: const CircleBorder(),
     elevation: 3,
     child: IconButton(
