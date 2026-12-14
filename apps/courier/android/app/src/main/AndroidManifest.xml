@@ -81,9 +81,9 @@
 
          In particular, this is used by the Flutter engine in io.flutter.plugin.text.ProcessTextPlugin. -->
     <queries>
+        <!-- synthèse vocale du téléphone (guidage vocal de la carte DoniGo de secours) -->
         <intent>
-            <action android:name="android.intent.action.VIEW"/>
-            <data android:scheme="google.navigation"/>
+            <action android:name="android.intent.action.TTS_SERVICE"/>
         </intent>
         <intent>
             <action android:name="android.intent.action.VIEW"/>

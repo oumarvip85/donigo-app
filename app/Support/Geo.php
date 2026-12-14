@@ -91,7 +91,9 @@ class Geo
      * Itinéraire routier entre deux points (Côte d'Ivoire) : tracé, distance et durée réels du fournisseur.
      * Aucun tracé inventé : sans réponse du fournisseur, route_unavailable.
      *
-     * @return array{points: list<array{0:float,1:float}>, distance_m:int, duration_s:int, provider:string}
+     * steps : manœuvres du fournisseur (virages) pour le guidage de secours du livreur ; [] si absentes.
+     *
+     * @return array{points: list<array{0:float,1:float}>, distance_m:int, duration_s:int, provider:string, steps: list<array{lat:float,lng:float,maneuver:string,text:string,distance_m:int}>}
      */
     public static function route(float $fLat, float $fLng, float $tLat, float $tLng): array
     {
@@ -100,7 +102,7 @@ class Geo
         }
         [$prov, $s] = self::need();
         // départ arrondi à ~20 m : un livreur immobile ne relance pas le calcul
-        $ck = 'geo:route2:'.$prov.':'.round($fLat, 4).','.round($fLng, 4).'>'.round($tLat, 5).','.round($tLng, 5);
+        $ck = 'geo:route3:'.$prov.':'.round($fLat, 4).','.round($fLng, 4).'>'.round($tLat, 5).','.round($tLng, 5);
         if ($hit = Cache::get($ck)) {
             return $hit;
         }
@@ -118,11 +120,12 @@ class Geo
         // Routes API (computeRoutes), tracé haute précision (l'aperçu par défaut coupe les virages et traverse les pâtés), repli sur l'ancienne Directions API si Routes n'est pas activée sur la clé
         try {
             $wp = fn ($a, $b) => ['location' => ['latLng' => ['latitude' => $a, 'longitude' => $b]]];
-            $res = Http::timeout(10)->withHeaders(['X-Goog-Api-Key' => $key, 'X-Goog-FieldMask' => 'routes.distanceMeters,routes.duration,routes.polyline.encodedPolyline'])
+            $res = Http::timeout(10)->withHeaders(['X-Goog-Api-Key' => $key, 'X-Goog-FieldMask' => 'routes.distanceMeters,routes.duration,routes.polyline.encodedPolyline,routes.legs.steps.distanceMeters,routes.legs.steps.startLocation,routes.legs.steps.navigationInstruction'])
                 ->post('https://routes.googleapis.com/directions/v2:computeRoutes', ['origin' => $wp($fLat, $fLng), 'destination' => $wp($tLat, $tLng), 'travelMode' => 'DRIVE', 'polylineQuality' => 'HIGH_QUALITY', 'languageCode' => 'fr', 'regionCode' => 'CI']);
             $x = $res->json('routes.0');
             if ($res->ok() && ! empty($x['polyline']['encodedPolyline'])) {
-                return ['points' => self::decode($x['polyline']['encodedPolyline']), 'distance_m' => (int) ($x['distanceMeters'] ?? 0), 'duration_s' => (int) rtrim((string) ($x['duration'] ?? '0'), 's'), 'provider' => 'google'];
+                return ['points' => self::decode($x['polyline']['encodedPolyline']), 'distance_m' => (int) ($x['distanceMeters'] ?? 0), 'duration_s' => (int) rtrim((string) ($x['duration'] ?? '0'), 's'), 'provider' => 'google',
+                    'steps' => self::steps($x['legs'][0]['steps'] ?? [], fn ($st) => [$st['startLocation']['latLng']['latitude'] ?? null, $st['startLocation']['latLng']['longitude'] ?? null, $st['navigationInstruction']['maneuver'] ?? '', $st['navigationInstruction']['instructions'] ?? '', $st['distanceMeters'] ?? 0])];
             }
             $g = Http::timeout(10)->get('https://maps.googleapis.com/maps/api/directions/json', ['origin' => $fLat.','.$fLng, 'destination' => $tLat.','.$tLng, 'mode' => 'driving', 'language' => 'fr', 'region' => 'ci', 'key' => $key])->json();
             $leg = $g['routes'][0]['legs'][0] ?? null;
@@ -137,7 +140,8 @@ class Geo
                     array_push($pts, ...$seg);
                 }
 
-                return ['points' => count($pts) >= 2 ? $pts : self::decode($g['routes'][0]['overview_polyline']['points']), 'distance_m' => (int) $leg['distance']['value'], 'duration_s' => (int) $leg['duration']['value'], 'provider' => 'google'];
+                return ['points' => count($pts) >= 2 ? $pts : self::decode($g['routes'][0]['overview_polyline']['points']), 'distance_m' => (int) $leg['distance']['value'], 'duration_s' => (int) $leg['duration']['value'], 'provider' => 'google',
+                    'steps' => self::steps($leg['steps'] ?? [], fn ($st) => [$st['start_location']['lat'] ?? null, $st['start_location']['lng'] ?? null, strtoupper(str_replace('-', '_', $st['maneuver'] ?? '')), strip_tags(str_replace('<div', ' <div', $st['html_instructions'] ?? '')), $st['distance']['value'] ?? 0])];
             }
             report(new \RuntimeException('Geo route: '.($res->json('error.status') ?? $res->status()).' / '.($g['status'] ?? '?')));
         } catch (\Throwable $e) {
@@ -150,16 +154,35 @@ class Geo
     private static function mapboxRoute(string $key, float $fLat, float $fLng, float $tLat, float $tLng): ?array
     {
         try {
-            $r = Http::timeout(10)->get("https://api.mapbox.com/directions/v5/mapbox/driving/{$fLng},{$fLat};{$tLng},{$tLat}", ['geometries' => 'polyline', 'overview' => 'full', 'access_token' => $key]);
+            $r = Http::timeout(10)->get("https://api.mapbox.com/directions/v5/mapbox/driving/{$fLng},{$fLat};{$tLng},{$tLat}", ['geometries' => 'polyline', 'overview' => 'full', 'steps' => 'true', 'language' => 'fr', 'access_token' => $key]);
             $x = $r->json('routes.0');
             if ($r->ok() && ! empty($x['geometry'])) {
-                return ['points' => self::decode($x['geometry']), 'distance_m' => (int) round($x['distance'] ?? 0), 'duration_s' => (int) round($x['duration'] ?? 0), 'provider' => 'mapbox'];
+                return ['points' => self::decode($x['geometry']), 'distance_m' => (int) round($x['distance'] ?? 0), 'duration_s' => (int) round($x['duration'] ?? 0), 'provider' => 'mapbox',
+                    'steps' => self::steps($x['legs'][0]['steps'] ?? [], fn ($st) => [$st['maneuver']['location'][1] ?? null, $st['maneuver']['location'][0] ?? null, strtoupper(trim(($st['maneuver']['type'] ?? '').'_'.str_replace(' ', '_', $st['maneuver']['modifier'] ?? ''), '_')), $st['maneuver']['instruction'] ?? '', (int) round($st['distance'] ?? 0)])];
             }
         } catch (\Throwable $e) {
             report($e);
         }
 
         return null;
+    }
+
+    /**
+     * Étapes normalisées : point de manœuvre, code de manœuvre (TURN_RIGHT, ROUNDABOUT_LEFT…), consigne en français, longueur.
+     * Les étapes sans point sont écartées ; jamais de consigne inventée.
+     */
+    private static function steps(array $raw, callable $f): array
+    {
+        $out = [];
+        foreach ($raw as $st) {
+            [$lat, $lng, $man, $text, $len] = $f($st);
+            if (! is_numeric($lat) || ! is_numeric($lng)) {
+                continue;
+            }
+            $out[] = ['lat' => round((float) $lat, 6), 'lng' => round((float) $lng, 6), 'maneuver' => substr((string) $man, 0, 40), 'text' => trim(preg_replace('/\s+/u', ' ', html_entity_decode((string) $text, ENT_QUOTES)) ?? ''), 'distance_m' => (int) $len];
+        }
+
+        return $out;
     }
 
     /** Polyligne encodée (précision 5) → liste [lat, lng]. */

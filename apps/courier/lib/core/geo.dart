@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'api.dart';
 import 'theme.dart';
+import 'turns.dart';
 
 /// Identité de l'application Android, exigée par Google pour une clé restreinte au package (tuiles de carte).
 const _androidPackage = 'ci.donigo.livreur';
@@ -67,8 +68,11 @@ Future<String?> _createGoogleSession(String key) async {
 
 /// Fond de carte selon le fournisseur configuré ; OpenStreetMap si les tuiles du fournisseur sont indisponibles.
 class MapTiles extends StatefulWidget {
-  const MapTiles(this.cfg, {super.key});
+  const MapTiles(this.cfg, {super.key, this.plain = false});
   final GeoConfig cfg;
+
+  /// Sans teinte de marque (navigation : lisibilité des rues comme dans un GPS).
+  final bool plain;
   @override
   State<MapTiles> createState() => _MapTilesState();
 }
@@ -101,7 +105,7 @@ class _MapTilesState extends State<MapTiles> {
         maxNativeZoom: 20,
         tileProvider: NetworkTileProvider(headers: _androidHeaders()),
         userAgentPackageName: _androidPackage,
-        tileBuilder: _tinted,
+        tileBuilder: widget.plain ? null : _tinted,
       );
     }
     if (!failed && c.provider == 'mapbox' && c.key != null) {
@@ -111,10 +115,10 @@ class _MapTilesState extends State<MapTiles> {
         tileDimension: 512,
         zoomOffset: -1,
         userAgentPackageName: _androidPackage,
-        tileBuilder: _tinted,
+        tileBuilder: widget.plain ? null : _tinted,
       );
     }
-    return TileLayer(urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', userAgentPackageName: _androidPackage, maxNativeZoom: 19, tileBuilder: _tinted);
+    return TileLayer(urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', userAgentPackageName: _androidPackage, maxNativeZoom: 19, tileBuilder: widget.plain ? null : _tinted);
   }
 }
 
@@ -173,15 +177,18 @@ Widget mapAttribution(GeoConfig c) => _attr(c);
 
 /// Itinéraire routier réel calculé par le serveur (fournisseur cartographique) ; null si indisponible.
 class RoadRoute {
-  RoadRoute(this.points, this.distanceM, this.durationS);
+  RoadRoute(this.points, this.distanceM, this.durationS, [this.steps = const []]);
   final List<LatLng> points;
   final int distanceM, durationS;
+
+  /// Virages du fournisseur rattachés au tracé (bandeau de guidage et annonces vocales).
+  final List<RouteStep> steps;
 
   static Future<RoadRoute?> fetch(Api api, String base, LatLng from, LatLng to) async {
     try {
       final d = ((await api.get('$base/geo/route', {'from_lat': from.latitude, 'from_lng': from.longitude, 'to_lat': to.latitude, 'to_lng': to.longitude})) as Map)['data'] as Map;
       final pts = [for (final p in (d['points'] as List)) LatLng(((p as List)[0] as num).toDouble(), (p[1] as num).toDouble())];
-      return pts.length < 2 ? null : RoadRoute(pts, (d['distance_m'] as num).toInt(), (d['duration_s'] as num).toInt());
+      return pts.length < 2 ? null : RoadRoute(pts, (d['distance_m'] as num).toInt(), (d['duration_s'] as num).toInt(), RouteStep.attach(d['steps'] as List? ?? const [], pts));
     } catch (_) {
       return null;
     }

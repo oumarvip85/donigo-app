@@ -56,6 +56,8 @@ android {
         release {
             // clé de publication si fournie, sinon clé de débogage (APK de test uniquement, refusé par Google Play)
             signingConfig = if (keystoreProperties.isNotEmpty()) signingConfigs.getByName("release") else signingConfigs.getByName("debug")
+            // règles de conservation du Navigation SDK (évite un arrêt à l'ouverture de la navigation si R8 retire une classe)
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
 }
