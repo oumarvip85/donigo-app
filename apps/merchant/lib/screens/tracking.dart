@@ -58,6 +58,9 @@ List<LatLng> decodePolyline(String s) {
 /// Sans clé, ou hors Android : carte DoniGo (tuiles) avec les mêmes informations.
 const nativeMaps = bool.fromEnvironment('NATIVE_MAPS') && !kIsWeb;
 
+/// Zoom de suivi de la moto (rues voisines lisibles, comme une navigation).
+const followZoom = 17.0;
+
 /// Tracé restant devant la moto : depuis le point du tracé le plus proche (la partie déjà parcourue disparaît),
 /// relié à la moto si elle s'en écarte un peu (bord de voie, précision GPS).
 List<LatLng> routeAhead(LatLng? moto, List<LatLng> route) {
@@ -331,55 +334,40 @@ class _LiveTrackingScreenState extends State<LiveTrackingScreen> with TickerProv
     return la == null || ln == null ? null : LatLng(la, ln);
   }
 
-  /// Cadrage : moto + destination de l'étape à chaque nouvelle étape ; ensuite la moto reste visible si l'utilisateur n'a pas déplacé la carte.
+  /// Cadrage façon navigation Google : la carte suit la moto de près (jamais le parcours entier) ;
+  /// sans position du livreur, elle montre le point de l'étape. Un geste sur la carte suspend le suivi (bouton « Recentrer »).
   void _frame() {
     if (nativeMaps) {
       _frameNative();
       return;
     }
     if (!_ready || !mounted) return;
-    final target = _place('target') ?? _place(snap?['leg'] == 'dropoff' ? 'dropoff' : 'pickup');
-    final moto = _to;
-    final pts = [?moto, ?target];
-    if (pts.isEmpty) return;
     final leg = '${snap?['leg']}';
-    final visible = moto != null && map.camera.visibleBounds.contains(moto);
-    if (_fittedLeg != leg || (_follow && !visible)) {
+    final focus = _to ?? _place('target') ?? _place(snap?['leg'] == 'dropoff' ? 'dropoff' : 'pickup');
+    if (focus == null) return;
+    if (_fittedLeg != leg) {
       _fittedLeg = leg;
-      if (pts.length == 1) {
-        map.move(pts.first, 16);
-      } else {
-        map.fitCamera(CameraFit.coordinates(coordinates: pts, padding: const EdgeInsets.fromLTRB(60, 120, 60, 380), maxZoom: 17));
-      }
+      map.move(focus, followZoom);
+    } else if (_follow) {
+      map.move(focus, map.camera.zoom);
     }
   }
 
   Future<void> _frameNative() async {
     final c = _gmap;
     if (c == null || !mounted) return;
-    final target = _place('target') ?? _place(snap?['leg'] == 'dropoff' ? 'dropoff' : 'pickup');
-    final moto = _to;
-    final pts = [?moto, ?target];
-    if (pts.isEmpty) return;
     final leg = '${snap?['leg']}';
-    var visible = true;
-    if (moto != null && _fittedLeg == leg) {
-      try {
-        visible = (await c.getVisibleRegion()).contains(gm.LatLng(moto.latitude, moto.longitude));
-      } catch (_) {}
-    }
-    if (_fittedLeg != leg || (_follow && !visible)) {
-      _fittedLeg = leg;
-      try {
-        if (pts.length == 1) {
-          await c.animateCamera(gm.CameraUpdate.newLatLngZoom(gm.LatLng(pts.first.latitude, pts.first.longitude), 16));
-        } else {
-          final la = pts.map((p) => p.latitude), ln = pts.map((p) => p.longitude);
-          final b = gm.LatLngBounds(southwest: gm.LatLng(la.reduce(math.min), ln.reduce(math.min)), northeast: gm.LatLng(la.reduce(math.max), ln.reduce(math.max)));
-          await c.animateCamera(gm.CameraUpdate.newLatLngBounds(b, 70));
-        }
-      } catch (_) {}
-    }
+    final focus = _to ?? _place('target') ?? _place(snap?['leg'] == 'dropoff' ? 'dropoff' : 'pickup');
+    if (focus == null) return;
+    final g = gm.LatLng(focus.latitude, focus.longitude);
+    try {
+      if (_fittedLeg != leg) {
+        _fittedLeg = leg;
+        await c.animateCamera(gm.CameraUpdate.newLatLngZoom(g, followZoom));
+      } else if (_follow) {
+        await c.animateCamera(gm.CameraUpdate.newLatLng(g));
+      }
+    } catch (_) {}
   }
 
   /// Carte Google native : moto orientée et animée, tracé restant vert, points de collecte et de livraison.
