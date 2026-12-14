@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' show instantiateImageCodec;
@@ -7,10 +8,12 @@ import 'package:donigo_pro/core/session.dart';
 import 'package:donigo_pro/core/session_store.dart';
 import 'package:donigo_pro/core/vehicles.dart';
 import 'package:donigo_pro/router.dart';
+import 'package:donigo_pro/screens/home_map.dart';
 import 'package:donigo_pro/screens/requests.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:go_router/go_router.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -27,6 +30,7 @@ void main() {
   ];
 
   String? pushed;
+  HomeMap.locator = () async => throw 'Localisation désactivée : activez le GPS.';
   Future<void> pumpHome(WidgetTester t, {bool open = true}) async {
     t.view.physicalSize = const Size(1080, 2340);
     t.view.devicePixelRatio = 2.75;
@@ -49,6 +53,17 @@ void main() {
               'price_xof': 1500,
               'created_at': '2026-12-12T10:00:00Z',
             },
+            for (final (id, label) in [('R8', 'Carrefour Siporex'), ('R7', 'Marché de Treichville')])
+              {
+                'id': id,
+                'route': 'Cocody – Yopougon',
+                'dropoff_label': label,
+                'dropoff_commune': 'Yopougon',
+                'recipient': 'Koné',
+                'status': 'completed',
+                'price_xof': 1200,
+                'created_at': '2026-12-11T10:00:00Z',
+              },
           ];
         }
         return http.Response(jsonEncode({'data': data}), 200, headers: {'content-type': 'application/json'});
@@ -90,7 +105,7 @@ void main() {
     }
   }
 
-  testWidgets('tuiles des véhicules du tableau de bord : 4 grandes puis petites, ouvrent la demande avec le véhicule', (t) async {
+  testWidgets('accueil : carte de la zone en haut, une ligne d’historique dessous, le reste en faisant défiler', (t) async {
     if (shot) {
       await t.runAsync(() async {
         for (final w in ['Regular', 'Medium', 'Bold', 'Black', 'BlackItalic']) {
@@ -132,25 +147,26 @@ void main() {
       await expectLater(find.byType(MaterialApp), matchesGoldenFile('shots/home.png'));
       return;
     }
-    for (final l in ['Vélo', 'Moto', 'Voiture', 'Camionnette', 'Coursier à pied']) {
-      expect(find.text(l), findsOneWidget);
-    }
-    final urls = t.widgetList<Image>(find.descendant(of: find.byType(VehicleImage), matching: find.byType(Image))).map((i) => (i.image as NetworkImage).url).toList();
-    expect(urls, ['$img/bike/image?v=1', '$img/moto/image?v=1', '$img/car/image?v=1', '$img/van/image?v=1', '$img/foot/image?v=1']);
-    // 4 grandes tuiles (112 px) et une petite (70 px)
-    expect(t.widgetList<VehicleImage>(find.byType(VehicleImage)).map((v) => v.size), [112, 112, 112, 112, 70]);
-    await t.scrollUntilVisible(find.text('Rue 281, Zone 4'), 200, scrollable: find.byType(Scrollable).first);
-    expect(find.text('Marcory · Awa'), findsOneWidget);
+    // carte de la zone de l'utilisateur à la place des tuiles ; position indisponible en test : message, pas de plantage
+    expect(find.byKey(const Key('home-map')), findsOneWidget);
+    expect(find.text('Bonjour Awa 👋'), findsNothing);
+    expect(find.byType(VehicleImage), findsNothing);
+    expect(find.byKey(const Key('home-map-issue')), findsOneWidget);
+    // sous la carte : une seule ligne d'historique visible, la suivante en faisant défiler
+    final mapRect = t.getRect(find.byKey(const Key('home-map')));
+    final list = t.getRect(find.byKey(const Key('home-history')));
+    expect(mapRect.bottom, lessThanOrEqualTo(list.top + 1));
+    expect(mapRect.height, greaterThan(list.height * 2));
+    final first = t.getRect(find.text('Rue 281, Zone 4'));
+    expect(first.bottom, lessThanOrEqualTo(list.bottom));
+    expect(t.getRect(find.text('Carrefour Siporex')).top, greaterThanOrEqualTo(list.bottom - 4));
+    await t.drag(find.byKey(const Key('home-history')), const Offset(0, -300));
+    await t.pumpAndSettle();
+    expect(t.getRect(find.text('Carrefour Siporex')).bottom, lessThanOrEqualTo(list.bottom));
     expect(find.text('Envoyer un colis'), findsOneWidget);
-    await t.tap(find.text('Rue 281, Zone 4'));
+    await t.tap(find.text('Marché de Treichville'));
     await t.pumpAndSettle();
-    expect(pushed, '/demandes/nouvelle?depuis=R9');
-    t.state<NavigatorState>(find.byType(Navigator)).pop();
-    await t.pumpAndSettle();
-    await t.scrollUntilVisible(find.text('Voiture'), -200, scrollable: find.byType(Scrollable).first);
-    await t.tap(find.text('Voiture'));
-    await t.pumpAndSettle();
-    expect(pushed, '/demandes/nouvelle?vehicule=car');
+    expect(pushed, '/demandes/nouvelle?depuis=R7');
   });
 
   testWidgets('en-tête : logo DoniGo et « Suivre » ; « Suivre » ouvre le champ de référence', (t) async {
@@ -187,12 +203,26 @@ void main() {
     expect(find.text('Mes adresses'), findsNothing);
   });
 
-  testWidgets('service fermé : tuiles et bouton inactifs', (t) async {
+  testWidgets('service fermé : bouton inactif', (t) async {
     await pumpHome(t, open: false);
     expect(find.text('Service bientôt disponible'), findsOneWidget);
     expect(t.widget<FilledButton>(find.ancestor(of: find.text('Envoyer un colis'), matching: find.byType(FilledButton))).onPressed, isNull);
-    await t.tap(find.text('Moto'));
+  });
+
+  testWidgets('carte : position trouvée puis suivie en temps réel, bouton « Ma position »', (t) async {
+    final ctl = StreamController<Position>.broadcast();
+    HomeMap.locator = () async => (5.35, -4.0, 8);
+    HomeMap.positions = () => ctl.stream;
+    addTearDown(() {
+      HomeMap.locator = () async => throw 'Localisation désactivée : activez le GPS.';
+      ctl.close();
+    });
+    await pumpHome(t);
+    expect(find.byKey(const Key('home-map-issue')), findsNothing);
+    expect(find.byIcon(Icons.my_location), findsOneWidget);
+    expect(ctl.hasListener, isTrue); // flux de position ouvert
+    await t.tap(find.byKey(const Key('home-recenter')));
     await t.pump();
-    expect(find.text('nouvelle'), findsNothing);
+    expect(find.byIcon(Icons.my_location), findsOneWidget);
   });
 }

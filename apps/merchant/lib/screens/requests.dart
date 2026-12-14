@@ -14,6 +14,7 @@ import '../core/geo.dart';
 import '../core/theme.dart';
 import '../core/ui.dart';
 import '../core/vehicles.dart';
+import 'home_map.dart';
 import '../router.dart';
 import 'sender.dart';
 import 'tracking.dart';
@@ -72,9 +73,8 @@ class _SenderHomeScreenState extends State<SenderHomeScreen> {
 
   /// Barre « Suivre un envoi » en pilule grise, flèche ronde à droite.
   Widget _searchCard() => Container(
-    margin: const EdgeInsets.only(bottom: 18),
     padding: const EdgeInsets.fromLTRB(18, 4, 8, 4),
-    decoration: BoxDecoration(color: C.bg, borderRadius: BorderRadius.circular(30)),
+    decoration: BoxDecoration(color: C.surface, borderRadius: BorderRadius.circular(30)),
     child: Row(
       children: [
         const Icon(Icons.search, size: 28, color: C.text),
@@ -108,111 +108,6 @@ class _SenderHomeScreenState extends State<SenderHomeScreen> {
       ],
     ),
   );
-
-  /// Grande tuile véhicule : image du tableau de bord qui déborde d'un fond gris arrondi, libellé dessous.
-  Widget _bigTile(Map v, bool open) => Semantics(
-    button: true,
-    label: 'Envoyer un colis en ${v['label']}',
-    child: InkWell(
-      borderRadius: BorderRadius.circular(24),
-      onTap: open ? () => context.push('/demandes/nouvelle?vehicule=${Uri.encodeComponent('${v['value']}')}') : null,
-      child: Column(
-        children: [
-          SizedBox(
-            height: 118,
-            child: Stack(
-              alignment: Alignment.bottomCenter,
-              children: [
-                Container(
-                  height: 82,
-                  decoration: BoxDecoration(color: C.bg, borderRadius: BorderRadius.circular(26)),
-                ),
-                Positioned(
-                  bottom: 4,
-                  child: Opacity(
-                    opacity: open ? 1 : .45,
-                    child: VehicleImage('${v['value']}', url: v['image_url'] as String?, size: 112),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            '${v['label']}',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-          ),
-        ],
-      ),
-    ),
-  );
-
-  /// Petite tuile (véhicules au-delà des quatre premiers), défilement horizontal.
-  Widget _smallTile(Map v, bool open) => Padding(
-    padding: const EdgeInsets.only(right: 12),
-    child: Semantics(
-      button: true,
-      label: 'Envoyer un colis en ${v['label']}',
-      child: InkWell(
-        borderRadius: BorderRadius.circular(20),
-        onTap: open ? () => context.push('/demandes/nouvelle?vehicule=${Uri.encodeComponent('${v['value']}')}') : null,
-        child: SizedBox(
-          width: 90,
-          child: Column(
-            children: [
-              Container(
-                width: 82,
-                height: 82,
-                decoration: BoxDecoration(color: C.bg, borderRadius: BorderRadius.circular(22)),
-                alignment: Alignment.center,
-                child: Opacity(
-                  opacity: open ? 1 : .45,
-                  child: VehicleImage('${v['value']}', url: v['image_url'] as String?, size: 70),
-                ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                '${v['label']}',
-                maxLines: 2,
-                textAlign: TextAlign.center,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, height: 1.15),
-              ),
-            ],
-          ),
-        ),
-      ),
-    ),
-  );
-
-  Widget _vehicleGrid(List vehicles, bool open) {
-    final big = vehicles.take(4).cast<Map>().toList(), small = vehicles.skip(4).cast<Map>().toList();
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 18),
-      child: Column(
-        children: [
-          for (var i = 0; i < big.length; i += 2)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: Row(
-                children: [
-                  Expanded(child: _bigTile(big[i], open)),
-                  const SizedBox(width: 14),
-                  Expanded(child: i + 1 < big.length ? _bigTile(big[i + 1], open) : const SizedBox()),
-                ],
-              ),
-            ),
-          if (small.isNotEmpty)
-            SizedBox(
-              height: 132,
-              child: ListView(scrollDirection: Axis.horizontal, children: [for (final v in small) _smallTile(v, open)]),
-            ),
-        ],
-      ),
-    );
-  }
 
   /// Destination récente : pastille grise, adresse en gros, commune et date en gris ; renvoyer en un geste.
   Widget _recent(Map r) => InkWell(
@@ -368,41 +263,62 @@ class _SenderHomeScreenState extends State<SenderHomeScreen> {
           final active = d['active'] as List;
           final open = cfg['open'] == true;
           final rest = rows.where((x) => !active.any((y) => y['id'] == x['id'])).take(5).toList();
-          final vehicles = (cfg['vehicles'] as List?) ?? const [];
+          // carte de la zone de l'utilisateur en haut ; sous la carte, une seule ligne d'historique visible, le reste en faisant défiler
+          const peek = 136.0;
           return Column(
             children: [
               Expanded(
-                child: PageBody(
-                  padding: const EdgeInsets.fromLTRB(18, 8, 18, 16),
-                  children: [
-                    if (personal && first.isNotEmpty)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 14),
-                        child: Text(
-                          'Bonjour $first 👋',
-                          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: C.muted),
-                        ),
-                      ),
-                    AnimatedSize(
-                      duration: const Duration(milliseconds: 220),
-                      curve: Curves.easeOut,
-                      child: searching ? _searchCard() : const SizedBox(width: double.infinity),
-                    ),
-                    _vehicleGrid(vehicles, open),
-                    if (active.isNotEmpty) ...[H('En cours (${active.length})'), for (final r in active.take(3)) DeliveryTile(r)],
-                    if (rest.isNotEmpty) ...[
-                      Row(
-                        children: [
-                          const Expanded(
-                            child: Text('Envoyer à nouveau', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+                child: LayoutBuilder(
+                  builder: (c, box) {
+                    final mapH = (box.maxHeight - peek).clamp(160.0, box.maxHeight);
+                    return Column(
+                      children: [
+                        SizedBox(
+                          height: mapH,
+                          child: Stack(
+                            children: [
+                              Positioned.fill(
+                                child: HomeMap(api: s.api, greeting: personal && first.isNotEmpty ? 'Bonjour $first 👋' : null),
+                              ),
+                              Positioned(
+                                left: 12,
+                                right: 12,
+                                top: 8,
+                                child: AnimatedSize(
+                                  duration: const Duration(milliseconds: 220),
+                                  curve: Curves.easeOut,
+                                  child: searching
+                                      ? Material(color: Colors.transparent, elevation: 4, shadowColor: Colors.black26, borderRadius: BorderRadius.circular(30), child: _searchCard())
+                                      : const SizedBox(width: double.infinity),
+                                ),
+                              ),
+                            ],
                           ),
-                          TextButton(onPressed: () => context.go('/livraisons'), child: const Text('Historique')),
-                        ],
-                      ),
-                      for (final r in rest) _recent(r),
-                    ],
-                    if (rows.isEmpty && active.isEmpty) _empty(open),
-                  ],
+                        ),
+                        Expanded(
+                          child: ListView(
+                            key: const Key('home-history'),
+                            padding: const EdgeInsets.fromLTRB(18, 4, 18, 16),
+                            children: [
+                              if (active.isNotEmpty) ...[H('En cours (${active.length})'), for (final r in active.take(3)) DeliveryTile(r)],
+                              if (rest.isNotEmpty) ...[
+                                Row(
+                                  children: [
+                                    const Expanded(
+                                      child: Text('Envoyer à nouveau', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+                                    ),
+                                    TextButton(onPressed: () => context.go('/livraisons'), child: const Text('Historique')),
+                                  ],
+                                ),
+                                for (final r in rest) _recent(r),
+                              ],
+                              if (rows.isEmpty && active.isEmpty) _empty(open),
+                            ],
+                          ),
+                        ),
+                      ],
+                    );
+                  },
                 ),
               ),
               _cta(open),

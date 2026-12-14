@@ -69,7 +69,8 @@ class Tracking
     private static function noRoute(): array
     {
         return ['route_polyline' => null, 'route_leg' => null, 'route_leg_version' => null, 'route_distance_m' => null, 'route_duration_s' => null, 'route_source' => null,
-            'route_error' => null, 'route_computed_at' => null, 'route_index' => 0, 'off_route' => 0, 'remaining_m' => null, 'remaining_s' => null, 'progress_at' => null];
+            'route_error' => null, 'route_computed_at' => null, 'route_index' => 0, 'off_route' => 0, 'remaining_m' => null, 'remaining_s' => null, 'progress_at' => null,
+            'eta_speed_mps' => null, 'eta_obs_s' => 0];
     }
 
     /** Appelé après chaque changement de statut ou de livreur (après validation de la transaction). */
@@ -224,7 +225,7 @@ class Tracking
             }
             $t->fill(['route_version' => $t->route_version + 1, 'route_leg' => $t->leg, 'route_leg_version' => $legVersion, 'route_polyline' => self::encode($r['points']),
                 'route_distance_m' => $r['distance_m'], 'route_duration_s' => $r['duration_s'], 'route_source' => $r['provider'] ?? null, 'route_error' => null,
-                'route_computed_at' => now(), 'route_index' => 0, 'off_route' => 0]);
+                'route_computed_at' => now(), 'route_index' => 0, 'off_route' => 0, 'remaining_m' => null]);
             self::progress($t);
             $t->save();
 
@@ -264,9 +265,62 @@ class Tracking
         for ($i = 0; $i < $n - 1; $i++) {
             $total += self::dist($pts[$i], $pts[$i + 1]);
         }
+        $now = now();
+        self::observeSpeed($t, $rest, $now);
         $t->remaining_m = (int) round($rest);
-        $t->remaining_s = $t->route_duration_s !== null && $total > 0 ? (int) round($t->route_duration_s * $rest / $total) : null;
-        $t->progress_at = now();
+        $t->remaining_s = self::eta($t, $rest, $total);
+        $t->progress_at = $now;
+    }
+
+    /** Constante de lissage de la vitesse observée (s) : réagit en ~1 min aux bouchons et accélérations, sans à-coups. */
+    private const ETA_TAU_S = 45;
+
+    /**
+     * Vitesse réelle du livreur le long du tracé : distance effectivement gagnée vers la destination / temps écoulé
+     * (arrêts, bouchons et ralentissements compris), moyenne lissée exponentiellement entre deux fixes.
+     */
+    private static function observeSpeed(TrackingState $t, float $rest, $now): void
+    {
+        if ($t->remaining_m === null || ! $t->progress_at) {
+            return; // première mesure sur ce tracé : rien à comparer
+        }
+        $dt = $t->progress_at->diffInMilliseconds($now) / 1000;
+        if ($dt < 1) {
+            return;
+        }
+        if ($dt > 120) {
+            $t->eta_speed_mps = null; // trou de suivi : on repart de la durée prévue
+            $t->eta_obs_s = 0;
+
+            return;
+        }
+        $v = max(0.0, ($t->remaining_m - $rest) / $dt);
+        $v = min($v, 30.0); // > 108 km/h le long du tracé : bruit GPS
+        $a = 1 - exp(-$dt / self::ETA_TAU_S);
+        $t->eta_speed_mps = $t->eta_speed_mps === null ? $v : $t->eta_speed_mps + $a * ($v - $t->eta_speed_mps);
+        $t->eta_obs_s = min(3600, (int) $t->eta_obs_s + (int) round($dt));
+    }
+
+    /**
+     * Temps restant : durée prévue par l'itinéraire (rythme moyen de la route) corrigée par la vitesse réelle observée.
+     * Le poids de l'observation monte avec le temps de suivi (70 % après 2 min) ; la vitesse retenue reste dans
+     * [25 %, 250 %] du rythme prévu pour qu'un feu rouge ou un fix isolé ne fasse pas exploser l'estimation.
+     */
+    public static function eta(TrackingState $t, float $rest, float $total): ?int
+    {
+        if ($t->route_duration_s === null || $total <= 0) {
+            return null;
+        }
+        $plan = $total / max(1, $t->route_duration_s); // m/s prévus
+        $planned = $rest / $plan;
+        if ($t->eta_speed_mps === null || $t->eta_obs_s < 20 || $rest < 30) {
+            return (int) round($planned);
+        }
+        $w = min(0.7, $t->eta_obs_s / 120 * 0.7);
+        $v = (1 - $w) * $plan + $w * (float) $t->eta_speed_mps;
+        $v = max(0.25 * $plan, min(2.5 * $plan, $v));
+
+        return (int) round($rest / $v);
     }
 
     /** [indice du segment, distance en m, fraction sur le segment] du point le plus proche dans [from, to]. */
