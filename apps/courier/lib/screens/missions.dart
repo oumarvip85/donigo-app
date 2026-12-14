@@ -134,7 +134,7 @@ class _MissionsScreenState extends State<MissionsScreen> {
 }
 
 const actionLabels = {
-  'start_pickup': ('Je pars vers la collecte', Icons.directions_bike),
+  'start_pickup': ('Je suis en route', Icons.directions_bike),
   'arrive_pickup': ('Je suis au point de collecte', Icons.place),
   'collect': ('Colis récupéré (code + photo)', Icons.inventory_2),
   'start_dropoff': ('Je pars livrer', Icons.local_shipping),

@@ -13,6 +13,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../core/api.dart';
 import '../core/geo.dart';
+import '../core/map_style.dart';
 import '../core/theme.dart';
 import '../router.dart';
 
@@ -86,6 +87,7 @@ String fmtEta(num s) {
 String agoText(double s) => s < 60 ? 'il y a ${s.round()} s' : 'il y a ${(s / 60).floor()} min';
 
 const _phaseText = {
+  'ACCEPTED': 'Course acceptée · le livreur va partir',
   'TO_PICKUP': 'Le livreur se rend au point de collecte',
   'WAITING_PICKUP': 'Le livreur est au point de collecte',
   'TO_DROPOFF': 'Votre colis est en route',
@@ -135,7 +137,7 @@ class _LiveTrackingScreenState extends State<LiveTrackingScreen> with TickerProv
   // caméra
   final map = MapController();
   gm.GoogleMapController? _gmap;
-  gm.BitmapDescriptor? _motoIcon;
+  gm.BitmapDescriptor? _motoIcon, _pickupIcon, _dropoffIcon;
   int _lastPaint = 0;
   bool _ready = false, _follow = true;
   String? _fittedLeg;
@@ -157,6 +159,13 @@ class _LiveTrackingScreenState extends State<LiveTrackingScreen> with TickerProv
         }
       });
       gm.BitmapDescriptor.asset(const ImageConfiguration(), 'assets/maps/moto_top_3d.png', width: 52, height: 52).then((b) => mounted ? setState(() => _motoIcon = b) : null).catchError((_) => null);
+      gm.BitmapDescriptor.asset(const ImageConfiguration(), 'assets/maps/pin_pickup.png', width: 30, height: 30).then((b) => mounted ? setState(() => _pickupIcon = b) : null).catchError((_) => null);
+      gm.BitmapDescriptor.asset(
+        const ImageConfiguration(),
+        'assets/maps/pin_dropoff.png',
+        width: 40,
+        height: 52,
+      ).then((b) => mounted ? setState(() => _dropoffIcon = b) : null).catchError((_) => null);
     }
   }
 
@@ -387,6 +396,7 @@ class _LiveTrackingScreenState extends State<LiveTrackingScreen> with TickerProv
       onPointerDown: (_) => _follow = false, // l'utilisateur explore la carte : pas de recadrage forcé
       child: gm.GoogleMap(
         key: const Key('native-map'),
+        style: donigoMapStyle,
         initialCameraPosition: gm.CameraPosition(target: g(_to ?? pickup ?? abidjan), zoom: 15),
         padding: EdgeInsets.only(top: MediaQuery.paddingOf(context).top + 64, bottom: bottom),
         buildingsEnabled: true,
@@ -406,7 +416,7 @@ class _LiveTrackingScreenState extends State<LiveTrackingScreen> with TickerProv
             gm.Polyline(
               polylineId: const gm.PolylineId('edge'),
               points: [for (final x in ahead) g(x)],
-              color: routeGreenDark,
+              color: routeEdge,
               width: 10,
               zIndex: 1,
               jointType: gm.JointType.round,
@@ -416,7 +426,7 @@ class _LiveTrackingScreenState extends State<LiveTrackingScreen> with TickerProv
             gm.Polyline(
               polylineId: const gm.PolylineId('route'),
               points: [for (final x in ahead) g(x)],
-              color: routeGreen,
+              color: routeColor,
               width: 7,
               zIndex: 2,
               jointType: gm.JointType.round,
@@ -430,14 +440,15 @@ class _LiveTrackingScreenState extends State<LiveTrackingScreen> with TickerProv
             gm.Marker(
               markerId: const gm.MarkerId('pickup'),
               position: g(pickup),
-              icon: gm.BitmapDescriptor.defaultMarkerWithHue(gm.BitmapDescriptor.hueGreen),
+              icon: _pickupIcon ?? gm.BitmapDescriptor.defaultMarkerWithHue(gm.BitmapDescriptor.hueViolet),
+              anchor: _pickupIcon == null ? const Offset(.5, 1) : const Offset(.5, .5),
               infoWindow: const gm.InfoWindow(title: 'Collecte'),
             ),
           if (dropoff != null)
             gm.Marker(
               markerId: const gm.MarkerId('dropoff'),
               position: g(dropoff),
-              icon: gm.BitmapDescriptor.defaultMarkerWithHue(gm.BitmapDescriptor.hueRose),
+              icon: _dropoffIcon ?? gm.BitmapDescriptor.defaultMarkerWithHue(gm.BitmapDescriptor.hueViolet),
               infoWindow: const gm.InfoWindow(title: 'Livraison'),
             ),
           if (p != null)
@@ -549,9 +560,9 @@ class _LiveTrackingScreenState extends State<LiveTrackingScreen> with TickerProv
               final ahead = routeAhead(_current, route);
               return PolylineLayer(
                 polylines: [
-                  // tracé restant vert lisible (comme les applis de VTC), liseré foncé, relié à la moto
-                  Polyline(points: ahead, color: routeGreenDark, strokeWidth: 9),
-                  Polyline(points: ahead, color: routeGreen, strokeWidth: 6),
+                  // tracé restant prune sur liseré blanc, relié à la moto
+                  Polyline(points: ahead, color: routeEdge, strokeWidth: 9),
+                  Polyline(points: ahead, color: routeColor, strokeWidth: 6),
                 ],
               );
             },
@@ -570,7 +581,7 @@ class _LiveTrackingScreenState extends State<LiveTrackingScreen> with TickerProv
                   ),
                 MarkerLayer(
                   markers: [
-                    if (pickup != null && leg != 'dropoff') dot(pickup, C.success, icon: Icons.inventory_2),
+                    if (pickup != null && leg != 'dropoff') dot(pickup, C.primary, icon: Icons.inventory_2),
                     if (dropoff != null) dot(dropoff, C.primary, icon: Icons.flag),
                     if (p != null)
                       Marker(
@@ -746,7 +757,7 @@ class _LiveTrackingScreenState extends State<LiveTrackingScreen> with TickerProv
                           child: FilledButton.icon(
                             key: const Key('track-call'),
                             style: FilledButton.styleFrom(
-                              backgroundColor: callGreen,
+                              backgroundColor: callColor,
                               foregroundColor: Colors.white,
                               minimumSize: const Size.fromHeight(48),
                               shape: const StadiumBorder(),
@@ -781,7 +792,7 @@ class _LiveTrackingScreenState extends State<LiveTrackingScreen> with TickerProv
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Icon(dropoff ? Icons.flag : Icons.inventory_2, size: 20, color: dropoff ? C.primary : C.success),
+                    Icon(dropoff ? Icons.flag : Icons.inventory_2, size: 20, color: C.primary),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
@@ -812,8 +823,8 @@ String _vehicle(String v) => switch (v.toLowerCase()) {
   _ => v[0].toUpperCase() + v.substring(1),
 };
 
-/// Couleurs de suivi (tracé et appel) indépendantes de la teinte de marque, pour la lisibilité sur la carte.
-const routeGreen = Color(0xFF22B455), routeGreenDark = Color(0xFF15803D), callGreen = Color(0xFF15803D);
+/// Couleurs de suivi aux couleurs DoniGo : tracé prune sur liseré blanc (lisible sur les routes), appel prune.
+const routeColor = C.primary, routeEdge = Colors.white, callColor = C.primary;
 
 /// Fond uni (le thème peint un dégradé prune par défaut sur les boutons pleins).
 Widget _plainBg(BuildContext _, Set<WidgetState> _, Widget? child) => child ?? const SizedBox.shrink();

@@ -9,6 +9,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../core/api.dart';
 import '../core/geo.dart';
+import '../core/map_style.dart';
 import '../core/mission_tracking.dart';
 import '../core/theme.dart';
 import '../core/ui.dart';
@@ -35,10 +36,12 @@ NavLeg? legOf(String status) => switch (status) {
 };
 
 /// Vrai pendant un déplacement (guidage), faux pendant une attente sur place.
-bool movingStatus(String status) => const {'ASSIGNED', 'EN_ROUTE_PICKUP', 'COLLECTED', 'EN_ROUTE_DROPOFF', 'RETURNING'}.contains(status);
+/// ASSIGNED n'en fait pas partie : après l'acceptation, le livreur doit appuyer sur « Je suis en route ».
+bool movingStatus(String status) => const {'EN_ROUTE_PICKUP', 'COLLECTED', 'EN_ROUTE_DROPOFF', 'RETURNING'}.contains(status);
 
 NavStep? stepFor(String status) => switch (status) {
-  'ASSIGNED' => const NavStep('Je suis arrivé à la collecte', ['start_pickup', 'arrive_pickup'], arrival: true),
+  // course acceptée : rien n'est compté comme « en route » tant que le livreur ne l'a pas signalé
+  'ASSIGNED' => const NavStep('Je suis en route', ['start_pickup']),
   'EN_ROUTE_PICKUP' => const NavStep('Je suis arrivé à la collecte', ['arrive_pickup'], arrival: true),
   'ARRIVED_PICKUP' => const NavStep('Confirmer la récupération', ['collect'], proof: true),
   'COLLECTED' => const NavStep('Je suis arrivé chez le destinataire', ['start_dropoff', 'arrive_dropoff'], arrival: true),
@@ -90,6 +93,7 @@ class _GuidanceScreenState extends State<GuidanceScreen> with WidgetsBindingObse
   double? remainingM, remainingS;
   gn.GoogleNavigationViewController? view;
   NavLeg? routedLeg;
+  bool? routedMoving;
   final subs = <StreamSubscription>[];
   Timer? poll;
 
@@ -153,7 +157,7 @@ class _GuidanceScreenState extends State<GuidanceScreen> with WidgetsBindingObse
         sdk = await _initSdk();
         if (sdk != true) MissionTracking.navGuard(false); // repli carte DoniGo : rien de risqué en cours
       }
-      if (sdk == true && (before != leg || routedLeg != leg) && view != null) await _route();
+      if (sdk == true && (before != leg || routedLeg != leg || routedMoving != movingStatus(status)) && view != null) await _route();
       if (mounted) setState(() {});
     } on ApiError catch (e) {
       if (mounted) setState(() => error = e.message);
@@ -216,6 +220,7 @@ class _GuidanceScreenState extends State<GuidanceScreen> with WidgetsBindingObse
   /// Itinéraire de l'étape (collecte, remise ou retour) en mode voiture : le mode moto n'est pas couvert en Côte d'Ivoire.
   Future<void> _route() async {
     final t = target;
+    routedMoving = movingStatus(status);
     if (t == null || !movingStatus(status)) {
       await gn.GoogleMapsNavigator.stopGuidance().catchError((_) {});
       routedLeg = leg;
@@ -241,6 +246,7 @@ class _GuidanceScreenState extends State<GuidanceScreen> with WidgetsBindingObse
     if (st != gn.NavigationRouteStatus.statusOk) {
       if (mounted) setState(() => sdkIssue = routeStatusText(st));
       routedLeg = null; // nouvel essai au prochain rafraîchissement
+      routedMoving = null;
       return;
     }
     sdkIssue = null;
@@ -306,7 +312,7 @@ class _GuidanceScreenState extends State<GuidanceScreen> with WidgetsBindingObse
   }
 
   String get title => switch (leg) {
-    NavLeg.pickup => movingStatus(status) ? 'Vers la collecte' : 'Récupération du colis',
+    NavLeg.pickup => status == 'ASSIGNED' ? 'Course acceptée' : (movingStatus(status) ? 'Vers la collecte' : 'Récupération du colis'),
     NavLeg.dropoff => movingStatus(status) ? 'Vers la livraison' : 'Remise du colis',
     NavLeg.back => 'Retour à l’expéditeur',
     null => 'Navigation',
@@ -430,6 +436,7 @@ class _GuidanceScreenState extends State<GuidanceScreen> with WidgetsBindingObse
               ),
               onViewCreated: (c) async {
                 view = c;
+                await c.setMapStyle(donigoMapStyle).catchError((_) {}); // style DoniGo du fond de carte (affichage seul)
                 await c.setMyLocationEnabled(true);
                 await _route();
               },

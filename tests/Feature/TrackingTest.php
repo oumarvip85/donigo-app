@@ -49,7 +49,7 @@ class TrackingTest extends TenantTestCase
     }
 
     /** Demande attribuée au livreur « Kouadio » (5.39, -3.99). [jeton expéditeur, jeton livreur, id demande, expédition] */
-    private function assigned(): array
+    private function assigned(bool $enRoute = true): array
     {
         [$stok] = $this->sender();
         $this->network();
@@ -58,8 +58,13 @@ class TrackingTest extends TenantTestCase
         $id = $this->bt($stok)->postJson('/api/v1/sender/requests', $this->payload())->assertCreated()->json('data.id');
         $offer = $this->bt($ctok)->getJson('/api/v1/courier/offers')->json('data.0.id');
         $this->bt($ctok)->postJson("/api/v1/courier/offers/$offer", ['action' => 'accept'])->assertOk();
+        $s = Shipment::firstOrFail();
+        if ($enRoute) {
+            // le livreur appuie sur « Je suis en route »
+            $this->bt($ctok)->postJson("/api/v1/courier/missions/{$s->public_id}/actions", ['action' => 'start_pickup'])->assertOk();
+        }
 
-        return [$stok, $ctok, $id, Shipment::firstOrFail()];
+        return [$stok, $ctok, $id, $s->fresh()];
     }
 
     private function fix(string $tok, Shipment $s, float $lat, float $lng, array $over = [])
@@ -79,8 +84,14 @@ class TrackingTest extends TenantTestCase
     public function test_assignment_progress_legs_and_closing(): void
     {
         $this->maps();
-        [$stok, $ctok, $id, $s] = $this->assigned();
+        [$stok, $ctok, $id, $s] = $this->assigned(false);
         $this->routeBase = $this->routeCalls();
+
+        // mission acceptée mais livreur pas encore parti : ni itinéraire ni ETA, position seule, cadence lente
+        $this->bt($stok)->getJson("/api/v1/sender/requests/$id/tracking")->assertOk()->assertJsonPath('data.live', true)->assertJsonPath('data.phase', 'ACCEPTED')->assertJsonPath('data.navigation', null);
+        $this->assertSame('ASSIGNED', $s->fresh()->status, 'jamais en route sans action du livreur');
+        $this->bt($ctok)->postJson("/api/v1/courier/missions/{$s->public_id}/actions", ['action' => 'start_pickup'])->assertOk();
+        $this->assertSame(0, $this->routeCalls(), 'sans position : pas d’itinéraire inventé');
 
         // acceptation : suivi ouvert, aucune position ni ETA inventée avant le premier fix
         $t = $this->bt($stok)->getJson("/api/v1/sender/requests/$id/tracking")->assertOk()->assertJsonPath('data.live', true)->assertJsonPath('data.phase', 'TO_PICKUP')
@@ -134,7 +145,6 @@ class TrackingTest extends TenantTestCase
         $this->fix($otok, $s, 5.37, -3.99)->assertNotFound();
 
         // arrivée : pas d'ETA vers la collecte ; la collecte n'est jamais déduite du GPS
-        $this->bt($ctok)->postJson("/api/v1/courier/missions/{$s->public_id}/actions", ['action' => 'start_pickup'])->assertOk();
         $this->bt($ctok)->postJson("/api/v1/courier/missions/{$s->public_id}/actions", ['action' => 'arrive_pickup'])->assertOk();
         $this->travel(3)->seconds();
         $this->fix($ctok, $s, 5.3600, -3.99)->assertJsonPath('accepted', true)->assertJsonPath('navigation', null)->assertJsonPath('next_interval_s', 15);
@@ -156,6 +166,27 @@ class TrackingTest extends TenantTestCase
         $this->bt($stok)->getJson("/api/v1/sender/requests/$id/tracking")->assertJsonPath('data.live', false)->assertJsonPath('data.driver_position', null)->assertJsonPath('realtime', null);
         $this->fix($ctok, $s, 5.30, -3.98)->assertStatus(403);
         $this->assertNotNull(TrackingState::first()->closed_at);
+    }
+
+    public function test_accepted_mission_waits_for_en_route_before_routing(): void
+    {
+        $this->maps();
+        [$stok, $ctok, $id, $s] = $this->assigned(false);
+        $this->routeBase = $this->routeCalls();
+        // acceptée, livreur pas encore parti : position partagée, mais ni itinéraire ni ETA, cadence lente
+        $w = $this->fix($ctok, $s, 5.389, -3.99)->assertOk()->assertJsonPath('accepted', true)->json();
+        $this->assertSame(0, $this->routeCalls());
+        $this->assertSame(15, $w['next_interval_s']);
+        $d = $this->bt($stok)->getJson("/api/v1/sender/requests/$id/tracking")->assertJsonPath('data.phase', 'ACCEPTED')->assertJsonPath('data.navigation', null)->json('data');
+        $this->assertSame(5.389, $d['driver_position']['lat']);
+        $this->assertArrayNotHasKey('route', $d);
+        $this->assertSame('ASSIGNED', $s->fresh()->status);
+        // « Je suis en route » : itinéraire calculé tout de suite depuis la dernière position, ETA disponible
+        $this->bt($ctok)->postJson("/api/v1/courier/missions/{$s->public_id}/actions", ['action' => 'start_pickup'])->assertOk();
+        $this->assertSame(1, $this->routeCalls());
+        $d = $this->bt($stok)->getJson("/api/v1/sender/requests/$id/tracking")->assertJsonPath('data.phase', 'TO_PICKUP')->json('data');
+        $this->assertNotNull($d['navigation']['remaining_m']);
+        $this->assertSame(1, $d['route']['version']);
     }
 
     public function test_route_unavailable_keeps_real_position_without_inventing_a_route(): void

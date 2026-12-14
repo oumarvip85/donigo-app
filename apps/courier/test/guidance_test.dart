@@ -30,8 +30,12 @@ void main() {
       expect(legOf('RETURNING'), NavLeg.back);
       expect(legOf('DELIVERED'), isNull);
       expect(legOf('CANCELLED'), isNull);
-      expect(stepFor('ASSIGNED')!.actions, ['start_pickup', 'arrive_pickup']);
-      expect(stepFor('ASSIGNED')!.arrival, isTrue);
+      // après acceptation : « Je suis en route » seul, jamais compté en route sans action du livreur
+      expect(stepFor('ASSIGNED')!.label, 'Je suis en route');
+      expect(stepFor('ASSIGNED')!.actions, ['start_pickup']);
+      expect(stepFor('ASSIGNED')!.arrival, isFalse);
+      expect(movingStatus('ASSIGNED'), isFalse);
+      expect(movingStatus('EN_ROUTE_PICKUP'), isTrue);
       expect(stepFor('ARRIVED_PICKUP')!.proof, isTrue);
       expect(stepFor('COLLECTED')!.actions, ['start_dropoff', 'arrive_dropoff']);
       expect(stepFor('ARRIVED_DROPOFF')!.actions, ['deliver']);

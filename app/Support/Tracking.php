@@ -22,9 +22,9 @@ use Illuminate\Support\Str;
  */
 class Tracking
 {
-    /** statut => [étape, phase affichée]. Les autres statuts ferment le suivi. */
+    /** Statut → [étape, phase]. ACCEPTED : mission acceptée, le livreur n'a pas encore appuyé sur « Je suis en route » (ni itinéraire ni ETA). Les autres statuts ferment le suivi. */
     public const LIVE = [
-        'ASSIGNED' => ['pickup', 'TO_PICKUP'], 'EN_ROUTE_PICKUP' => ['pickup', 'TO_PICKUP'], 'ARRIVED_PICKUP' => ['pickup', 'WAITING_PICKUP'],
+        'ASSIGNED' => ['pickup', 'ACCEPTED'], 'EN_ROUTE_PICKUP' => ['pickup', 'TO_PICKUP'], 'ARRIVED_PICKUP' => ['pickup', 'WAITING_PICKUP'],
         'COLLECTED' => ['dropoff', 'TO_DROPOFF'], 'EN_ROUTE_DROPOFF' => ['dropoff', 'TO_DROPOFF'], 'ARRIVED_DROPOFF' => ['dropoff', 'WAITING_DROPOFF'],
         'RETURNING' => ['return', 'RETURNING'],
     ];
