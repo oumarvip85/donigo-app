@@ -208,6 +208,8 @@ Widget _attr(GeoConfig c) => Align(
   ),
 );
 
+Widget mapAttribution(GeoConfig c) => _attr(c);
+
 /// Point de carte (collecte = vert, livraison = magenta).
 Marker dot(LatLng p, Color color, {IconData icon = Icons.circle}) => Marker(
   point: p,

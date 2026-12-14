@@ -16,6 +16,7 @@ import '../core/ui.dart';
 import '../core/vehicles.dart';
 import '../router.dart';
 import 'sender.dart';
+import 'tracking.dart';
 
 const _reqStatus = {
   'searching': ('Recherche d’un livreur', Tone.warn),
@@ -1558,9 +1559,33 @@ class _RequestScreenState extends State<RequestScreen> {
           _syncDeadlines(d!);
           error = null;
         });
+      if (mounted) _autoTrack();
     } catch (e) {
       if (mounted) setState(() => error = e);
     }
+  }
+
+  /// Suivi en direct (carte DoniGo, jamais d'application externe).
+  Future<void> _openTracking() async {
+    final api = context.session.api;
+    final g = geo ?? await GeoConfig.load(api);
+    if (!mounted) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => LiveTrackingScreen(id: widget.id, geo: g),
+      ),
+    );
+    if (mounted) await load();
+  }
+
+  /// Dès l'acceptation par un livreur, puis à chaque nouvelle étape (collecte → remise), le suivi s'ouvre seul une fois.
+  void _autoTrack() {
+    final ship = (d?['shipment'] as Map?)?['status'];
+    if (d?['status'] != 'matched' || !liveShipmentStatuses.contains(ship)) return;
+    final leg = const {'COLLECTED', 'EN_ROUTE_DROPOFF', 'ARRIVED_DROPOFF'}.contains(ship) ? 'dropoff' : (ship == 'RETURNING' ? 'return' : 'pickup');
+    if (!LiveTrackingScreen.autoOpened.add('${widget.id}:$leg')) return;
+    if (ModalRoute.of(context)?.isCurrent != true) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _openTracking() : null);
   }
 
   Future<void> post(String path, Map body, String ok) async {
@@ -2165,20 +2190,7 @@ class _RequestScreenState extends State<RequestScreen> {
           ],
         ),
       ],
-      if (pos != null && !done) ...[
-        const SizedBox(height: 10),
-        _softBtn('Suivre le livreur sur la carte', Icons.map_outlined, () {
-          if (geo?.available == true) {
-            Navigator.of(context).push(
-              MaterialPageRoute(
-                builder: (_) => _TrackScreen(id: widget.id, geo: geo!),
-              ),
-            );
-          } else {
-            _open(context, 'https://www.google.com/maps/search/?api=1&query=${pos['lat']},${pos['lng']}');
-          }
-        }),
-      ],
+      if (liveShipmentStatuses.contains(s?['status'])) ...[const SizedBox(height: 10), _softBtn('Suivre le livreur sur la carte', Icons.map_outlined, _openTracking)],
     ]);
   }
 
@@ -2556,123 +2568,6 @@ class _RequestScreenState extends State<RequestScreen> {
           _link(Icons.help_outline, 'Aide et assistance', () => context.push('/aide/nouvelle?demande=${widget.id}&sujet=${Uri.encodeComponent('Livraison $ref')}')),
         ]),
       ],
-    );
-  }
-}
-
-/// Suivi du livreur en direct sur la carte (position rafraîchie toutes les 10 s).
-class _TrackScreen extends StatefulWidget {
-  const _TrackScreen({required this.id, required this.geo});
-  final String id;
-  final GeoConfig geo;
-  @override
-  State<_TrackScreen> createState() => _TrackScreenState();
-}
-
-class _TrackScreenState extends State<_TrackScreen> {
-  Map? d;
-  Timer? _t;
-  RoadRoute? route;
-  LatLng? _routeFrom, _routeTo;
-
-  @override
-  void initState() {
-    super.initState();
-    load();
-    _t = Timer.periodic(const Duration(seconds: 10), (_) => load());
-  }
-
-  @override
-  void dispose() {
-    _t?.cancel();
-    super.dispose();
-  }
-
-  Future<void> load() async {
-    try {
-      final r = await context.session.api.get('/sender/requests/${widget.id}') as Map;
-      if (mounted) setState(() => d = r['data'] as Map);
-      _maybeRoute();
-    } catch (_) {
-      // Dernière position conservée ; nouvel essai au prochain cycle.
-    }
-  }
-
-  /// Tracé routier du livreur jusqu'à la prochaine étape : recalculé quand il a bougé de plus de 60 m.
-  Future<void> _maybeRoute() async {
-    final dd = d ?? const {};
-    final from = _RequestScreenState._pt((dd['courier'] as Map?)?['position'] as Map?);
-    final toPickup = _RequestScreenState._pre.contains((dd['shipment'] as Map?)?['status']);
-    final to = _RequestScreenState._pt((toPickup ? dd['pickup'] : dd['dropoff']) as Map?);
-    if (from == null || to == null) return;
-    const dist = Distance();
-    if (_routeFrom != null && _routeTo == to && dist.as(LengthUnit.Meter, _routeFrom!, from) < 60) return;
-    _routeFrom = from;
-    _routeTo = to;
-    final r = await RoadRoute.fetch(context.session.api, from, to);
-    if (mounted) setState(() => route = r);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final c = d?['courier'] as Map?;
-    final pos = c?['position'] as Map?;
-    final ship = (d?['shipment'] as Map?)?['status'] as String?;
-    final toPickup = _RequestScreenState._pre.contains(ship);
-    final dd = d ?? const {};
-    final target = _RequestScreenState._pt((toPickup ? dd['pickup'] : dd['dropoff']) as Map?);
-    final from = _RequestScreenState._pt(pos);
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Suivi du livreur', style: TextStyle(fontWeight: FontWeight.w800)),
-      ),
-      body: d == null
-          ? const Center(child: CircularProgressIndicator(color: C.primary))
-          : Column(
-              children: [
-                Expanded(
-                  child: RouteMap(
-                    cfg: widget.geo,
-                    from: from,
-                    to: target,
-                    fromLabel: '${c?['name'] ?? 'Livreur'}',
-                    radius: 0,
-                    padding: const EdgeInsets.all(60),
-                    path: route?.points,
-                    vehicle: '${c?['vehicle'] ?? 'moto'}',
-                  ),
-                ),
-                SafeArea(
-                  top: false,
-                  child: Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-                    decoration: const BoxDecoration(
-                      color: C.surface,
-                      border: Border(top: BorderSide(color: C.border)),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(_shipStatus[ship] ?? '', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
-                        if (route != null && pos != null)
-                          Text(
-                            'Arrivée estimée dans ${route!.duration} · ${route!.distance}',
-                            style: const TextStyle(color: C.primary, fontWeight: FontWeight.w800, fontSize: 15),
-                          ),
-                        Text(
-                          pos == null
-                              ? 'Position du livreur indisponible pour le moment.'
-                              : '${toPickup ? 'Vers la collecte' : 'Vers la livraison'} · position mise à jour à ${Fmt.time(pos['recorded_at'])}',
-                          style: const TextStyle(color: C.muted),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            ),
     );
   }
 }

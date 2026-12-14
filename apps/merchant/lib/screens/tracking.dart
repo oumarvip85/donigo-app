@@ -1,0 +1,540 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_database/firebase_database.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:latlong2/latlong.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../core/api.dart';
+import '../core/geo.dart';
+import '../core/theme.dart';
+import '../router.dart';
+
+/// Statuts de livraison suivis en direct (le serveur reste seul juge : `live` dans l'instantané).
+const liveShipmentStatuses = {'ASSIGNED', 'EN_ROUTE_PICKUP', 'ARRIVED_PICKUP', 'COLLECTED', 'EN_ROUTE_DROPOFF', 'ARRIVED_DROPOFF', 'RETURNING'};
+
+/// Fraîcheur de la dernière position reçue (seuils du cahier : 15 s, 30 s, 60 s).
+enum Freshness { live, delayed, lastKnown, lost }
+
+Freshness freshnessOf(double ageS) => ageS <= 15
+    ? Freshness.live
+    : ageS <= 30
+    ? Freshness.delayed
+    : ageS <= 60
+    ? Freshness.lastKnown
+    : Freshness.lost;
+
+/// Polyligne encodée (format Google, précision 1e-5) envoyée par le serveur.
+List<LatLng> decodePolyline(String s) {
+  final out = <LatLng>[];
+  var i = 0, lat = 0, lng = 0;
+  int next() {
+    var shift = 0, result = 0, b = 0;
+    do {
+      b = s.codeUnitAt(i++) - 63;
+      result |= (b & 0x1f) << shift;
+      shift += 5;
+    } while (b >= 0x20 && i < s.length);
+    return (result & 1) != 0 ? ~(result >> 1) : result >> 1;
+  }
+
+  while (i < s.length) {
+    lat += next();
+    if (i >= s.length) break;
+    lng += next();
+    out.add(LatLng(lat / 1e5, lng / 1e5));
+  }
+  return out;
+}
+
+/// Rotation par le plus court chemin (ex. 350° → 10° tourne de +20°, pas de −340°).
+double shortestTurn(double from, double to) => ((to - from + 540) % 360) - 180;
+
+String fmtKm(num m) => m < 1000 ? '${m.round()} m' : '${(m / 1000).toStringAsFixed(m < 10000 ? 1 : 0).replaceAll('.', ',')} km';
+String fmtEta(num s) {
+  final m = (s / 60).ceil().clamp(1, 100000);
+  return m < 60 ? '~$m min' : '~${m ~/ 60} h ${(m % 60).toString().padLeft(2, '0')}';
+}
+
+String agoText(double s) => s < 60 ? 'il y a ${s.round()} s' : 'il y a ${(s / 60).floor()} min';
+
+const _phaseText = {
+  'TO_PICKUP': 'Le livreur se rend au point de collecte',
+  'WAITING_PICKUP': 'Le livreur est au point de collecte',
+  'TO_DROPOFF': 'Votre colis est en route',
+  'WAITING_DROPOFF': 'Le livreur est arrivé à destination',
+  'RETURNING': 'Retour du colis à l’expéditeur',
+};
+
+/// Suivi en direct (C1–C3) : moto du livreur, itinéraire calculé par le serveur, distance et temps restants estimés,
+/// état de fraîcheur du GPS. Temps réel Firebase si disponible, sinon instantané toutes les 3 s.
+class LiveTrackingScreen extends StatefulWidget {
+  const LiveTrackingScreen({super.key, required this.id, required this.geo});
+  final String id;
+  final GeoConfig geo;
+
+  /// Ouvertures automatiques déjà faites (demande:étape), pour ne pas rouvrir après un retour volontaire.
+  static final autoOpened = <String>{};
+
+  @override
+  State<LiveTrackingScreen> createState() => _LiveTrackingScreenState();
+}
+
+class _LiveTrackingScreenState extends State<LiveTrackingScreen> with TickerProviderStateMixin, WidgetsBindingObserver {
+  Map? snap;
+  Map? courier;
+  Object? error;
+  Timer? _poll, _clock;
+  Duration _offset = Duration.zero; // heure serveur − heure du téléphone
+  int? _epoch;
+  DateTime? _captured; // dernier point affiché (rejet des points plus anciens ou en double)
+  String? _routeKey;
+  List<LatLng> route = const [];
+  bool ended = false;
+
+  // temps réel
+  StreamSubscription<DatabaseEvent>? _rt;
+  String? _rtPath;
+  bool _rtFailed = false;
+
+  // moto interpolée
+  late final _anim = AnimationController(vsync: this, duration: const Duration(milliseconds: 1000));
+  LatLng? _from, _to;
+  double _bFrom = 0, _bTo = 0;
+
+  // caméra
+  final map = MapController();
+  bool _ready = false, _follow = true;
+  String? _fittedLeg;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _load();
+    _schedule();
+    _clock = Timer.periodic(const Duration(seconds: 1), (_) => mounted && !ended ? setState(() {}) : null);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState s) {
+    if (s == AppLifecycleState.resumed) _load(); // reprise : instantané frais avant tout point temps réel
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _poll?.cancel();
+    _clock?.cancel();
+    _rt?.cancel();
+    _anim.dispose();
+    super.dispose();
+  }
+
+  bool get _realtime => _rt != null && !_rtFailed;
+
+  void _schedule() {
+    _poll?.cancel();
+    if (ended) return;
+    // temps réel actif : contrôle de cohérence toutes les 15 s ; sinon instantané toutes les 3 s
+    _poll = Timer.periodic(Duration(seconds: _realtime ? 15 : 3), (_) => _load());
+  }
+
+  Future<void> _load() async {
+    try {
+      final r = await context.session.api.get('/sender/requests/${widget.id}/tracking') as Map;
+      if (!mounted) return;
+      final d = r['data'] as Map?;
+      if (d == null) {
+        setState(() => error = 'Suivi indisponible pour cette demande.');
+        return;
+      }
+      courier = (d['courier'] as Map?) ?? courier;
+      _apply(d);
+      error = null;
+      final rt = r['realtime'] as Map?;
+      if (rt != null && _rt == null && !_rtFailed) _connect(rt);
+    } on ApiError catch (e) {
+      if (mounted) setState(() => error = e.message);
+    } catch (_) {
+      if (mounted) setState(() => error = 'Connexion perdue : nouvel essai automatique.');
+    }
+  }
+
+  /// Abonnement Firebase au nœud de la livraison (jeton du serveur, lecture seule, réservé à l'expéditeur).
+  Future<void> _connect(Map rt) async {
+    if (Firebase.apps.isEmpty) return; // Firebase non configurée dans cette version : instantanés seuls
+    try {
+      final app = Firebase.app();
+      await FirebaseAuth.instanceFor(app: app).signInWithCustomToken('${rt['token']}');
+      if (!mounted) return;
+      _rtPath = '${rt['path']}';
+      _rt = FirebaseDatabase.instanceFor(app: app, databaseURL: '${rt['url']}')
+          .ref(_rtPath)
+          .onValue
+          .listen(
+            (e) {
+              final v = e.snapshot.value;
+              if (v is Map && mounted) {
+                _apply(v);
+              } else if (v == null && mounted) {
+                _load(); // nœud supprimé (fin de mission, réattribution) : état officiel du serveur
+              }
+            },
+            onError: (_) {
+              _rtFailed = true;
+              _rt?.cancel();
+              _rt = null;
+              _schedule();
+            },
+          );
+      _schedule();
+    } catch (_) {
+      _rtFailed = true; // repli : instantanés toutes les 3 s
+      _schedule();
+    }
+  }
+
+  static DateTime? _t(Object? v) => v is String ? DateTime.tryParse(v) : null;
+  static double? _n(Object? v) => v is num ? v.toDouble() : (v is String ? double.tryParse(v) : null);
+
+  void _apply(Map d) {
+    final epoch = (d['epoch'] as num?)?.toInt();
+    if (epoch != null && _epoch != null && epoch < _epoch!) return; // ancien livreur / ancienne attribution
+    if (epoch != null && epoch != _epoch) {
+      _epoch = epoch;
+      _captured = null;
+      _from = _to = null;
+    }
+    final st = _t(d['server_time']);
+    if (st != null) _offset = st.difference(DateTime.now());
+    final prev = snap;
+    snap = d;
+    if (d['live'] == false) {
+      ended = true;
+      _poll?.cancel();
+      _rt?.cancel();
+      _rt = null;
+    }
+    // itinéraire : nouvelle version seulement ; effacé pendant les attentes sur place
+    final r = d['route'] as Map?;
+    final key = r == null ? null : '${d['leg']}:${r['version']}';
+    if (r != null && key != _routeKey && r['polyline'] is String) {
+      route = decodePolyline(r['polyline'] as String);
+      _routeKey = key;
+    } else if (r == null && d['navigation'] == null) {
+      route = const [];
+      _routeKey = null;
+    }
+    if (prev != null && prev['leg'] != d['leg']) {
+      route = r == null ? const [] : route; // nouvelle étape : l'ancien tracé disparaît
+      _follow = true;
+    }
+    _position(d['driver_position'] as Map?);
+    if (mounted) setState(() {});
+    _frame();
+  }
+
+  void _position(Map? p) {
+    if (p == null) return;
+    final lat = _n(p['lat']), lng = _n(p['lng']);
+    final at = _t(p['captured_at']);
+    if (lat == null || lng == null || at == null) return;
+    if (_captured != null && !at.isAfter(_captured!)) return; // point ancien ou déjà affiché
+    final next = LatLng(lat, lng);
+    final cur = _current;
+    var bearing = _n(p['bearing_deg']);
+    if (bearing == null && cur != null && const Distance().as(LengthUnit.Meter, cur, next) > 5) {
+      bearing = const Distance().bearing(cur, next);
+    }
+    final gap = _captured == null ? 0 : at.difference(_captured!).inMilliseconds;
+    _captured = at;
+    final curB = _bearing;
+    _from = cur ?? next;
+    _to = next;
+    _bFrom = curB;
+    _bTo = bearing == null ? curB : curB + shortestTurn(curB, bearing);
+    _anim.duration = Duration(milliseconds: gap.clamp(700, 2000));
+    _anim.forward(from: cur == null ? 1 : 0);
+  }
+
+  LatLng? get _current {
+    if (_from == null || _to == null) return _to;
+    final t = Curves.easeInOut.transform(_anim.value);
+    return LatLng(_from!.latitude + (_to!.latitude - _from!.latitude) * t, _from!.longitude + (_to!.longitude - _from!.longitude) * t);
+  }
+
+  double get _bearing => _bFrom + (_bTo - _bFrom) * Curves.easeInOut.transform(_anim.value);
+
+  double? get ageS {
+    final at = _captured; // point affiché (un point plus ancien reçu ensuite est ignoré)
+    if (at == null) return null;
+    return math.max(0, DateTime.now().add(_offset).difference(at).inMilliseconds / 1000);
+  }
+
+  LatLng? _place(String k) {
+    final m = snap?[k] as Map?;
+    final la = _n(m?['lat']), ln = _n(m?['lng']);
+    return la == null || ln == null ? null : LatLng(la, ln);
+  }
+
+  /// Cadrage : moto + destination de l'étape à chaque nouvelle étape ; ensuite la moto reste visible si l'utilisateur n'a pas déplacé la carte.
+  void _frame() {
+    if (!_ready || !mounted) return;
+    final target = _place('target') ?? _place(snap?['leg'] == 'dropoff' ? 'dropoff' : 'pickup');
+    final moto = _to;
+    final pts = [?moto, ?target];
+    if (pts.isEmpty) return;
+    final leg = '${snap?['leg']}';
+    final visible = moto != null && map.camera.visibleBounds.contains(moto);
+    if (_fittedLeg != leg || (_follow && !visible)) {
+      _fittedLeg = leg;
+      if (pts.length == 1) {
+        map.move(pts.first, 16);
+      } else {
+        map.fitCamera(CameraFit.coordinates(coordinates: pts, padding: const EdgeInsets.fromLTRB(60, 120, 60, 300), maxZoom: 17));
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = snap;
+    return Scaffold(
+      body: s == null
+          ? Center(
+              child: error != null
+                  ? Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Text('$error', textAlign: TextAlign.center),
+                    )
+                  : const CircularProgressIndicator(color: C.primary),
+            )
+          : Stack(
+              children: [
+                Positioned.fill(child: _map(s)),
+                SafeArea(
+                  child: Padding(
+                    padding: const EdgeInsets.all(8),
+                    child: Row(
+                      children: [
+                        _round(Icons.arrow_back, 'Retour', () => Navigator.of(context).maybePop()),
+                        const Spacer(),
+                        _round(Icons.my_location, 'Recentrer sur le livreur', () {
+                          _follow = true;
+                          _fittedLeg = null;
+                          _frame();
+                        }),
+                      ],
+                    ),
+                  ),
+                ),
+                Positioned(left: 0, right: 0, bottom: 0, child: _panel(s)),
+              ],
+            ),
+    );
+  }
+
+  Widget _round(IconData i, String tip, VoidCallback f) => Material(
+    color: Colors.white,
+    shape: const CircleBorder(),
+    elevation: 3,
+    child: IconButton(
+      tooltip: tip,
+      icon: Icon(i, color: C.text),
+      onPressed: f,
+    ),
+  );
+
+  Widget _map(Map s) {
+    final pickup = _place('pickup'), dropoff = _place('dropoff');
+    final leg = s['leg'];
+    final fr = ageS == null ? null : freshnessOf(ageS!);
+    final acc = _n((s['driver_position'] as Map?)?['accuracy_m']);
+    return FlutterMap(
+      mapController: map,
+      options: MapOptions(
+        initialCenter: _to ?? pickup ?? abidjan,
+        initialZoom: 15,
+        minZoom: 6,
+        maxZoom: 19,
+        cameraConstraint: CameraConstraint.containCenter(bounds: ciBounds),
+        interactionOptions: const InteractionOptions(flags: InteractiveFlag.all & ~InteractiveFlag.rotate),
+        backgroundColor: C.primarySoft,
+        onMapReady: () {
+          _ready = true;
+          _frame();
+        },
+        onPositionChanged: (_, gesture) {
+          if (gesture) _follow = false; // l'utilisateur explore la carte : pas de recadrage forcé
+        },
+      ),
+      children: [
+        MapTiles(widget.geo),
+        if (route.length > 1)
+          PolylineLayer(
+            polylines: [
+              Polyline(points: route, color: Colors.white, strokeWidth: 9),
+              Polyline(points: route, color: C.primary, strokeWidth: 5.5),
+            ],
+          ),
+        AnimatedBuilder(
+          animation: _anim,
+          builder: (_, _) {
+            final p = _current;
+            return Stack(
+              children: [
+                if (p != null && acc != null && acc > 50)
+                  CircleLayer(
+                    circles: [
+                      CircleMarker(point: p, radius: acc, useRadiusInMeter: true, color: C.primary.withValues(alpha: .10), borderColor: C.primary.withValues(alpha: .35), borderStrokeWidth: 1),
+                    ],
+                  ),
+                MarkerLayer(
+                  markers: [
+                    if (pickup != null && leg != 'dropoff') dot(pickup, C.success, icon: Icons.inventory_2),
+                    if (dropoff != null) dot(dropoff, C.primary, icon: Icons.flag),
+                    if (p != null)
+                      Marker(
+                        point: p,
+                        width: 56,
+                        height: 56,
+                        child: Semantics(
+                          label: 'Position du livreur',
+                          child: Opacity(
+                            opacity: fr == Freshness.lastKnown || fr == Freshness.lost ? .45 : 1,
+                            child: Transform.rotate(
+                              angle: _bearing * math.pi / 180,
+                              child: Image.asset('assets/maps/moto_top_3d.png', key: const Key('moto'), width: 52, height: 52, filterQuality: FilterQuality.medium),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ],
+            );
+          },
+        ),
+        mapAttribution(widget.geo),
+      ],
+    );
+  }
+
+  (String, Color)? _gps() {
+    final a = ageS;
+    if (a == null) return ('Position du livreur en attente…', C.muted);
+    final q = (snap?['driver_position'] as Map?)?['quality'];
+    return switch (freshnessOf(a)) {
+      Freshness.live => q == 'approximate' ? ('Position approximative · en direct', C.warn) : ('Position en direct', C.success),
+      Freshness.delayed => ('Position retardée · ${agoText(a)}', C.warn),
+      Freshness.lastKnown => ('Dernière position connue · ${agoText(a)}', C.warn),
+      Freshness.lost => ('Suivi GPS interrompu · dernière position ${agoText(a)}', C.error),
+    };
+  }
+
+  Widget _panel(Map s) {
+    final phase = '${s['phase'] ?? ''}';
+    final nav = s['navigation'] as Map?;
+    final a = ageS;
+    final fresh = a != null && a <= 30;
+    final remS = _n(nav?['remaining_s']), remM = _n(nav?['remaining_m']);
+    final eta = nav != null && fresh && remS != null && remM != null ? '${fmtEta(remS)} · ${fmtKm(remM)}' : null;
+    final etaNote = nav == null
+        ? null
+        : eta != null
+        ? 'Estimation (sans trafic), mise à jour en continu'
+        : nav['error'] != null
+        ? 'Itinéraire indisponible pour le moment'
+        : !fresh && a != null
+        ? 'Estimation suspendue : position du livreur trop ancienne'
+        : 'Calcul de l’itinéraire…';
+    final gps = _gps();
+    final c = courier;
+    final phone = c?['phone'] as String?;
+    final target = s['target'] as Map?;
+    return SafeArea(
+      top: false,
+      child: Container(
+        key: const Key('track-panel'),
+        margin: const EdgeInsets.all(12),
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+        decoration: BoxDecoration(
+          color: C.surface,
+          borderRadius: BorderRadius.circular(18),
+          boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 12)],
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(ended ? 'Suivi terminé' : _phaseText[phase] ?? 'Suivi de la livraison', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17)),
+            if (eta != null)
+              Text(
+                eta,
+                key: const Key('track-eta'),
+                style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 26, color: C.primary),
+              ),
+            if (etaNote != null && !ended) Text(etaNote, style: const TextStyle(color: C.muted, fontSize: 12.5)),
+            if (target != null && !ended)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(
+                  '${s['leg'] == 'dropoff' ? 'Livraison' : 'Collecte'} : ${[target['label'], target['commune']].where((x) => '${x ?? ''}'.isNotEmpty).join(', ')}',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: C.text),
+                ),
+              ),
+            if (gps != null && !ended)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Row(
+                  children: [
+                    Icon(Icons.circle, size: 9, color: gps.$2),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        gps.$1,
+                        key: const Key('track-gps'),
+                        style: TextStyle(color: gps.$2, fontWeight: FontWeight.w600, fontSize: 13),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            if (error != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text('$error', style: const TextStyle(color: C.error, fontSize: 12.5)),
+              ),
+            if (c != null) ...[
+              const Divider(height: 20),
+              Row(
+                children: [
+                  const CircleAvatar(
+                    radius: 18,
+                    backgroundColor: C.bg,
+                    child: Icon(Icons.person_outline, color: C.muted),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      '${c['name'] ?? 'Votre livreur'}${c['rating'] != null ? ' · ★ ${(c['rating'] as num).toStringAsFixed(1).replaceAll('.', ',')}' : ''}',
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                  if (phone != null && !ended) IconButton.filledTonal(tooltip: 'Appeler le livreur', onPressed: () => launchUrl(Uri.parse('tel:$phone')), icon: const Icon(Icons.call)),
+                ],
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
