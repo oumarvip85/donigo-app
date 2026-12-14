@@ -5,6 +5,7 @@ namespace App\Http\Middleware;
 use App\Support\Platform;
 use Closure;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 
 /** Rejoue la réponse d'une requête d'écriture déjà traitée avec la même Idempotency-Key. */
@@ -21,7 +22,7 @@ class Idempotency
         }
         $route = $request->method().' '.$request->path();
         $hash = hash('sha256', json_encode($request->except(['_token'])));
-        $uid = $request->user()?->id ?? ($request->bearerToken() ? \Illuminate\Support\Facades\Auth::guard('sanctum')->user()?->id : null);
+        $uid = $request->user()?->id ?? ($request->bearerToken() ? Auth::guard('sanctum')->user()?->id : null);
         $prev = DB::table('idempotency_records')->where(['key' => $key, 'user_id' => $uid, 'route' => $route])->first();
         if ($prev) {
             if ($prev->request_hash !== $hash) {

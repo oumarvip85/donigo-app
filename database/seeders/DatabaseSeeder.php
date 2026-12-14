@@ -3,6 +3,7 @@
 namespace Database\Seeders;
 
 use App\Models\IntegrationConfig;
+use App\Support\Integrations;
 use App\Support\Rbac;
 use Illuminate\Database\Seeder;
 
@@ -17,7 +18,7 @@ class DatabaseSeeder extends Seeder
             'payments.card' => 'Carte bancaire (agrégateur agréé)', 'maps' => 'Service cartographique (distances)', 'sms' => 'SMS', 'push' => 'Push (FCM/APNs)', 'mail' => 'E-mail transactionnel',
         ];
         foreach ($integrations as $key => $label) {
-            IntegrationConfig::firstOrCreate(['key' => $key], ['label' => \App\Support\Integrations::CATALOG[$key]['label'] ?? $label, 'status' => 'not_configured']);
+            IntegrationConfig::firstOrCreate(['key' => $key], ['label' => Integrations::CATALOG[$key]['label'] ?? $label, 'status' => 'not_configured']);
         }
     }
 }

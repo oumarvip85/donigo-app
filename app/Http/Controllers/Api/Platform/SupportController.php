@@ -3,16 +3,19 @@
 namespace App\Http\Controllers\Api\Platform;
 
 use App\Http\Controllers\Controller;
+use App\Models\AuditLog;
 use App\Models\Broadcast;
 use App\Models\DeliveryCompany;
 use App\Models\Dispute;
 use App\Models\InboxNotification;
+use App\Models\IntegrationConfig;
 use App\Models\Membership;
 use App\Models\Shipment;
 use App\Models\Ticket;
 use App\Models\User;
 use App\Support\DomainError;
 use App\Support\Platform;
+use App\Support\Tenant;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -162,7 +165,7 @@ class SupportController extends Controller
         return response()->json(['data' => $this->ticket($ticket) + [
             'shipment' => $ticket->shipment_id ? Shipment::find($ticket->shipment_id)?->only(['public_id', 'reference', 'status']) : null,
             'messages' => $ticket->messages->map(fn ($m) => ['id' => $m->id, 'side' => $m->author_side, 'internal' => $m->internal, 'body' => $m->body, 'author' => $m->author?->name, 'attachments' => collect($m->attachments ?? [])->map(fn ($a, $i) => ['name' => $a['name'], 'index' => $i])->values(), 'at' => $m->created_at]),
-            'journal' => \App\Models\AuditLog::where('object_type', 'ticket')->where('object_id', $ticket->public_id)->orderBy('id')->get(['action', 'actor_label', 'created_at']),
+            'journal' => AuditLog::where('object_type', 'ticket')->where('object_id', $ticket->public_id)->orderBy('id')->get(['action', 'actor_label', 'created_at']),
             'agents' => $this->agents('tickets.read'),
         ]]);
     }
@@ -185,8 +188,8 @@ class SupportController extends Controller
             if (! $internal) {
                 $ticket->update(['status' => 'pending', 'last_reply_at' => now(), 'agent_read_at' => now()]);
                 Platform::emit('ticket.message', 'ticket', $ticket->public_id, $ticket->company_id);
-                if ($ticket->requester_role === 'customer' && ($u = \App\Models\User::find($ticket->requester_user_id))) {
-                    \App\Support\Tenant::notifyUser($u, 'ticket', 'Nouvelle réponse à '.$ticket->reference, 's:/aide/discussions/'.$ticket->public_id);
+                if ($ticket->requester_role === 'customer' && ($u = User::find($ticket->requester_user_id))) {
+                    Tenant::notifyUser($u, 'ticket', 'Nouvelle réponse à '.$ticket->reference, 's:/aide/discussions/'.$ticket->public_id);
                 }
             }
             Platform::audit($r->user(), $internal ? 'ticket.internal_note' : 'ticket.replied', 'ticket', $ticket->public_id, companyId: $ticket->company_id);
@@ -344,7 +347,7 @@ class SupportController extends Controller
 
     private function channels(): array
     {
-        $cfg = \App\Models\IntegrationConfig::pluck('status', 'key');
+        $cfg = IntegrationConfig::pluck('status', 'key');
 
         return [
             'in_app' => ['label' => 'Notification dans l\'application', 'available' => true],

@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Api\Platform;
 
+use App\Domain\Couriers;
+use App\Domain\Marketplace;
 use App\Http\Controllers\Controller;
 use App\Models\CourierProfile;
 use App\Models\DeliveryRequest;
@@ -35,8 +37,8 @@ class CatalogController extends Controller
         return response()->json(['data' => [
             'vehicles' => VehicleType::orderBy('sort')->orderBy('id')->get()->map(fn ($v) => $this->vehicleRow($v)),
             'rules' => MinPriceRule::orderBy('from_km')->orderBy('id')->get()->map(fn ($x) => $this->ruleRow($x)),
-            'global_min_price_xof' => (int) (\App\Domain\Marketplace::cfg()['min_price_xof'] ?? 0),
-            'doc_types' => \App\Domain\Couriers::DOC_TYPES,
+            'global_min_price_xof' => (int) (Marketplace::cfg()['min_price_xof'] ?? 0),
+            'doc_types' => Couriers::DOC_TYPES,
         ]]);
     }
 

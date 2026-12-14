@@ -8,7 +8,9 @@ use App\Http\Controllers\Controller;
 use App\Models\CodCollection;
 use App\Models\DeliveryCompany;
 use App\Models\MerchantInvoice;
+use App\Models\MerchantOrganization;
 use App\Models\MerchantRelation;
+use App\Models\MerchantTerms;
 use App\Models\PayoutAccount;
 use App\Models\Shipment;
 use App\Models\TenantPayout;
@@ -185,7 +187,7 @@ class FinanceController extends Controller
         $d = $r->validate(['billing_name' => 'required|string|max:160', 'billing_address' => 'required|string|max:255', 'tax_id' => 'nullable|string|max:60', 'billing_email' => 'required|email|max:190',
             'billing_contact' => 'required|string|max:120', 'billing_phone' => ['required', 'regex:/^\+225\d{10}$/'], 'version' => 'required|integer'], ['billing_phone.regex' => 'Format attendu : +225 suivi de 10 chiffres.']);
         $o = DB::transaction(function () use ($r, $d) {
-            $o = \App\Models\MerchantOrganization::whereKey(Merchant::id($r))->lockForUpdate()->first();
+            $o = MerchantOrganization::whereKey(Merchant::id($r))->lockForUpdate()->first();
             if ((int) $o->billing_version !== (int) $d['version']) {
                 throw DomainError::conflict('stale_version', 'Informations modifiées entre-temps : rechargez.');
             }
@@ -224,7 +226,7 @@ class FinanceController extends Controller
 
     private function feeMap(int $mid): array
     {
-        return MerchantRelation::where('merchant_id', $mid)->get()->mapWithKeys(fn ($rel) => [$rel->company_id => (int) \App\Models\MerchantTerms::where(['relation_id' => $rel->id, 'version' => $rel->current_terms_version])->value('cod_fee_bps')])->all();
+        return MerchantRelation::where('merchant_id', $mid)->get()->mapWithKeys(fn ($rel) => [$rel->company_id => (int) MerchantTerms::where(['relation_id' => $rel->id, 'version' => $rel->current_terms_version])->value('cod_fee_bps')])->all();
     }
 
     private function codRow(CodCollection $c, array $fees, array $names): array
@@ -272,7 +274,7 @@ class FinanceController extends Controller
         $mid = Merchant::id($r);
         $names = $this->companies();
         $carriers = MerchantRelation::where('merchant_id', $mid)->get()->map(function ($rel) use ($mid, $names) {
-            $t = \App\Models\MerchantTerms::where(['relation_id' => $rel->id, 'version' => $rel->current_terms_version])->first();
+            $t = MerchantTerms::where(['relation_id' => $rel->id, 'version' => $rel->current_terms_version])->first();
             $avail = -1 * Ledger::balance(TenantFinance::codAvailable($rel->company_id, $mid));
             $eligible = CodCollection::where(['company_id' => $rel->company_id, 'merchant_id' => $mid, 'status' => 'reconciled'])->whereNull('payout_id')->sum('remitted_xof');
             $fee = intdiv((int) $eligible * (int) ($t?->cod_fee_bps ?? 0), 10000);

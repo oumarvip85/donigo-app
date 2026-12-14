@@ -5,12 +5,13 @@ namespace App\Http\Middleware;
 use App\Models\DeliveryCompany;
 use App\Models\Membership;
 use App\Models\User;
-use Laravel\Sanctum\PersonalAccessToken;
+use App\Support\MobileToken;
 use App\Support\Platform;
 use App\Support\Tenant;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Laravel\Sanctum\PersonalAccessToken;
 
 /**
  * Session d'administration tenant (D). Le tenant provient exclusivement du membership choisi à la connexion
@@ -38,7 +39,7 @@ class TenantSession
 
                 return Platform::error('session_expired', 'Session expirée.', 401);
             }
-            \App\Support\MobileToken::slide($token);
+            MobileToken::slide($token);
             Auth::setUser($user);
             $request->setUserResolver(fn () => $user);
         } else {

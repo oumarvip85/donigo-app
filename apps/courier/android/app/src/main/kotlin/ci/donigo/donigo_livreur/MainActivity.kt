@@ -19,6 +19,7 @@ class MainActivity : FlutterActivity() {
     private var pendingOffer: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        CrashLog.install(this)
         super.onCreate(savedInstanceState)
         takeOffer(intent)
         RingService.ensureChannels(this)
@@ -127,6 +128,8 @@ class MainActivity : FlutterActivity() {
                     }
                     result.success(!key.isNullOrBlank())
                 }
+                "lastCrash" -> result.success(CrashLog.take(this@MainActivity)?.let { mapOf("message" to it, "device" to CrashLog.device) })
+                "device" -> result.success(CrashLog.device)
                 "batteryFree" -> {
                     val pm = getSystemService(POWER_SERVICE) as PowerManager
                     result.success(Build.VERSION.SDK_INT < Build.VERSION_CODES.M || pm.isIgnoringBatteryOptimizations(packageName))

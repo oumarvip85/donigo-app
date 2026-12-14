@@ -10,6 +10,7 @@ use App\Support\Tracking;
 use Illuminate\Http\Client\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 
 /** Suivi en direct (cahier navigation) : fixes GPS validés, progression le long du tracé, étapes, droits, diffusion temps réel. */
@@ -246,6 +247,18 @@ class TrackingTest extends TenantTestCase
         $this->as($this->owner)->getJson('/api/v1/platform/tracking/live')->assertJsonPath('summary.last_known', 1)->assertJsonPath('data.0.gps.freshness', 'last_known');
         $this->travel(30)->seconds();
         $this->assertSame('lost', Tracking::board([$s->id])[$s->id]['freshness']);
+    }
+
+    public function test_courier_crash_report_is_stored_without_personal_data(): void
+    {
+        [, $ctok] = $this->assigned();
+        $this->bt($ctok)->postJson('/api/v1/courier/diagnostics', ['kind' => 'nav_crash', 'message' => "java.lang.IllegalStateException: x\n at a.b(c) user test@ex.com +225 07 00 00 00 00", 'app_version' => '129', 'device' => 'Tecno KI7 / Android 14'])->assertOk();
+        $d = DB::table('client_diagnostics')->first();
+        $this->assertSame(['courier', 'nav_crash', '129'], [$d->app, $d->kind, $d->app_version]);
+        $this->assertStringNotContainsString('test@ex.com', $d->message);
+        $this->assertStringNotContainsString('07 00 00', $d->message);
+        $this->bt($ctok)->postJson('/api/v1/courier/diagnostics', ['kind' => 'autre', 'message' => 'x'])->assertStatus(422);
+        $this->artisan('diagnostics:recent')->expectsOutputToContain('nav_crash')->assertSuccessful();
     }
 
     public function test_projection_helpers(): void

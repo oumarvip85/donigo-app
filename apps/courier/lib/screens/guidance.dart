@@ -103,12 +103,18 @@ class _GuidanceScreenState extends State<GuidanceScreen> with WidgetsBindingObse
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState s) {
-    if (s == AppLifecycleState.resumed) _load();
+    if (s == AppLifecycleState.resumed) {
+      if (sdk == true) MissionTracking.navGuard(true);
+      _load();
+    } else if (s == AppLifecycleState.paused) {
+      MissionTracking.navGuard(false); // arrêt par le système en arrière-plan : pas un plantage
+    }
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    MissionTracking.navGuard(false);
     poll?.cancel();
     for (final s in subs) {
       s.cancel();
@@ -143,7 +149,10 @@ class _GuidanceScreenState extends State<GuidanceScreen> with WidgetsBindingObse
         Navigator.of(context).maybePop(); // mission terminée, annulée ou retirée : plus de navigation
         return;
       }
-      sdk ??= await _initSdk();
+      if (sdk == null) {
+        sdk = await _initSdk();
+        if (sdk != true) MissionTracking.navGuard(false); // repli carte DoniGo : rien de risqué en cours
+      }
       if (sdk == true && (before != leg || routedLeg != leg) && view != null) await _route();
       if (mounted) setState(() {});
     } on ApiError catch (e) {
@@ -156,6 +165,7 @@ class _GuidanceScreenState extends State<GuidanceScreen> with WidgetsBindingObse
   /// Session du SDK : conditions Google acceptées par le livreur, autorisation de position, puis initialisation.
   Future<bool> _initSdk() async {
     if (!await MissionTracking.navAvailable()) return false;
+    await MissionTracking.navGuard(true); // un arrêt brutal à partir d'ici désactive la navigation Google sur ce téléphone
     try {
       var p = await Geolocator.checkPermission();
       if (p == LocationPermission.denied) p = await Geolocator.requestPermission();
@@ -194,6 +204,7 @@ class _GuidanceScreenState extends State<GuidanceScreen> with WidgetsBindingObse
         ..add(gn.GoogleMapsNavigator.setOnReroutingListener(() => mounted ? toast(context, 'Nouvel itinéraire calculé.') : null));
       return true;
     } on PlatformException catch (e) {
+      MissionTracking.navGuard(false);
       sdkIssue = 'Navigation Google indisponible (${e.code}) : carte DoniGo.';
       return false;
     } catch (e) {

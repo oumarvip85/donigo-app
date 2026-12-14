@@ -4,6 +4,7 @@ namespace App\Http\Middleware;
 
 use App\Models\Membership;
 use App\Models\MerchantOrganization;
+use App\Support\MobileToken;
 use App\Support\Platform;
 use Closure;
 use Illuminate\Http\Request;
@@ -30,7 +31,7 @@ class MerchantSession
 
             return Platform::error('session_expired', 'Session expirée.', 401);
         }
-        \App\Support\MobileToken::slide($token);
+        MobileToken::slide($token);
         $orgAbility = collect($token->abilities)->first(fn ($a) => str_starts_with($a, 'merchant:'));
         if ($mode === 'onboarding') {
             if (! $orgAbility && ! $token->can('onboarding')) {

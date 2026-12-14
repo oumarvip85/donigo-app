@@ -14,6 +14,8 @@ use App\Support\DomainError;
 use App\Support\Platform;
 use App\Support\Rbac;
 use App\Support\Tenant;
+use App\Support\Vehicles;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
@@ -246,7 +248,7 @@ class TeamController extends TenantController
             ->when($r->action, fn ($q, $a) => $q->where('action', 'like', $a.'%'))->when($r->actor, fn ($q, $a) => $q->where('actor_label', 'like', "%$a%"))
             ->when($r->object, fn ($q, $o) => $q->where(fn ($w) => $w->where('object_type', $o)->orWhere('object_id', 'like', "%$o%")))
             ->when($r->outcome, fn ($q, $o) => $q->where('outcome', $o))
-            ->when($r->from, fn ($q, $f) => $q->where('created_at', '>=', $f))->when($r->to, fn ($q, $t) => $q->where('created_at', '<=', \Carbon\Carbon::parse($t)->endOfDay()))->orderByDesc('id');
+            ->when($r->from, fn ($q, $f) => $q->where('created_at', '>=', $f))->when($r->to, fn ($q, $t) => $q->where('created_at', '<=', Carbon::parse($t)->endOfDay()))->orderByDesc('id');
         if ($r->query('format') === 'csv') {
             return $this->csv($r, 'journal.csv', ['Date', 'Acteur', 'Rôle', 'Action', 'Objet', 'Référence', 'Résultat', 'Motif', 'Corrélation'],
                 $q->cursor()->map(fn ($a) => [$a->created_at, $a->actor_label, $a->actor_role, $a->action, $a->object_type, $a->object_id, $a->outcome, $a->reason, $a->correlation_id]), 'audit.exported');
@@ -273,7 +275,7 @@ class TeamController extends TenantController
             'hours' => collect(['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'])->flatMap(fn ($k) => ["$k.closed" => 'required|boolean', "$k.open" => "nullable|required_if:$k.closed,false|date_format:H:i", "$k.close" => "nullable|required_if:$k.closed,false|date_format:H:i|after:$k.open"])->all(),
             'dispatch' => ['max_active_per_courier' => 'required|integer|min:1|max:20', 'gps_stale_minutes' => 'required|integer|min:1|max:120', 'late_after_minutes' => 'required|integer|min:0|max:1440', 'require_available' => 'required|boolean', 'claim_due_hours' => 'required|integer|min:1|max:720'],
             'courier_pay' => ['mode' => 'required|in:none,fixed,percent', 'value' => 'required|integer|min:0|max:100000000'],
-            'courier_requirements' => collect(\App\Support\Vehicles::allCodes())->flatMap(fn ($k) => [$k => 'sometimes|array|min:1', "$k.*" => 'in:identity,license,insurance,vehicle,selfie'])->all(),
+            'courier_requirements' => collect(Vehicles::allCodes())->flatMap(fn ($k) => [$k => 'sometimes|array|min:1', "$k.*" => 'in:identity,license,insurance,vehicle,selfie'])->all(),
             'proof' => ['delivery' => 'required|array|min:1', 'delivery.*' => 'in:photo,otp,signature'],
             'notifications' => ['inapp_incident' => 'required|boolean', 'inapp_claim' => 'required|boolean', 'inapp_ticket' => 'required|boolean', 'email_incident' => 'required|boolean'],
             'security' => ['session_minutes' => 'required|integer|min:15|max:1440'],

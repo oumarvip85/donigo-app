@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\Platform;
 
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
+use App\Models\DeliveryCompany;
 use App\Models\IntegrationConfig;
 use App\Models\Invitation;
 use App\Models\Membership;
@@ -17,14 +18,18 @@ use App\Models\SystemIncident;
 use App\Models\User;
 use App\Support\DomainError;
 use App\Support\Health;
+use App\Support\Integrations;
 use App\Support\Platform;
 use App\Support\Settings;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 /** S10 équipe, S11 journal, S12 système, S13 paramètres, S22 gabarits, S23 promotions. */
 class ConfigController extends Controller
@@ -170,7 +175,7 @@ class ConfigController extends Controller
             ->when($r->object, fn ($q, $o) => $q->where('object_type', $o))
             ->when($r->outcome, fn ($q, $o) => $q->where('outcome', $o))
             ->when($r->from, fn ($q, $f) => $q->where('created_at', '>=', $f))
-            ->when($r->to, fn ($q, $t) => $q->where('created_at', '<=', \Carbon\Carbon::parse($t)->endOfDay()));
+            ->when($r->to, fn ($q, $t) => $q->where('created_at', '<=', Carbon::parse($t)->endOfDay()));
         if ($r->query('format') === 'csv') {
             abort_unless($r->user()->hasPlatformPermission('exports.create'), 403);
             Platform::audit($r->user(), 'audit.exported', 'audit', null, after: $r->query());
@@ -277,20 +282,20 @@ class ConfigController extends Controller
     public function updateIntegration(Request $r, string $key)
     {
         $int = IntegrationConfig::where('key', $key)->firstOrFail();
-        abort_unless(isset(\App\Support\Integrations::CATALOG[$key]), 404);
+        abort_unless(isset(Integrations::CATALOG[$key]), 404);
         $d = $r->validate(['action' => 'required|in:save,test,disable', 'password' => 'required_if:action,save|nullable|string|max:200', 'provider' => 'nullable|string|max:40', 'mode' => 'nullable|in:test,live',
             'public' => 'nullable|array', 'public.*' => 'nullable|string|max:200', 'secret' => 'nullable|array', 'secret.*' => 'nullable|string|max:8000', 'clear' => 'nullable|array', 'clear.*' => 'string|max:40']);
         $before = ['provider' => $int->provider, 'mode' => $int->mode, 'status' => $int->status];
         if ($d['action'] === 'save') {
             // ré-authentification : la saisie de secrets exige le mot de passe du compte
-            if (! \Illuminate\Support\Facades\Hash::check((string) $d['password'], (string) $r->user()->password)) {
-                throw \Illuminate\Validation\ValidationException::withMessages(['password' => 'Mot de passe incorrect.']);
+            if (! Hash::check((string) $d['password'], (string) $r->user()->password)) {
+                throw ValidationException::withMessages(['password' => 'Mot de passe incorrect.']);
             }
-            \App\Support\Integrations::apply($int, $d, $r->user()->id);
+            Integrations::apply($int, $d, $r->user()->id);
         } elseif ($d['action'] === 'disable') {
             $int->status = $int->secret || $key === 'mail' ? 'configured' : 'not_configured';
         } else {
-            [$ok, $msg] = \App\Support\Integrations::test($int);
+            [$ok, $msg] = Integrations::test($int);
             $int->last_test_at = now();
             $int->last_test_result = mb_substr($msg, 0, 250);
             $int->status = $ok ? 'active' : ($int->status === 'active' ? 'configured' : $int->status);
@@ -305,9 +310,9 @@ class ConfigController extends Controller
 
     private function integrations(): array
     {
-        $order = array_keys(\App\Support\Integrations::CATALOG);
+        $order = array_keys(Integrations::CATALOG);
 
-        return IntegrationConfig::whereIn('key', $order)->get()->sortBy(fn ($i) => array_search($i->key, $order, true))->map(fn ($i) => \App\Support\Integrations::row($i))->values()->all();
+        return IntegrationConfig::whereIn('key', $order)->get()->sortBy(fn ($i) => array_search($i->key, $order, true))->map(fn ($i) => Integrations::row($i))->values()->all();
     }
 
     // ---------------- S22 ----------------
@@ -380,7 +385,7 @@ class ConfigController extends Controller
         if ($promotion && $promotion->used_count > 0 && ($promotion->type !== $d['type'] || $promotion->code !== $d['code'])) {
             throw DomainError::rule('already_used', 'Code déjà utilisé : type et code ne peuvent plus changer.');
         }
-        $data = ['code' => $d['code'], 'company_id' => ! empty($d['company_id']) ? \App\Models\DeliveryCompany::where('public_id', $d['company_id'])->value('id') ?? throw ValidationHelper::fail('company_id', 'Partenaire inconnu.') : null,
+        $data = ['code' => $d['code'], 'company_id' => ! empty($d['company_id']) ? DeliveryCompany::where('public_id', $d['company_id'])->value('id') ?? throw ValidationHelper::fail('company_id', 'Partenaire inconnu.') : null,
             'type' => $d['type'], 'value' => $d['type'] === 'percent' ? (int) round($d['value'] * 100) : (int) $d['value'], 'max_discount_xof' => $d['max_discount_xof'] ?? null,
             'min_order_xof' => $d['min_order_xof'] ?? null, 'starts_at' => $d['starts_at'], 'ends_at' => $d['ends_at'] ?? null, 'max_uses' => $d['max_uses'] ?? null,
             'per_user_limit' => $d['per_user_limit'] ?? null, 'priority' => $d['priority'] ?? 100];

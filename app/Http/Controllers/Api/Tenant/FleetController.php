@@ -11,6 +11,7 @@ use App\Models\CourierAffiliation;
 use App\Models\CourierDecision;
 use App\Models\CourierDocument;
 use App\Models\CourierProfile;
+use App\Models\ParcelTemplate;
 use App\Models\Review;
 use App\Models\ServiceArea;
 use App\Models\ServiceLevel;
@@ -22,6 +23,7 @@ use App\Models\User;
 use App\Support\DomainError;
 use App\Support\Platform;
 use App\Support\Tenant;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -263,7 +265,7 @@ class FleetController extends TenantController
 
         return response()->json(['area' => ['id' => $a->public_id, 'name' => $a->name], 'service' => ['id' => $l->public_id, 'name' => $l->name, 'code' => $l->code],
             'effective' => $eff, 'versions' => $versions->map(fn ($v) => $v->only(['version', 'base_xof', 'per_km_xof', 'included_km', 'weight_threshold_g', 'per_kg_xof', 'urgency_xof', 'minimum_xof', 'effective_at', 'note', 'created_at']) + ['by' => User::whereKey($v->created_by)->value('name'), 'effective' => $eff?->id === $v->id]),
-            'maps_configured' => Pricing::mapsAvailable(), 'templates' => \App\Models\ParcelTemplate::where('active', true)->orderBy('sort')->get(['code', 'name', 'max_weight_g', 'surcharge_xof'])]);
+            'maps_configured' => Pricing::mapsAvailable(), 'templates' => ParcelTemplate::where('active', true)->orderBy('sort')->get(['code', 'name', 'max_weight_g', 'surcharge_xof'])]);
     }
 
     private function tariffRules(): array
@@ -297,7 +299,7 @@ class FleetController extends TenantController
             $t = Tariff::whereKey($t->id)->lockForUpdate()->first();
             $next = (int) TariffVersion::where('tariff_id', $t->id)->max('version') + 1;
 
-            return TariffVersion::create(array_intersect_key($d, $this->tariffRules()) + ['tariff_id' => $t->id, 'version' => $next, 'effective_at' => \Carbon\Carbon::parse($d['effective_at']), 'note' => $d['note'] ?? null, 'created_by' => $r->user()->id, 'created_at' => now()]);
+            return TariffVersion::create(array_intersect_key($d, $this->tariffRules()) + ['tariff_id' => $t->id, 'version' => $next, 'effective_at' => Carbon::parse($d['effective_at']), 'note' => $d['note'] ?? null, 'created_by' => $r->user()->id, 'created_at' => now()]);
         });
         Platform::emit('tariff.published', 'tariff', $a->public_id.':'.$l->public_id, $cid, ['version' => $v->version]);
         Tenant::audit($r, 'tariff.published', 'tariff', $a->name.' / '.$l->name, after: $v->only(array_keys($this->tariffRules())) + ['version' => $v->version, 'effective_at' => $v->effective_at->toIso8601String()]);

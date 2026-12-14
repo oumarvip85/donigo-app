@@ -315,21 +315,27 @@ class _LiveTrackingScreenState extends State<LiveTrackingScreen> with TickerProv
                   : const CircularProgressIndicator(color: C.primary),
             )
           : Stack(
+              fit: StackFit.expand, // carte plein écran (sinon la pile prend la hauteur de la barre du haut)
               children: [
                 Positioned.fill(child: _map(s)),
-                SafeArea(
-                  child: Padding(
-                    padding: const EdgeInsets.all(8),
-                    child: Row(
-                      children: [
-                        _round(Icons.arrow_back, 'Retour', () => Navigator.of(context).maybePop()),
-                        const Spacer(),
-                        _round(Icons.my_location, 'Recentrer sur le livreur', () {
-                          _follow = true;
-                          _fittedLeg = null;
-                          _frame();
-                        }),
-                      ],
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  child: SafeArea(
+                    child: Padding(
+                      padding: const EdgeInsets.all(8),
+                      child: Row(
+                        children: [
+                          _round(Icons.arrow_back, 'Retour', () => Navigator.of(context).maybePop()),
+                          const Spacer(),
+                          _round(Icons.my_location, 'Recentrer sur le livreur', () {
+                            _follow = true;
+                            _fittedLeg = null;
+                            _frame();
+                          }),
+                        ],
+                      ),
                     ),
                   ),
                 ),

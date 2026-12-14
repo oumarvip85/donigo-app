@@ -6,19 +6,26 @@ use App\Models\Assignment;
 use App\Models\CourierProfile;
 use App\Models\DeliveryCompany;
 use App\Models\DeliveryRequest;
+use App\Models\DeviceToken;
 use App\Models\IntegrationConfig;
 use App\Models\RequestOffer;
 use App\Models\Shipment;
 use App\Models\User;
 use App\Support\DomainError;
+use App\Support\Geo;
 use App\Support\Ledger;
+use App\Support\OfferPush;
 use App\Support\Platform;
 use App\Support\Settings;
 use App\Support\Tenant;
+use App\Support\Vehicles;
+use Carbon\Carbon;
 use Illuminate\Support\Facades\Cache;
-use App\Support\OfferPush;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Str;
 
 /**
  * Place de marché (D26, D49) : l'expéditeur propose un prix, la demande est diffusée d'un coup à tous les livreurs
@@ -67,7 +74,7 @@ class Marketplace
 
         return Cache::remember($k, 1800, function () use ($fLat, $fLng, $tLat, $tLng) {
             try {
-                $r = \App\Support\Geo::route($fLat, $fLng, $tLat, $tLng);
+                $r = Geo::route($fLat, $fLng, $tLat, $tLng);
                 if (($r['distance_m'] ?? 0) > 0) {
                     return ['distance_m' => (int) $r['distance_m'], 'source' => 'road'];
                 }
@@ -87,7 +94,7 @@ class Marketplace
             return $min;
         }
 
-        return max($min, (int) (\App\Support\Vehicles::minPrice($distanceM, $vehicle) ?? 0));
+        return max($min, (int) (Vehicles::minPrice($distanceM, $vehicle) ?? 0));
     }
 
     public static function quote(?float $fLat, ?float $fLng, ?float $tLat, ?float $tLng, ?string $vehicle = null): array
@@ -121,7 +128,7 @@ class Marketplace
         if ($d['payment_mode'] === 'prepaid' && ! IntegrationConfig::where('key', 'payments.aggregator')->where('status', 'active')->exists()) {
             throw DomainError::rule('payment_unavailable', 'Le paiement avant expédition n\'est pas encore disponible : choisissez un paiement en espèces.');
         }
-        $scheduled = ($d['scheduled_at'] ?? null) ? \Carbon\Carbon::parse($d['scheduled_at']) : null;
+        $scheduled = ($d['scheduled_at'] ?? null) ? Carbon::parse($d['scheduled_at']) : null;
         if ($scheduled && $scheduled->lt(now()->addMinutes((int) $cfg['booking_min_minutes']))) {
             throw DomainError::rule('too_soon', 'Une livraison programmée doit être prévue au moins '.$cfg['booking_min_minutes'].' minutes à l\'avance.');
         }
@@ -209,9 +216,9 @@ class Marketplace
         $rows = $q->get();
         $userIds = $rows->pluck('user_id')->all();
         // session mobile livreur encore valide (jamais de notification à un compte déconnecté)
-        $signedIn = DB::table('personal_access_tokens')->where('tokenable_type', \App\Models\User::class)->whereIn('tokenable_id', $userIds)
+        $signedIn = DB::table('personal_access_tokens')->where('tokenable_type', User::class)->whereIn('tokenable_id', $userIds)
             ->where('name', 'like', 'l:%')->where(fn ($w) => $w->whereNull('expires_at')->orWhere('expires_at', '>', now()))->pluck('tokenable_id')->flip();
-        $withDevice = \App\Models\DeviceToken::whereIn('user_id', $userIds)->where('app', 'courier')->pluck('user_id')->flip();
+        $withDevice = DeviceToken::whereIn('user_id', $userIds)->where('app', 'courier')->pluck('user_id')->flip();
         $pickup = self::zoneKey($r->pickup_commune);
         $radius = (float) $cfg['max_radius_km'] * 1000;
         $out = [];
@@ -245,7 +252,7 @@ class Marketplace
     /** Commune normalisée pour comparer zones et adresses (« Port-Bouët » = « port bouet »). */
     public static function zoneKey(?string $z): string
     {
-        return trim(preg_replace('/[^a-z0-9]+/', ' ', strtolower(\Illuminate\Support\Str::ascii((string) $z))));
+        return trim(preg_replace('/[^a-z0-9]+/', ' ', strtolower(Str::ascii((string) $z))));
     }
 
     /** Zones de travail déclarées par le livreur (et sa zone principale historique). */
@@ -468,7 +475,7 @@ class Marketplace
                 'parcel' => ['size' => $r->parcel_size, 'fragile' => $r->fragile, 'description' => $r->parcel_description],
                 'pickup_notes' => $r->pickup_notes, 'dropoff_notes' => $r->dropoff_notes, 'proof_policy' => $r->delivery_code ? ['photo', 'otp'] : ['photo'], 'scheduled_at' => $r->scheduled_at?->toIso8601String(),
                 'content_category' => $r->content_category, 'declared_value_xof' => $r->declared_value_xof],
-            'delivery_otp_hash' => $r->delivery_code ? \Illuminate\Support\Facades\Hash::make(\Illuminate\Support\Facades\Crypt::decryptString($r->delivery_code)) : null,
+            'delivery_otp_hash' => $r->delivery_code ? Hash::make(Crypt::decryptString($r->delivery_code)) : null,
         ]);
         ShipmentFlow::event($s, 'created', null, 'ASSIGNED', 'courier', $c->id, 'Demande '.$r->reference.' acceptée à '.$price.' F CFA');
         Assignment::create(['shipment_id' => $s->id, 'company_id' => $c->company_id, 'courier_id' => $c->id, 'kind' => 'delivery', 'status' => 'active', 'active_shipment_id' => $s->id,

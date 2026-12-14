@@ -4,30 +4,35 @@ namespace App\Http\Controllers\Api\Merchant;
 
 use App\Domain\MerchantShipping as MS;
 use App\Domain\Pricing;
-use App\Domain\ShipmentFlow;
 use App\Http\Controllers\Api\Platform\NetworkController;
 use App\Http\Controllers\Controller;
 use App\Models\BatchLine;
 use App\Models\CodCollection;
 use App\Models\CourierPosition;
+use App\Models\CourierProfile;
 use App\Models\DeliveryCompany;
 use App\Models\Incident;
 use App\Models\ParcelTemplate;
 use App\Models\Proof;
 use App\Models\Quote;
+use App\Models\ServiceArea;
 use App\Models\ServiceLevel;
 use App\Models\Shipment;
 use App\Models\ShipmentBatch;
 use App\Models\ShipmentDraft;
 use App\Models\ShipmentEvent;
+use App\Models\Ticket;
 use App\Support\DomainError;
 use App\Support\Merchant;
 use App\Support\PdfDoc;
 use App\Support\Platform;
+use BaconQrCode\Common\ErrorCorrectionLevel;
+use BaconQrCode\Encoder\Encoder;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 
 /** B02–B11, B20, B21 : tableau de bord, lots, colis, étiquettes, envoi unitaire. Données de l'organisation uniquement. */
 class ShipController extends Controller
@@ -83,7 +88,7 @@ class ShipController extends Controller
             $cid = DeliveryCompany::where('public_id', $c['id'])->value('id');
             $c['services'] = ServiceLevel::where(['company_id' => $cid, 'active' => true])->get(['code', 'name', 'delay_minutes', 'max_weight_g'])
                 ->filter(fn ($s) => ! $c['terms']['services'] || in_array($s->code, $c['terms']['services'], true))->values();
-            $c['communes'] = \App\Models\ServiceArea::where(['company_id' => $cid, 'active' => true])->orderBy('commune')->pluck('commune')->unique()->values();
+            $c['communes'] = ServiceArea::where(['company_id' => $cid, 'active' => true])->orderBy('commune')->pluck('commune')->unique()->values();
             $out[] = $c;
         }
 
@@ -320,7 +325,7 @@ class ShipController extends Controller
     public function show(Request $r, string $id)
     {
         $s = $this->mine($r)->where('public_id', $id)->firstOrFail();
-        $courier = $s->courier_id ? \App\Models\CourierProfile::with('user:id,name')->find($s->courier_id) : null;
+        $courier = $s->courier_id ? CourierProfile::with('user:id,name')->find($s->courier_id) : null;
         $pos = $courier && in_array($s->status, self::IN_TRANSIT, true) ? CourierPosition::where('courier_id', $courier->id)->latest('recorded_at')->first() : null;
         $cod = CodCollection::where('shipment_id', $s->id)->first();
 
@@ -334,7 +339,7 @@ class ShipController extends Controller
                 'note' => in_array($e->type, ['cancelled', 'failed_attempt', 'rescheduled', 'incident'], true) ? $e->note : null]),
             'proofs' => Proof::where('shipment_id', $s->id)->whereNotNull('path')->get()->map(fn ($p) => ['id' => $p->public_id, 'stage' => $p->stage, 'type' => $p->type, 'at' => $p->created_at]),
             'incidents' => Incident::where('shipment_id', $s->id)->latest('id')->get()->map(fn ($i) => ['type' => $i->type, 'status' => $i->status, 'at' => $i->created_at]),
-            'ticket' => \App\Models\Ticket::where(['shipment_id' => $s->id, 'merchant_id' => Merchant::id($r)])->latest('id')->value('public_id'),
+            'ticket' => Ticket::where(['shipment_id' => $s->id, 'merchant_id' => Merchant::id($r)])->latest('id')->value('public_id'),
         ]]);
     }
 
@@ -359,13 +364,14 @@ class ShipController extends Controller
         $labels = $rows->map(fn ($s) => ['s' => $s, 'qr' => self::qrMatrix($s->label_code), 'carrier' => DeliveryCompany::whereKey($s->company_id)->value('trade_name'),
             'template' => $s->parcel_template_id ? ParcelTemplate::whereKey($s->parcel_template_id)->value('name') : null]);
         Merchant::audit($r, 'labels.generated', 'shipment', null, after: ['count' => $rows->count()]);
+
         return PdfDoc::download('pdf.labels', ['labels' => $labels, 'org' => $org], 'etiquettes-'.now()->format('Ymd-His').'.pdf', [0, 0, 288, 432]);
     }
 
     /** Matrice QR du code opaque (aucune donnée personnelle encodée). */
     public static function qrMatrix(string $code): array
     {
-        $m = \BaconQrCode\Encoder\Encoder::encode($code, \BaconQrCode\Common\ErrorCorrectionLevel::M(), 'ISO-8859-1')->getMatrix();
+        $m = Encoder::encode($code, ErrorCorrectionLevel::M(), 'ISO-8859-1')->getMatrix();
         $out = [];
         for ($y = 0; $y < $m->getHeight(); $y++) {
             $row = [];
@@ -396,7 +402,7 @@ class ShipController extends Controller
             $e['pickup_commune'] = 'Commune de collecte hors couverture.';
         }
         if ($e) {
-            throw \Illuminate\Validation\ValidationException::withMessages($e);
+            throw ValidationException::withMessages($e);
         }
 
         return [$rel, $terms, $d];

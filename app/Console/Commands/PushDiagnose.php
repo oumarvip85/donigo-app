@@ -7,6 +7,7 @@ use App\Models\DeliveryRequest;
 use App\Models\DeviceToken;
 use App\Models\PushAttempt;
 use App\Models\RequestOffer;
+use App\Support\Push;
 use Illuminate\Console\Command;
 
 /**
@@ -22,7 +23,7 @@ class PushDiagnose extends Command
 
     public function handle(): int
     {
-        $this->line('push_enabled='.(\App\Support\Push::enabled() ? 'oui' : 'non').' maintenant='.now()->toDateTimeString());
+        $this->line('push_enabled='.(Push::enabled() ? 'oui' : 'non').' maintenant='.now()->toDateTimeString());
         $this->line('statuts 24 h : '.json_encode(PushAttempt::where('created_at', '>=', now()->subDay())->selectRaw('kind, status, count(*) n')->groupBy('kind', 'status')->get()->map(fn ($r) => "$r->kind/$r->status=$r->n")->all()));
         $label = fn (?CourierProfile $c) => $c ? 'L'.$c->id.' '.collect(explode(' ', (string) $c->user?->name))->filter()->map(fn ($w) => mb_substr($w, 0, 1))->join('') : '?';
 

@@ -7,6 +7,7 @@ use App\Models\CourierProfile;
 use App\Models\CustomerProfile;
 use App\Models\DeliveryCompany;
 use App\Models\Dispute;
+use App\Models\InboxNotification;
 use App\Models\MerchantOrganization;
 use App\Models\PayoutBatch;
 use App\Models\Shipment;
@@ -14,6 +15,7 @@ use App\Models\Ticket;
 use App\Support\DomainError;
 use App\Support\Ledger;
 use App\Support\Platform;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -182,7 +184,7 @@ class NetworkController extends Controller
             ->when($r->owner_type, fn ($q, $t) => $q->where('owner_type', $t))
             ->when($r->owner, fn ($q, $o) => $q->where('owner_type', $r->owner_type)->where('owner_id', $r->owner_type === 'customer' ? CustomerProfile::whereHas('user', fn ($w) => $w->where('public_id', $o))->value('id') : MerchantOrganization::where('public_id', $o)->value('id')))
             ->when($r->from, fn ($q, $f) => $q->where('created_at', '>=', $f))
-            ->when($r->to, fn ($q, $t) => $q->where('created_at', '<=', \Carbon\Carbon::parse($t)->endOfDay()));
+            ->when($r->to, fn ($q, $t) => $q->where('created_at', '<=', Carbon::parse($t)->endOfDay()));
         if ($r->query('format') === 'csv') {
             abort_unless($r->user()->hasPlatformPermission('exports.create'), 403);
             Platform::audit($r->user(), 'shipments.exported', 'shipment', null, after: $r->query());
@@ -223,14 +225,14 @@ class NetworkController extends Controller
     // ---------------- Notifications (cloche) ----------------
     public function notifications(Request $r)
     {
-        $q = \App\Models\InboxNotification::where('user_id', $r->user()->id);
+        $q = InboxNotification::where('user_id', $r->user()->id);
 
         return response()->json(['unread' => (clone $q)->whereNull('read_at')->count(), 'data' => $q->latest('id')->limit(30)->get(['id', 'type', 'title', 'body', 'link', 'read_at', 'created_at'])]);
     }
 
     public function readNotifications(Request $r)
     {
-        \App\Models\InboxNotification::where('user_id', $r->user()->id)->whereNull('read_at')->when($r->id, fn ($q, $id) => $q->whereKey($id))->update(['read_at' => now()]);
+        InboxNotification::where('user_id', $r->user()->id)->whereNull('read_at')->when($r->id, fn ($q, $id) => $q->whereKey($id))->update(['read_at' => now()]);
 
         return response()->json(['ok' => true]);
     }

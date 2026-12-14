@@ -7,6 +7,7 @@ use App\Models\CompanyDocument;
 use App\Models\DeliveryCompany;
 use App\Models\Invitation;
 use App\Models\Membership;
+use App\Models\PayoutBatch;
 use App\Models\PlanVersion;
 use App\Models\Role;
 use App\Models\Shipment;
@@ -17,6 +18,7 @@ use App\Support\Ledger;
 use App\Support\Platform;
 use App\Support\Rbac;
 use App\Support\Settings;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
@@ -248,7 +250,7 @@ class PartnerController extends Controller
         if ($company->version !== (int) $data['version']) {
             throw DomainError::conflict('version_conflict', 'Le dossier a changé. Rechargez-le.');
         }
-        $effective = \Carbon\Carbon::parse($data['effective_at']);
+        $effective = Carbon::parse($data['effective_at']);
         $suspension = ['reason' => $data['reason'], 'effective_at' => $effective->toIso8601String(), 'duration_days' => $data['duration_days'] ?? null,
             'continuity_plan' => $data['continuity_plan'], 'notify' => (bool) ($data['notify'] ?? false), 'by' => $r->user()->public_id,
             'until' => isset($data['duration_days']) ? $effective->copy()->addDays($data['duration_days'])->toIso8601String() : null];
@@ -298,7 +300,9 @@ class PartnerController extends Controller
             $c->save();
             $c->decisions()->create(['decision' => $kind, 'reason' => $reason, 'checklist' => $checklist, 'actor_id' => $r->user()->id]);
             Platform::audit($r->user(), 'partner.'.$kind, 'delivery_company', $c->public_id, $before, ['status' => $to], $reason, $c->id);
-            Platform::emit(match ($to) { 'approved' => $kind === 'approved' ? 'company.approved' : 'company.reactivated', 'suspended' => 'company.suspended', default => 'company.'.$to }, 'delivery_company', $c->public_id, $c->id, ['status' => $to]);
+            Platform::emit(match ($to) {
+                'approved' => $kind === 'approved' ? 'company.approved' : 'company.reactivated', 'suspended' => 'company.suspended', default => 'company.'.$to
+            }, 'delivery_company', $c->public_id, $c->id, ['status' => $to]);
         });
     }
 
@@ -422,7 +426,7 @@ class PartnerController extends Controller
             $finance = [
                 'available_xof' => Ledger::companyAvailable($c->id),
                 'reserved_xof' => Ledger::companyReservedAmount($c->id),
-                'batches' => $c->id ? \App\Models\PayoutBatch::where('company_id', $c->id)->latest()->limit(10)->get(['public_id', 'reference', 'net_xof', 'status', 'created_at']) : [],
+                'batches' => $c->id ? PayoutBatch::where('company_id', $c->id)->latest()->limit(10)->get(['public_id', 'reference', 'net_xof', 'status', 'created_at']) : [],
             ];
         }
 

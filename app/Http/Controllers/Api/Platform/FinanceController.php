@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\Platform;
 
 use App\Http\Controllers\Controller;
+use App\Models\AuditLog;
 use App\Models\DeliveryCompany;
 use App\Models\Invoice;
 use App\Models\LedgerEntry;
@@ -10,13 +11,14 @@ use App\Models\PayoutBatch;
 use App\Models\Plan;
 use App\Models\PlanVersion;
 use App\Models\ReconciliationRecord;
+use App\Models\User;
 use App\Support\DomainError;
 use App\Support\Ledger;
 use App\Support\Platform;
 use App\Support\Settings;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 
 /** S05, S06, S20, S21, S25 — offres, factures, reversements, rapprochement. */
 class FinanceController extends Controller
@@ -179,13 +181,13 @@ class FinanceController extends Controller
         $entries = LedgerEntry::where('reference', $batch->reference)->with('postings.account')->orderBy('id')->get();
 
         return response()->json(['data' => $this->batch($batch) + [
-            'prepared_by' => optional(\App\Models\User::find($batch->prepared_by))->name,
-            'approved_by' => optional(\App\Models\User::find($batch->approved_by))->name,
-            'confirmed_by' => optional(\App\Models\User::find($batch->confirmed_by))->name,
+            'prepared_by' => optional(User::find($batch->prepared_by))->name,
+            'approved_by' => optional(User::find($batch->approved_by))->name,
+            'confirmed_by' => optional(User::find($batch->confirmed_by))->name,
             'proof_reference' => $batch->proof_reference, 'cancel_reason' => $batch->cancel_reason,
             'anomalies' => $this->hasDiscrepancy($batch->company_id) ? ['Écart de rapprochement ouvert pour ce partenaire.'] : [],
             'entries' => $entries->map(fn ($e) => ['type' => $e->type, 'memo' => $e->memo, 'at' => $e->occurred_at, 'postings' => $e->postings->map(fn ($p) => ['account' => $p->account->code, 'amount' => (int) $p->amount])]),
-            'journal' => \App\Models\AuditLog::where('object_type', 'payout_batch')->where('object_id', $batch->public_id)->orderBy('id')->get(['action', 'actor_label', 'reason', 'created_at']),
+            'journal' => AuditLog::where('object_type', 'payout_batch')->where('object_id', $batch->public_id)->orderBy('id')->get(['action', 'actor_label', 'reason', 'created_at']),
         ]]);
     }
 
@@ -261,7 +263,7 @@ class FinanceController extends Controller
             ->when($r->status, fn ($q, $s) => $q->where('status', $s))
             ->when($r->company, fn ($q, $c) => $q->whereHas('company', fn ($w) => $w->where('public_id', $c)))
             ->when($r->from, fn ($q, $f) => $q->where('created_at', '>=', $f))
-            ->when($r->to, fn ($q, $t) => $q->where('created_at', '<=', \Carbon\Carbon::parse($t)->endOfDay()));
+            ->when($r->to, fn ($q, $t) => $q->where('created_at', '<=', Carbon::parse($t)->endOfDay()));
         if ($r->query('format') === 'csv') {
             abort_unless($r->user()->hasPlatformPermission('exports.create'), 403);
 
@@ -289,7 +291,7 @@ class FinanceController extends Controller
 
         return response()->json(['data' => $this->rec($record) + ['note' => $record->note,
             'entries' => $entries->map(fn ($e) => ['type' => $e->type, 'memo' => $e->memo, 'at' => $e->occurred_at, 'postings' => $e->postings->map(fn ($p) => ['account' => $p->account->code, 'amount' => (int) $p->amount])]),
-            'journal' => \App\Models\AuditLog::where('object_type', 'reconciliation')->where('object_id', $record->public_id)->orderBy('id')->get(['action', 'actor_label', 'reason', 'created_at'])]]);
+            'journal' => AuditLog::where('object_type', 'reconciliation')->where('object_id', $record->public_id)->orderBy('id')->get(['action', 'actor_label', 'reason', 'created_at'])]]);
     }
 
     public function reconcile(Request $r, ReconciliationRecord $record)

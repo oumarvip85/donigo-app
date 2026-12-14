@@ -72,6 +72,7 @@ class MissionTrackingService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        CrashLog.install(this)
         if (intent?.action == STOP) {
             stopAll()
             return START_NOT_STICKY

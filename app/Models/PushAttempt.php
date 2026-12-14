@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /** Envoi push d'une offre (ou d'un test) vers une installation : statut FCM, jamais une preuve de réception. */
 class PushAttempt extends Model
@@ -14,12 +15,12 @@ class PushAttempt extends Model
         return ['next_attempt_at' => 'datetime', 'expires_at' => 'datetime', 'send_started_at' => 'datetime', 'fcm_accepted_at' => 'datetime', 'opened_at' => 'datetime', 'received_at' => 'datetime', 'rang_at' => 'datetime'];
     }
 
-    public function token(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    public function token(): BelongsTo
     {
         return $this->belongsTo(DeviceToken::class, 'device_token_id');
     }
 
-    public function offer(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    public function offer(): BelongsTo
     {
         return $this->belongsTo(RequestOffer::class, 'request_offer_id');
     }

@@ -4,9 +4,12 @@ namespace App\Http\Controllers\Api\Merchant;
 
 use App\Http\Controllers\Api\Tenant\TeamController as TenantTeam;
 use App\Http\Controllers\Controller;
+use App\Models\DeliveryCompany;
 use App\Models\Invitation;
 use App\Models\Membership;
+use App\Models\MerchantRelation;
 use App\Models\Role;
+use App\Models\Shipment;
 use App\Models\Ticket;
 use App\Models\TicketMessage;
 use App\Models\User;
@@ -18,6 +21,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 /** B12 équipe (rôles système propriétaire / employé expédition / comptable) et B24 assistance. */
 class TeamController extends Controller
@@ -143,10 +147,10 @@ class TeamController extends Controller
         $d = $r->validate(['category' => 'required|in:shipment,billing,cod,account,other', 'carrier' => 'nullable|uuid', 'shipment' => 'nullable|uuid', 'subject' => 'required|string|max:160',
             'body' => 'required|string|max:8000', 'files' => 'array|max:3', 'files.*' => 'file|max:5120|mimes:pdf,jpg,jpeg,png']);
         $mid = Merchant::id($r);
-        $s = ! empty($d['shipment']) ? \App\Models\Shipment::where(['owner_type' => 'merchant', 'owner_id' => $mid, 'public_id' => $d['shipment']])->firstOrFail() : null;
-        $cid = $s?->company_id ?? (! empty($d['carrier']) ? \App\Models\MerchantRelation::where('merchant_id', $mid)->whereHas('company', fn ($q) => $q->where('public_id', $d['carrier']))->value('company_id') : null);
+        $s = ! empty($d['shipment']) ? Shipment::where(['owner_type' => 'merchant', 'owner_id' => $mid, 'public_id' => $d['shipment']])->firstOrFail() : null;
+        $cid = $s?->company_id ?? (! empty($d['carrier']) ? MerchantRelation::where('merchant_id', $mid)->whereHas('company', fn ($q) => $q->where('public_id', $d['carrier']))->value('company_id') : null);
         if (! $cid) {
-            throw \Illuminate\Validation\ValidationException::withMessages(['carrier' => 'Choisissez le transporteur concerné ou un colis.']);
+            throw ValidationException::withMessages(['carrier' => 'Choisissez le transporteur concerné ou un colis.']);
         }
         $t = DB::transaction(function () use ($r, $d, $mid, $s, $cid) {
             $t = Ticket::create(['reference' => Platform::reference('TCK', 'tickets'), 'subject' => $d['subject'], 'requester_role' => 'merchant', 'requester_label' => Merchant::org($r)->name.' — '.$r->user()->name,
@@ -178,10 +182,10 @@ class TeamController extends Controller
         $t = $this->tickets($r)->where('public_id', $id)->firstOrFail();
         $t->update(['requester_read_at' => now()]);
         $msgs = TicketMessage::where(['ticket_id' => $t->id, 'internal' => false])->orderBy('id')->get();
-        $s = $t->shipment_id ? \App\Models\Shipment::find($t->shipment_id) : null;
+        $s = $t->shipment_id ? Shipment::find($t->shipment_id) : null;
 
         return response()->json(['data' => ['id' => $t->public_id, 'reference' => $t->reference, 'subject' => $t->subject, 'category' => $t->category, 'status' => $t->status,
-            'carrier' => \App\Models\DeliveryCompany::whereKey($t->company_id)->value('trade_name'), 'shipment' => $s ? ['id' => $s->public_id, 'reference' => $s->reference] : null,
+            'carrier' => DeliveryCompany::whereKey($t->company_id)->value('trade_name'), 'shipment' => $s ? ['id' => $s->public_id, 'reference' => $s->reference] : null,
             'messages' => $msgs->map(fn ($m) => ['id' => $m->id, 'side' => $m->author_side === 'requester' ? 'me' : ($m->author_side === 'system' ? 'system' : 'support'), 'body' => $m->body,
                 'author' => $m->author_side === 'requester' ? (User::whereKey($m->author_id)->value('name') ?? 'Vous') : ($m->author_side === 'system' ? 'Système' : 'Support transporteur'),
                 'attachments' => collect($m->attachments ?? [])->map(fn ($a, $i) => ['index' => $i, 'name' => $a['name']]), 'at' => $m->created_at])]]);

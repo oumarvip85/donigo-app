@@ -7,5 +7,9 @@ use Illuminate\Database\Eloquent\Model;
 class PlatformSetting extends Model
 {
     protected $guarded = ['id'];
-    protected function casts(): array { return ['value' => 'array']; }
+
+    protected function casts(): array
+    {
+        return ['value' => 'array'];
+    }
 }

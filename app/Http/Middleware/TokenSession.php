@@ -5,6 +5,7 @@ namespace App\Http\Middleware;
 use App\Models\CourierProfile;
 use App\Models\Membership;
 use App\Models\MerchantOrganization;
+use App\Support\MobileToken;
 use App\Support\Platform;
 use Closure;
 use Illuminate\Http\Request;
@@ -29,7 +30,7 @@ class TokenSession
 
             return Platform::error('session_expired', 'Session expirée.', 401);
         }
-        \App\Support\MobileToken::slide($token);
+        MobileToken::slide($token);
         Auth::setUser($user);
         $request->setUserResolver(fn () => $user);
         if ($kind === 'courier') {

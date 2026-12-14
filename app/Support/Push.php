@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Jobs\SendPush;
 use App\Models\DeviceToken;
 use App\Models\InboxNotification;
 use App\Models\IntegrationConfig;
@@ -15,6 +16,7 @@ class Push
     public const APPS = ['sender', 'courier', 'company'];
 
     private const SENDER_TYPES = ['request', 'shipment', 'incident', 'claim', 'ticket'];
+
     private const COURIER_TYPES = ['mission', 'offer', 'courier', 'tour'];
 
     /** Applications concernées par une notification, d'après son lien (s: expéditeur, l: livreur, /… entreprise) ou son type. */
@@ -58,7 +60,7 @@ class Push
         if (! DeviceToken::where('user_id', $n->user_id)->whereIn('app', self::appsFor($n->link, $n->type))->exists()) {
             return;
         }
-        \App\Jobs\SendPush::dispatchAfterResponse($n->id);
+        SendPush::dispatchAfterResponse($n->id);
     }
 
     public static function send(InboxNotification $n): int
@@ -77,6 +79,7 @@ class Push
             $r = Http::withToken($access)->timeout(10)->post("https://fcm.googleapis.com/v1/projects/$project/messages:send", ['message' => self::message($n, $t)]);
             if ($r->ok()) {
                 $sent++;
+
                 continue;
             }
             $code = $r->json('error.details.0.errorCode') ?? $r->json('error.status');
@@ -98,6 +101,7 @@ class Push
         $title = mb_substr($n->title, 0, 120);
         $body = $n->body ? mb_substr($n->body, 0, 240) : null;
         $data = ['id' => (string) $n->id, 'type' => $n->type, 'link' => (string) ($n->link ?? '')];
+
         return ['token' => $t->token, 'notification' => ['title' => $title, 'body' => $body], 'data' => $data,
             'android' => ['priority' => $n->type === 'mission' ? 'HIGH' : 'NORMAL', 'notification' => ['channel_id' => 'donigo', 'color' => '#4A1640', 'tag' => 'n'.$n->id]]];
     }

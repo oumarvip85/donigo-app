@@ -2,11 +2,13 @@
 
 namespace App\Support;
 
+use App\Models\CourierProfile;
 use App\Models\DeliveryRequest;
 use App\Models\Shipment;
 use App\Models\ShipmentMessage;
 use App\Models\User;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 /** Messagerie expéditeur ↔ livreur attribué (C19/L19) : seulement sur une mission de la place de marché, pièces privées. */
@@ -51,7 +53,7 @@ class ShipmentChat
             'attachment_path' => $path, 'attachment_mime' => $f?->getMimeType(), 'idempotency_key' => $key ? $side.':'.$u->id.':'.$key : null]);
         $preview = $body ? Str::limit($body, 120) : 'Photo';
         if ($side === 'sender') {
-            $cu = \App\Models\CourierProfile::with('user')->find($s->courier_id)?->user;
+            $cu = CourierProfile::with('user')->find($s->courier_id)?->user;
             $cu && Tenant::notifyUser($cu, 'message', 'Message de l\'expéditeur — '.$s->reference, 'l:/missions/'.$s->public_id, $preview);
         } else {
             $req = DeliveryRequest::where('shipment_id', $s->id)->with('sender')->first();
@@ -65,6 +67,6 @@ class ShipmentChat
     {
         $m = ShipmentMessage::where(['shipment_id' => $s->id, 'public_id' => $id])->whereNotNull('attachment_path')->firstOrFail();
 
-        return \Illuminate\Support\Facades\Storage::disk('local')->response($m->attachment_path, null, ['Content-Type' => $m->attachment_mime, 'Cache-Control' => 'private, no-store']);
+        return Storage::disk('local')->response($m->attachment_path, null, ['Content-Type' => $m->attachment_mime, 'Cache-Control' => 'private, no-store']);
     }
 }

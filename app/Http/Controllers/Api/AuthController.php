@@ -3,8 +3,10 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\DeliveryCompany;
 use App\Models\Invitation;
 use App\Models\Membership;
+use App\Models\MerchantOrganization;
 use App\Models\Role;
 use App\Models\User;
 use App\Support\DomainError;
@@ -240,13 +242,13 @@ class AuthController extends Controller
                 throw new DomainError('invitation_invalid', 'Les livreurs s\'inscrivent dans l\'application Donigo Livreur, puis sont approuvés par la plateforme.', 410);
             }
             if ($inv->scope === 'tenant') {
-                $company = \App\Models\DeliveryCompany::findOrFail($inv->scope_id);
+                $company = DeliveryCompany::findOrFail($inv->scope_id);
                 if ($company->status !== 'approved') {
                     throw DomainError::forbidden('company_not_active', 'L\'entreprise n\'est pas active.');
                 }
             }
             if ($inv->scope === 'merchant') {
-                $org = \App\Models\MerchantOrganization::findOrFail($inv->scope_id);
+                $org = MerchantOrganization::findOrFail($inv->scope_id);
                 if (in_array($org->status, ['rejected', 'suspended'], true)) {
                     throw DomainError::forbidden('merchant_not_active', 'L\'organisation n\'est pas active.');
                 }

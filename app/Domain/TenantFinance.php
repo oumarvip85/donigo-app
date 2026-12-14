@@ -4,6 +4,7 @@ namespace App\Domain;
 
 use App\Models\CodCollection;
 use App\Models\CourierProfile;
+use App\Models\LedgerEntry;
 use App\Models\MerchantOrganization;
 use App\Models\MerchantRelation;
 use App\Models\MerchantTerms;
@@ -15,6 +16,7 @@ use App\Models\TenantPayoutLine;
 use App\Models\User;
 use App\Support\DomainError;
 use App\Support\Ledger;
+use App\Support\Merchant;
 use App\Support\Platform;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -26,14 +28,45 @@ use Illuminate\Support\Facades\DB;
 class TenantFinance
 {
     // ---------- Comptes ----------
-    public static function codPending(int $cid, int $mid) { return Ledger::account("company:$cid:merchant:$mid:cod_pending", 'payable', 'merchant', $mid); }
-    public static function codAvailable(int $cid, int $mid) { return Ledger::account("company:$cid:merchant:$mid:cod_available", 'payable', 'merchant', $mid); }
-    public static function codReserved(int $cid, int $mid) { return Ledger::account("company:$cid:merchant:$mid:cod_reserved", 'payable', 'merchant', $mid); }
-    public static function codCash(int $cid) { return Ledger::account("company:$cid:cod_cash", 'cash', 'company', $cid); }
-    public static function cash(int $cid) { return Ledger::account("company:$cid:cash", 'cash', 'company', $cid); }
-    public static function courierHeld(int $c) { return Ledger::account("courier:$c:cod_held", 'receivable', 'courier', $c); }
-    public static function courierPayable(int $c) { return Ledger::account("courier:$c:payable", 'payable', 'courier', $c); }
-    public static function courierReserved(int $c) { return Ledger::account("courier:$c:reserved", 'payable', 'courier', $c); }
+    public static function codPending(int $cid, int $mid)
+    {
+        return Ledger::account("company:$cid:merchant:$mid:cod_pending", 'payable', 'merchant', $mid);
+    }
+
+    public static function codAvailable(int $cid, int $mid)
+    {
+        return Ledger::account("company:$cid:merchant:$mid:cod_available", 'payable', 'merchant', $mid);
+    }
+
+    public static function codReserved(int $cid, int $mid)
+    {
+        return Ledger::account("company:$cid:merchant:$mid:cod_reserved", 'payable', 'merchant', $mid);
+    }
+
+    public static function codCash(int $cid)
+    {
+        return Ledger::account("company:$cid:cod_cash", 'cash', 'company', $cid);
+    }
+
+    public static function cash(int $cid)
+    {
+        return Ledger::account("company:$cid:cash", 'cash', 'company', $cid);
+    }
+
+    public static function courierHeld(int $c)
+    {
+        return Ledger::account("courier:$c:cod_held", 'receivable', 'courier', $c);
+    }
+
+    public static function courierPayable(int $c)
+    {
+        return Ledger::account("courier:$c:payable", 'payable', 'courier', $c);
+    }
+
+    public static function courierReserved(int $c)
+    {
+        return Ledger::account("courier:$c:reserved", 'payable', 'courier', $c);
+    }
 
     public static function courierDue(int $courierId): int
     {
@@ -89,7 +122,7 @@ class TenantFinance
             $cod->update(['status' => 'reconciled', 'reconciled_by' => $by->id, 'reconciled_at' => now(), 'discrepancy_note' => $gap ? $note : $cod->discrepancy_note]);
             Shipment::whereKey($cod->shipment_id)->update(['cod_status' => 'reconciled']);
             Platform::emit('cod.reconciled', 'cod', $cod->public_id, $cod->company_id);
-            \App\Support\Merchant::notify((int) $cod->merchant_id, 'cod.read', 'cod', 'Encaissement rapproché : '.$amt.' F CFA disponibles', '/encaissements', 'cod-rec:'.$cod->id);
+            Merchant::notify((int) $cod->merchant_id, 'cod.read', 'cod', 'Encaissement rapproché : '.$amt.' F CFA disponibles', '/encaissements', 'cod-rec:'.$cod->id);
 
             return $cod;
         });
@@ -203,14 +236,14 @@ class TenantFinance
             if (! in_array($p->status, ['prepared', 'approved'], true)) {
                 throw DomainError::conflict('payout_state', 'Lot déjà traité.');
             }
-            foreach (\App\Models\LedgerEntry::where('type', 'payout_reserve')->where('reference', $p->reference)->get() as $e) {
+            foreach (LedgerEntry::where('type', 'payout_reserve')->where('reference', $p->reference)->get() as $e) {
                 Ledger::reverse($e, $by, 'Lot refusé : '.$reason);
             }
             CodCollection::where('payout_id', $p->id)->update(['payout_id' => null]);
             $p->update(['status' => 'rejected', 'reject_reason' => $reason]);
             if ($p->kind === 'merchant') {
                 foreach (TenantPayoutLine::where('payout_id', $p->id)->get() as $ml) {
-                    \App\Support\Merchant::notify((int) $ml->beneficiary_id, 'payouts.read', 'cod', 'Reversement '.$p->reference.' refusé : fonds de nouveau disponibles', '/reversements', 'payout-rej:'.$p->id);
+                    Merchant::notify((int) $ml->beneficiary_id, 'payouts.read', 'cod', 'Reversement '.$p->reference.' refusé : fonds de nouveau disponibles', '/reversements', 'payout-rej:'.$p->id);
                 }
             }
 
@@ -250,7 +283,7 @@ class TenantFinance
                 Shipment::whereIn('id', $ships)->update(['cod_status' => 'settled']);
                 Platform::emit('cod.settled', 'payout', $p->public_id, $cid);
                 foreach (TenantPayoutLine::where('payout_id', $p->id)->get() as $ml) {
-                    \App\Support\Merchant::notify((int) $ml->beneficiary_id, 'payouts.read', 'cod', 'Reversement '.$p->reference.' effectué : '.$ml->net_xof.' F CFA', '/reversements', 'payout-paid:'.$p->id);
+                    Merchant::notify((int) $ml->beneficiary_id, 'payouts.read', 'cod', 'Reversement '.$p->reference.' effectué : '.$ml->net_xof.' F CFA', '/reversements', 'payout-paid:'.$p->id);
                 }
             }
             $p->update(['status' => 'paid', 'confirmed_by' => $by->id, 'proof_reference' => $reference, 'proof_path' => $path, 'paid_at' => now()]);

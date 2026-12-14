@@ -2,6 +2,8 @@
 
 namespace App\Providers;
 
+use App\Models\InboxNotification;
+use App\Support\Push;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -20,6 +22,6 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         // Copie push des notifications in-app (sans effet tant que le push n'est pas configuré).
-        \App\Models\InboxNotification::created(fn ($n) => \App\Support\Push::queue($n));
+        InboxNotification::created(fn ($n) => Push::queue($n));
     }
 }

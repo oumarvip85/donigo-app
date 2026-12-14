@@ -4,33 +4,36 @@ namespace App\Http\Controllers\Api\Courier;
 
 use App\Domain\Dispatch;
 use App\Domain\Marketplace;
+use App\Domain\ShipmentFlow;
 use App\Http\Controllers\Controller;
+use App\Models\Claim;
 use App\Models\CourierProfile;
 use App\Models\DeliveryRequest;
 use App\Models\IntegrationConfig;
-use App\Models\RequestOffer;
-use App\Models\ShipmentEvent;
-use App\Domain\ShipmentFlow;
 use App\Models\Proof;
+use App\Models\RequestOffer;
 use App\Models\Review;
 use App\Models\Shipment;
+use App\Models\ShipmentEvent;
 use App\Models\ShipmentMessage;
 use App\Support\DomainError;
 use App\Support\PdfDoc;
 use App\Support\Platform;
 use App\Support\ShipmentChat;
 use App\Support\Tenant;
+use App\Support\Tracking;
+use App\Support\Vehicles;
+use Carbon\Carbon;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
 /** Application Expéditeur (D25/D26) : demandes ouvertes, contre-offres, suivi du livreur attribué. */
 class SenderController extends Controller
 {
     /** Véhicules proposés à l'expéditeur (valeurs = véhicule déclaré par le livreur). */
-
     public const CATEGORIES = ['documents' => 'Documents', 'clothes' => 'Vêtements', 'electronics' => 'Électronique', 'food' => 'Alimentation', 'other' => 'Autre'];
 
     private const PHONE = 'regex:/^\+225\s?\d{2}\s?\d{2}\s?\d{2}\s?\d{2}\s?\d{2}$/';
@@ -62,7 +65,7 @@ class SenderController extends Controller
             'categories' => collect(self::CATEGORIES)->map(fn ($l, $v) => ['value' => $v, 'label' => $l])->values(),
             'restrictions' => 'Interdits : armes, munitions, explosifs, produits inflammables, drogues et stupéfiants, médicaments sans ordonnance, animaux vivants, espèces et objets de valeur non déclarés, contrefaçons et tout objet illégal en Côte d\'Ivoire.',
             'delivery_code_available' => true,
-            'vehicles' => \App\Support\Vehicles::active(true),
+            'vehicles' => Vehicles::active(true),
             'sizes' => [['value' => 'small', 'label' => 'Petit (enveloppe, sac à main)'], ['value' => 'medium', 'label' => 'Moyen (carton à chaussures)'], ['value' => 'large', 'label' => 'Grand (carton, sac de voyage)']],
         ]]);
     }
@@ -70,7 +73,7 @@ class SenderController extends Controller
     /** Devis avant envoi : distance du trajet et prix minimum du palier (D50) ; le champ prix est prérempli avec ce minimum. */
     public function quote(Request $r)
     {
-        $v = $r->validate(['pickup_lat' => 'required|numeric|between:4.2,10.8', 'pickup_lng' => 'required|numeric|between:-8.7,-2.4', 'dropoff_lat' => 'required|numeric|between:4.2,10.8', 'dropoff_lng' => 'required|numeric|between:-8.7,-2.4', 'vehicle_type' => ['nullable', Rule::in(\App\Support\Vehicles::codes(true))]],
+        $v = $r->validate(['pickup_lat' => 'required|numeric|between:4.2,10.8', 'pickup_lng' => 'required|numeric|between:-8.7,-2.4', 'dropoff_lat' => 'required|numeric|between:4.2,10.8', 'dropoff_lng' => 'required|numeric|between:-8.7,-2.4', 'vehicle_type' => ['nullable', Rule::in(Vehicles::codes(true))]],
             array_fill_keys(['pickup_lat.between', 'pickup_lng.between', 'dropoff_lat.between', 'dropoff_lng.between'], 'Adresse hors de Côte d\'Ivoire : le service n\'est disponible qu\'en Côte d\'Ivoire.'));
 
         return response()->json(['data' => Marketplace::quote((float) $v['pickup_lat'], (float) $v['pickup_lng'], (float) $v['dropoff_lat'], (float) $v['dropoff_lng'], $v['vehicle_type'] ?? null)]);
@@ -82,7 +85,7 @@ class SenderController extends Controller
             'pickup_label' => 'required|string|max:255', 'pickup_commune' => 'required|string|max:80', 'pickup_lat' => 'nullable|numeric|between:4.2,10.8', 'pickup_lng' => 'nullable|numeric|between:-8.7,-2.4|required_with:pickup_lat',
             'pickup_contact' => 'required|string|max:120', 'pickup_phone' => ['required', self::PHONE], 'pickup_notes' => 'nullable|string|max:500',
             'dropoff_label' => 'required|string|max:255', 'dropoff_commune' => 'required|string|max:80', 'dropoff_lat' => 'nullable|numeric|between:4.2,10.8', 'dropoff_lng' => 'nullable|numeric|between:-8.7,-2.4|required_with:dropoff_lat',
-            'recipient_name' => 'nullable|string|max:120', 'vehicle_type' => ['nullable', Rule::in(\App\Support\Vehicles::codes(true))], 'recipient_phone' => ['required', self::PHONE], 'dropoff_notes' => 'nullable|string|max:500',
+            'recipient_name' => 'nullable|string|max:120', 'vehicle_type' => ['nullable', Rule::in(Vehicles::codes(true))], 'recipient_phone' => ['required', self::PHONE], 'dropoff_notes' => 'nullable|string|max:500',
             'parcel_size' => 'nullable|in:small,medium,large', 'parcel_description' => 'required|string|max:200', 'weight_g' => 'nullable|integer|min:1|max:200000', 'fragile' => 'boolean',
             'content_category' => 'nullable|in:'.implode(',', array_keys(self::CATEGORIES)), 'declared_value_xof' => 'nullable|integer|min:0|max:100000000', 'require_delivery_code' => 'boolean',
             'proposed_price_xof' => 'required|integer|min:1|max:10000000', 'payment_mode' => 'required|in:cash_pickup,cash_delivery,prepaid',
@@ -94,7 +97,7 @@ class SenderController extends Controller
         }
         $d['fragile'] = (bool) ($d['fragile'] ?? false);
         // Taille déduite du véhicule quand l'expéditeur ne la précise pas.
-        $d['parcel_size'] ??= \App\Support\Vehicles::parcelSize($d['vehicle_type'] ?? null) ?? 'small';
+        $d['parcel_size'] ??= Vehicles::parcelSize($d['vehicle_type'] ?? null) ?? 'small';
         if ($d['require_delivery_code'] ?? false) {
             $d['delivery_code'] = Crypt::encryptString((string) random_int(100000, 999999)); // à transmettre au destinataire par l'expéditeur
         }
@@ -257,7 +260,7 @@ class SenderController extends Controller
                 throw DomainError::conflict('invalid_transition', 'Action possible uniquement après une tentative de livraison échouée.');
             }
             if ($d['decision'] === 'retry') {
-                $slot = \Carbon\Carbon::parse($d['slot']);
+                $slot = Carbon::parse($d['slot']);
 
                 return ShipmentFlow::move($s, 'RESCHEDULED', 'rescheduled', 'sender', $r->user()->id, 'Nouvelle tentative le '.$slot->timezone('Africa/Abidjan')->format('d/m/Y H:i').(! empty($d['note']) ? ' — '.$d['note'] : ''), ['due_at' => $slot]);
             }
@@ -279,13 +282,13 @@ class SenderController extends Controller
         if (! $s || ! $s->courier_id || (int) $q->matched_courier_id !== (int) $s->courier_id) {
             return response()->json(['data' => null, 'realtime' => null]);
         }
-        $t = \App\Support\Tracking::state($s);
-        $snap = \App\Support\Tracking::snapshot($s, $t);
+        $t = Tracking::state($s);
+        $snap = Tracking::snapshot($s, $t);
         $c = CourierProfile::with('user:id,name,first_name,phone')->find($s->courier_id);
         $snap['courier'] = $c ? ['name' => $c->user->first_name ?: explode(' ', $c->user->name)[0], 'vehicle' => $c->vehicle, 'rating' => $c->rating_x100 ? round($c->rating_x100 / 100, 2) : null,
             'phone' => $snap['live'] ? $c->user->phone : null] : null;
 
-        return response()->json(['data' => $snap, 'realtime' => $snap['live'] ? \App\Support\Tracking::access($t, $r->user()->id) : null]);
+        return response()->json(['data' => $snap, 'realtime' => $snap['live'] ? Tracking::access($t, $r->user()->id) : null]);
     }
 
     private function detail(DeliveryRequest $q): array
@@ -318,7 +321,7 @@ class SenderController extends Controller
             'pickup' => ['label' => $q->pickup_label, 'commune' => $q->pickup_commune, 'contact' => $q->pickup_contact, 'phone' => $q->pickup_phone, 'notes' => $q->pickup_notes, 'lat' => $q->pickup_lat, 'lng' => $q->pickup_lng],
             'dropoff' => ['label' => $q->dropoff_label, 'commune' => $q->dropoff_commune, 'recipient' => $q->recipient_name, 'phone' => $q->recipient_phone, 'notes' => $q->dropoff_notes,
                 'lat' => $q->dropoff_lat !== null ? (float) $q->dropoff_lat : null, 'lng' => $q->dropoff_lng !== null ? (float) $q->dropoff_lng : null],
-            'vehicle_type' => $q->vehicle_type, 'vehicle_label' => \App\Support\Vehicles::label($q->vehicle_type),
+            'vehicle_type' => $q->vehicle_type, 'vehicle_label' => Vehicles::label($q->vehicle_type),
             'parcel' => ['size' => $q->parcel_size, 'description' => $q->parcel_description, 'weight_g' => $q->weight_g, 'fragile' => $q->fragile],
             'proposed_price_xof' => $q->proposed_price_xof, 'agreed_price_xof' => $q->agreed_price_xof, 'payment_mode' => $q->payment_mode,
             'search' => $q->status === 'searching' ? ['wave' => $q->wave, 'couriers_contacted' => $offers->count(), 'declined' => $offers->where('status', 'declined')->count(), 'expires_at' => $q->expires_at, 'started_at' => $q->created_at] : null,
@@ -341,7 +344,7 @@ class SenderController extends Controller
     {
         $proofs = Proof::where('shipment_id', $s->id)->whereIn('stage', ['pickup', 'delivery', 'attempt', 'return'])->orderBy('id')->get();
         $review = Review::where('shipment_id', $s->id)->first();
-        $claim = \App\Models\Claim::where('shipment_id', $s->id)->latest('id')->first();
+        $claim = Claim::where('shipment_id', $s->id)->latest('id')->first();
         $fail = $s->status === 'FAILED_ATTEMPT' ? ShipmentEvent::where(['shipment_id' => $s->id, 'type' => 'fail_attempt'])->latest('id')->first() : null;
 
         return [

@@ -9,11 +9,13 @@ use App\Models\Membership;
 use App\Models\MerchantDocument;
 use App\Models\MerchantOrganization;
 use App\Models\MerchantRelation;
+use App\Models\MerchantTerms;
 use App\Models\RelationEvent;
 use App\Models\Role;
 use App\Models\User;
 use App\Support\DomainError;
 use App\Support\Merchant;
+use App\Support\MobileToken;
 use App\Support\Otp;
 use App\Support\Platform;
 use App\Support\Rbac;
@@ -113,7 +115,7 @@ class AuthController extends Controller
             in_array('onboarding', $abilities, true) => self::ONBOARDING_TTL_HOURS,
             default => self::ORG_TTL_HOURS,
         };
-        $t = $u->createToken('b:'.mb_substr($device, 0, 60), $abilities, \App\Support\MobileToken::expiry($device, $ttl));
+        $t = $u->createToken('b:'.mb_substr($device, 0, 60), $abilities, MobileToken::expiry($device, $ttl));
 
         return ['value' => $t->plainTextToken, 'expires_at' => $t->accessToken->expires_at];
     }
@@ -179,7 +181,7 @@ class AuthController extends Controller
     public static function relations(MerchantOrganization $org): array
     {
         return MerchantRelation::where('merchant_id', $org->id)->with('company:id,public_id,trade_name,city,status')->get()->map(function ($rel) {
-            $t = $rel->status === 'approved' ? \App\Models\MerchantTerms::where(['relation_id' => $rel->id, 'version' => $rel->current_terms_version, 'status' => 'approved'])->first() : null;
+            $t = $rel->status === 'approved' ? MerchantTerms::where(['relation_id' => $rel->id, 'version' => $rel->current_terms_version, 'status' => 'approved'])->first() : null;
 
             return ['id' => $rel->company->public_id, 'name' => $rel->company->trade_name, 'city' => $rel->company->city, 'status' => $rel->status, 'reason' => $rel->decision_reason,
                 'terms' => $t ? ['version' => $t->version, 'billing_mode' => $t->billing_mode, 'credit_limit_xof' => (int) $t->credit_limit_xof, 'services' => $t->services, 'cod_enabled' => (bool) $t->cod_enabled,
@@ -360,7 +362,7 @@ class AuthController extends Controller
         }
         $docs = MerchantDocument::where('merchant_id', $org->id)->latest('id')->get()->map(fn ($x) => ['id' => $x->public_id, 'type' => $x->type, 'name' => $x->original_name, 'size' => $x->size, 'created_at' => $x->created_at]);
         $rels = self::relations($org);
-        $required = MerchantRelation::where('merchant_id', $org->id)->get()->flatMap(fn ($rel) => \App\Models\MerchantTerms::where('relation_id', $rel->id)->latest('version')->value('required_documents') ?? [])->unique()->values();
+        $required = MerchantRelation::where('merchant_id', $org->id)->get()->flatMap(fn ($rel) => MerchantTerms::where('relation_id', $rel->id)->latest('version')->value('required_documents') ?? [])->unique()->values();
         $step = match (true) {
             $org->status === 'active' && collect($rels)->contains('usable', true) => 'approved',
             collect($rels)->contains(fn ($x) => in_array($x['status'], ['needs_info', 'rejected'], true)) => 'correction',

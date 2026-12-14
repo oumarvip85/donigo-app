@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Str;
 
 /** Proposition d'une demande ouverte à un livreur ; contre-offre éventuelle. */
@@ -20,12 +21,12 @@ class RequestOffer extends Model
         return ['expires_at' => 'datetime', 'responded_at' => 'datetime'];
     }
 
-    public function request(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    public function request(): BelongsTo
     {
         return $this->belongsTo(DeliveryRequest::class, 'request_id');
     }
 
-    public function courier(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    public function courier(): BelongsTo
     {
         return $this->belongsTo(CourierProfile::class, 'courier_id');
     }

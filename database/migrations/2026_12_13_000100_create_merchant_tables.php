@@ -159,7 +159,7 @@ return new class extends Migration
     private function dropCols(string $table, array $fks, array $cols): void
     {
         if (DB::getDriverName() !== 'sqlite') {
-            Schema::table($table, function (Blueprint $t) use ($table, $fks) {
+            Schema::table($table, function (Blueprint $t) use ($fks) {
                 foreach ($fks as $c) {
                     $t->dropForeign([$c]);
                 }

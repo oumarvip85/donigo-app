@@ -3,9 +3,11 @@
 namespace App\Support;
 
 use App\Domain\Marketplace;
+use App\Jobs\SendOfferPushes;
 use App\Models\DeviceToken;
 use App\Models\PushAttempt;
 use App\Models\RequestOffer;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -18,7 +20,9 @@ use Illuminate\Support\Facades\Log;
 class OfferPush
 {
     public const OPEN = ['queued', 'retry_wait'];
+
     private const MAX_RETRIES = 5;
+
     private const STUCK_SECONDS = 120;
 
     /** Prépare un envoi par téléphone du livreur (idempotent) ; envoi effectif après la réponse. */
@@ -49,7 +53,7 @@ class OfferPush
             return;
         }
         $planned = true;
-        \App\Jobs\SendOfferPushes::dispatchAfterResponse();
+        SendOfferPushes::dispatchAfterResponse();
     }
 
     /**
@@ -76,7 +80,7 @@ class OfferPush
                 $stats[$res]++;
             }
             $next = PushAttempt::where('status', 'retry_wait')->min('next_attempt_at');
-            $sleep = $next ? max(0, \Illuminate\Support\Carbon::parse($next)->getTimestamp() - time()) : null;
+            $sleep = $next ? max(0, Carbon::parse($next)->getTimestamp() - time()) : null;
             if ($sleep === null || microtime(true) + $sleep > $until) {
                 break;
             }

@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Support\Rbac;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Str;
@@ -66,7 +67,7 @@ class User extends Authenticatable
         return mb_substr($a, 0, 2).'***@'.$d;
     }
 
-    public function courierProfile(): \Illuminate\Database\Eloquent\Relations\HasOne
+    public function courierProfile(): HasOne
     {
         return $this->hasOne(CourierProfile::class);
     }

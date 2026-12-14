@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\DeviceToken;
+use App\Support\Push;
 use Illuminate\Http\Request;
 
 /** Enregistrement des téléphones pour les notifications push (applications expéditeur, livreur, entreprise). */
@@ -19,7 +20,7 @@ class DeviceController extends Controller
                 'channel_state' => $d['channel_state'] ?? null], fn ($v) => $v !== null));
         DeviceToken::where('user_id', $r->user()->id)->where('app', $app)->orderByDesc('last_seen_at')->skip(5)->take(50)->get()->each->delete();
 
-        return response()->json(['ok' => true, 'push' => \App\Support\Push::enabled()]);
+        return response()->json(['ok' => true, 'push' => Push::enabled()]);
     }
 
     public function destroy(Request $r, string $app)

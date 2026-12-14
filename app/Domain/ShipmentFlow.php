@@ -5,19 +5,24 @@ namespace App\Domain;
 use App\Models\Assignment;
 use App\Models\CodCollection;
 use App\Models\CourierProfile;
+use App\Models\DeliveryCompany;
+use App\Models\DeliveryRequest;
 use App\Models\Incident;
 use App\Models\IncidentEvent;
 use App\Models\MerchantRelation;
 use App\Models\MerchantTerms;
 use App\Models\Proof;
 use App\Models\Quote;
+use App\Models\ServiceArea;
 use App\Models\ServiceLevel;
 use App\Models\Shipment;
 use App\Models\ShipmentEvent;
+use App\Models\ShipperRestriction;
 use App\Models\TourStop;
 use App\Models\User;
 use App\Support\DomainError;
 use App\Support\Ledger;
+use App\Support\Merchant;
 use App\Support\Platform;
 use App\Support\Tenant;
 use Illuminate\Http\UploadedFile;
@@ -62,10 +67,10 @@ class ShipmentFlow
                 throw DomainError::rule('service_unavailable', 'Service désactivé.');
             }
             $company = $q->company_id;
-            if (\App\Models\DeliveryCompany::whereKey($company)->value('status') !== 'approved') {
+            if (DeliveryCompany::whereKey($company)->value('status') !== 'approved') {
                 throw DomainError::rule('carrier_unavailable', 'Transporteur indisponible.');
             }
-            if (\App\Models\ShipperRestriction::where(['company_id' => $company, 'owner_type' => $ownerType, 'owner_id' => $ownerId, 'active' => true])->exists()) {
+            if (ShipperRestriction::where(['company_id' => $company, 'owner_type' => $ownerType, 'owner_id' => $ownerId, 'active' => true])->exists()) {
                 throw DomainError::forbidden('shipper_restricted', 'Ce transporteur n\'accepte pas de nouvel envoi de ce compte.');
             }
             $cod = (int) ($d['cod_amount_xof'] ?? 0);
@@ -93,7 +98,7 @@ class ShipmentFlow
                 'origin_label' => $d['origin_label'], 'destination_label' => $d['destination_label'],
                 'origin_commune' => $in['origin_commune'], 'destination_commune' => $in['destination_commune'],
                 'origin_lat' => $in['origin_lat'] ?? null, 'origin_lng' => $in['origin_lng'] ?? null, 'dest_lat' => $in['dest_lat'] ?? null, 'dest_lng' => $in['dest_lng'] ?? null,
-                'zone' => \App\Models\ServiceArea::whereKey($in['area_id'])->value('name'),
+                'zone' => ServiceArea::whereKey($in['area_id'])->value('name'),
                 'sender_name' => $d['sender_name'] ?? null, 'sender_phone' => $d['sender_phone'] ?? null,
                 'recipient_name' => $d['recipient_name'] ?? null, 'recipient_phone' => $d['recipient_phone'] ?? null,
                 'weight_g' => $in['weight_g'] ?? null, 'declared_value_xof' => $d['declared_value_xof'] ?? null,
@@ -123,14 +128,14 @@ class ShipmentFlow
         $notify = ['COLLECTED' => 'collecté', 'DELIVERED' => 'livré', 'FAILED_ATTEMPT' => 'en échec de livraison', 'CANCELLED' => 'annulé', 'RETURNING' => 'en retour', 'RETURNED' => 'retourné'];
         if ($s->owner_type === 'merchant' && $to && $to !== $from && isset($notify[$to]) && $actorType !== 'merchant') {
             $kind = in_array($to, ['FAILED_ATTEMPT', 'CANCELLED', 'RETURNING'], true) ? 'incident' : 'shipment';
-            \App\Support\Merchant::notify((int) $s->owner_id, 'shipments.read', $kind, 'Colis '.$s->reference.' '.$notify[$to], '/colis/'.$s->public_id, 'ship:'.$s->id.':'.$to);
+            Merchant::notify((int) $s->owner_id, 'shipments.read', $kind, 'Colis '.$s->reference.' '.$notify[$to], '/colis/'.$s->public_id, 'ship:'.$s->id.':'.$to);
         }
         // Expéditeur de la place de marché (particulier ou membre d'organisation) : notification personnelle vers sa demande.
         $notifyMk = $notify + ['ASSIGNED' => 'attribué', 'EN_ROUTE_PICKUP' => 'pris en charge : le livreur arrive', 'ARRIVED_PICKUP' => 'livreur arrivé au point de collecte', 'RESCHEDULED' => 'relivraison programmée', 'RETURN_PENDING' => 'retour demandé'];
         if (($s->snapshot['marketplace'] ?? false) && $to && $to !== $from && isset($notifyMk[$to]) && $actorType !== 'sender' && $type !== 'created') {
-            $req = \App\Models\DeliveryRequest::where('shipment_id', $s->id)->with('sender')->first();
+            $req = DeliveryRequest::where('shipment_id', $s->id)->with('sender')->first();
             if ($req?->sender && ! ((int) $req->sender_user_id === (int) $actorId && in_array($actorType, ['staff', 'sender'], true))) {
-                \App\Support\Tenant::notifyUser($req->sender, in_array($to, ['FAILED_ATTEMPT', 'CANCELLED', 'RETURNING'], true) ? 'incident' : 'shipment',
+                Tenant::notifyUser($req->sender, in_array($to, ['FAILED_ATTEMPT', 'CANCELLED', 'RETURNING'], true) ? 'incident' : 'shipment',
                     'Colis '.$s->reference.' '.$notifyMk[$to], 's:/demandes/'.$req->public_id, $note && $to === 'FAILED_ATTEMPT' ? 'Motif : '.$note : null);
             }
         }
@@ -293,7 +298,7 @@ class ShipmentFlow
         Platform::emit('incident.opened', 'incident', $i->public_id, $s->company_id);
         Tenant::notify($s->company_id, 'incidents.manage', 'incident', 'Incident '.$i->reference.' sur '.$s->reference, '/pro/incidents?ref='.$i->reference, 'inc:'.$i->id);
         if ($s->owner_type === 'merchant') {
-            \App\Support\Merchant::notify((int) $s->owner_id, 'shipments.read', 'incident', 'Incident signalé sur le colis '.$s->reference, '/colis/'.$s->public_id, 'inc:'.$i->id);
+            Merchant::notify((int) $s->owner_id, 'shipments.read', 'incident', 'Incident signalé sur le colis '.$s->reference, '/colis/'.$s->public_id, 'inc:'.$i->id);
         }
 
         return $i;

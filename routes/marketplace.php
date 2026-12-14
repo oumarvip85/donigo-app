@@ -27,6 +27,7 @@ Route::prefix('courier')->group(function () {
         Route::get('geo/reverse', [Geo::class, 'reverse'])->middleware('throttle:60,1,marketplace:c-geo-rev');
         Route::get('geo/route', [Geo::class, 'route'])->middleware('throttle:30,1,marketplace:c-geo-route');
         Route::post('logout', [Cou::class, 'logout']);
+        Route::post('diagnostics', [Cou::class, 'diagnostic'])->middleware('throttle:10,1,marketplace:c-diag');
         Route::post('verify', [Cou::class, 'verify'])->middleware('throttle:10,1,marketplace:verify');
         Route::post('resend', [Cou::class, 'resend'])->middleware('throttle:5,1,marketplace:resend');
         Route::put('profile', [Cou::class, 'updateProfile']);

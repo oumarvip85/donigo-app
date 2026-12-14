@@ -16,6 +16,7 @@ use App\Support\DomainError;
 use App\Support\Ledger;
 use App\Support\Platform;
 use App\Support\Tenant;
+use App\Support\Vehicles;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -37,7 +38,7 @@ class Couriers
         $net = Marketplace::network();
         $req = $net ? (Tenant::settings($net->id)['courier_requirements'] ?? []) : [];
 
-        return $req[$vehicle ?? ''] ?? \App\Support\Vehicles::docs($vehicle) ?? ['identity'];
+        return $req[$vehicle ?? ''] ?? Vehicles::docs($vehicle) ?? ['identity'];
     }
 
     public static function docRow(CourierDocument $x): array

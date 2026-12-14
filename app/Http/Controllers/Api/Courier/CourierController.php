@@ -13,21 +13,30 @@ use App\Models\CourierDecision;
 use App\Models\CourierDocument;
 use App\Models\CourierPosition;
 use App\Models\CourierProfile;
-use App\Models\DeliveryRequest;
+use App\Models\DeviceToken;
 use App\Models\InboxNotification;
 use App\Models\LedgerAccount;
+use App\Models\LedgerPosting;
+use App\Models\PushAttempt;
 use App\Models\RequestOffer;
 use App\Models\Shipment;
 use App\Models\ShipmentEvent;
+use App\Models\ShipmentMessage;
 use App\Models\User;
 use App\Support\DomainError;
+use App\Support\MobileToken;
+use App\Support\OfferPush;
 use App\Support\Otp;
 use App\Support\Platform;
+use App\Support\Push;
+use App\Support\ShipmentChat;
+use App\Support\Tracking;
+use App\Support\Vehicles;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password as PasswordRule;
@@ -36,7 +45,6 @@ use Illuminate\Validation\Rules\Password as PasswordRule;
 class CourierController extends Controller
 {
     public const DOC_TYPES = ['identity' => 'Pièce d\'identité', 'license' => 'Permis de conduire', 'insurance' => 'Assurance', 'vehicle' => 'Carte grise / véhicule', 'selfie' => 'Photo du visage'];
-
 
     private const TTL_HOURS = 72;
 
@@ -47,7 +55,7 @@ class CourierController extends Controller
 
     private function token(User $u, string $device): array
     {
-        $t = $u->createToken('l:'.mb_substr($device, 0, 60), ['courier'], \App\Support\MobileToken::expiry($device, self::TTL_HOURS));
+        $t = $u->createToken('l:'.mb_substr($device, 0, 60), ['courier'], MobileToken::expiry($device, self::TTL_HOURS));
 
         return ['value' => $t->plainTextToken, 'expires_at' => $t->accessToken->expires_at];
     }
@@ -172,7 +180,7 @@ class CourierController extends Controller
     public function updateProfile(Request $r)
     {
         $c = $this->c($r);
-        $d = $r->validate(['vehicle' => ['required', Rule::in(\App\Support\Vehicles::codes())], 'zone' => 'required|string|max:80', 'accepts_bookings' => 'boolean']);
+        $d = $r->validate(['vehicle' => ['required', Rule::in(Vehicles::codes())], 'zone' => 'required|string|max:80', 'accepts_bookings' => 'boolean']);
         if ($c->status === 'approved' && $d['vehicle'] !== $c->vehicle) {
             throw DomainError::rule('vehicle_locked', 'Changement de véhicule : contactez le support Donigo (nouvelle vérification).');
         }
@@ -270,10 +278,10 @@ class CourierController extends Controller
     public function pushTest(Request $r)
     {
         $c = $this->c($r);
-        if (! \App\Support\Push::enabled()) {
+        if (! Push::enabled()) {
             throw DomainError::rule('push_not_configured', 'Les notifications push ne sont pas encore configurées par la plateforme.');
         }
-        $res = \App\Support\OfferPush::test($c->user_id);
+        $res = OfferPush::test($c->user_id);
         if (! $res) {
             throw DomainError::rule('no_device', 'Aucun téléphone inscrit aux notifications : rouvrez l\'application puis réessayez.');
         }
@@ -286,7 +294,7 @@ class CourierController extends Controller
     {
         $c = $this->c($r);
         $d = $r->validate(['offer_id' => 'required|string|max:64']);
-        \App\Support\OfferPush::opened($c->user_id, $d['offer_id']);
+        OfferPush::opened($c->user_id, $d['offer_id']);
 
         return response()->json(['ok' => true]);
     }
@@ -435,7 +443,7 @@ class CourierController extends Controller
             'parcel' => $s->snapshot['parcel'] ?? ['description' => $s->content_label],
             'price_xof' => $s->price_xof, 'commission_xof' => intdiv($s->price_xof * $bps, 10000), 'payment_mode' => $s->snapshot['payment_mode'] ?? null, 'payment_status' => $s->payment_status,
             'cod_amount_xof' => $s->cod_amount_xof, 'proof_policy' => $s->snapshot['proof_policy'] ?? ['photo'],
-            'returning' => in_array($s->status, ['RETURN_PENDING', 'RETURNING', 'RETURNED'], true), 'due_at' => $s->due_at, 'unread_messages' => \App\Models\ShipmentMessage::where(['shipment_id' => $s->id, 'author_side' => 'sender'])->whereNull('read_at')->count(),
+            'returning' => in_array($s->status, ['RETURN_PENDING', 'RETURNING', 'RETURNED'], true), 'due_at' => $s->due_at, 'unread_messages' => ShipmentMessage::where(['shipment_id' => $s->id, 'author_side' => 'sender'])->whereNull('read_at')->count(),
             'events' => ShipmentEvent::where('shipment_id', $s->id)->orderBy('occurred_at')->get(['type', 'to_status', 'note', 'occurred_at']),
         ]]);
     }
@@ -455,25 +463,38 @@ class CourierController extends Controller
         }
         $s = ShipmentFlow::courierAction($s, $c, $d['action'], $payload);
         Platform::audit($r->user(), 'mission.'.$d['action'], 'shipment', $s->public_id, companyId: $s->company_id, role: '—');
+
         return $this->mission($r, $id);
     }
 
     // ---------- suivi en direct de la mission (navigation intégrée) ----------
 
     /** Mission en cours du livreur (reprise après redémarrage) : identifiant, statut et instantané de suivi. */
+    /** Rapport d'erreur de l'application (plantage, repli de navigation) : texte technique, adresses e-mail et numéros masqués. */
+    public function diagnostic(Request $r)
+    {
+        $v = $r->validate(['kind' => 'required|in:crash,nav_crash,nav_error', 'message' => 'required|string|max:8000', 'app_version' => 'nullable|string|max:20', 'device' => 'nullable|string|max:120']);
+        $msg = preg_replace(['/\S+@\S+/', '/\+?\d[\d ]{7,}\d/'], ['***', '***'], $v['message']);
+        DB::table('client_diagnostics')->insert(['app' => 'courier', 'user_id' => $r->user()->id, 'kind' => $v['kind'], 'app_version' => $v['app_version'] ?? null,
+            'device' => $v['device'] ?? null, 'message' => $msg, 'created_at' => now()]);
+        Log::warning('app.diagnostic', ['app' => 'courier', 'kind' => $v['kind'], 'version' => $v['app_version'] ?? null]);
+
+        return response()->json(['ok' => true]);
+    }
+
     public function activeMission(Request $r)
     {
         $a = Assignment::where('courier_id', $this->c($r)->id)->whereNotNull('active_shipment_id')->first();
         $s = $a ? Shipment::find($a->active_shipment_id) : null;
 
-        return response()->json(['data' => $s ? ['id' => $s->public_id, 'status' => $s->status, 'tracking' => \App\Support\Tracking::snapshot($s, \App\Support\Tracking::state($s))] : null]);
+        return response()->json(['data' => $s ? ['id' => $s->public_id, 'status' => $s->status, 'tracking' => Tracking::snapshot($s, Tracking::state($s))] : null]);
     }
 
     public function tracking(Request $r, string $id)
     {
         $s = $this->assignedLive($r, $id, false);
 
-        return response()->json(['data' => \App\Support\Tracking::snapshot($s, \App\Support\Tracking::state($s))]);
+        return response()->json(['data' => Tracking::snapshot($s, Tracking::state($s))]);
     }
 
     /** Fix GPS du livreur attribué (validé, horodaté par le téléphone, ordonné par seq). */
@@ -483,14 +504,14 @@ class CourierController extends Controller
             'captured_at' => 'required|date', 'lat' => 'required|numeric|between:-90,90', 'lng' => 'required|numeric|between:-180,180',
             'accuracy_m' => 'nullable|numeric|min:0|max:100000', 'speed_mps' => 'nullable|numeric|min:-1|max:150', 'bearing_deg' => 'nullable|numeric|min:-1|max:360']);
         $s = $this->assignedLive($r, $id, true);
-        $res = \App\Support\Tracking::ingest($s, $d);
-        $t = $res['state'] ?? \App\Support\Tracking::state($s);
+        $res = Tracking::ingest($s, $d);
+        $t = $res['state'] ?? Tracking::state($s);
         if ($res['accepted']) {
-            \App\Support\Tracking::afterIngest($t, $s);
+            Tracking::afterIngest($t, $s);
         }
-        $snap = \App\Support\Tracking::snapshot($s, $t, false);
+        $snap = Tracking::snapshot($s, $t, false);
 
-        return response()->json(['accepted' => $res['accepted'], 'reason' => $res['reason'] ?? null, 'next_interval_s' => \App\Support\Tracking::nextInterval($t, $s),
+        return response()->json(['accepted' => $res['accepted'], 'reason' => $res['reason'] ?? null, 'next_interval_s' => Tracking::nextInterval($t, $s),
             'leg' => $snap['leg'] ?? null, 'leg_version' => $snap['leg_version'] ?? null, 'navigation' => $snap['navigation']]);
     }
 
@@ -501,7 +522,7 @@ class CourierController extends Controller
         if (! Assignment::where(['active_shipment_id' => $s->id, 'courier_id' => $this->c($r)->id])->exists()) {
             throw DomainError::forbidden('not_assigned', 'Mission non attribuée à ce livreur.');
         }
-        if ($requireLive && ! \App\Support\Tracking::leg($s)) {
+        if ($requireLive && ! Tracking::leg($s)) {
             throw DomainError::conflict('tracking_closed', 'Mission terminée ou en attente : suivi arrêté.');
         }
 
@@ -513,7 +534,7 @@ class CourierController extends Controller
     {
         $s = $this->mine($r, $id);
 
-        return response()->json(['data' => \App\Support\ShipmentChat::list($s, 'courier'), 'writable' => \App\Support\ShipmentChat::writable($s)]);
+        return response()->json(['data' => ShipmentChat::list($s, 'courier'), 'writable' => ShipmentChat::writable($s)]);
     }
 
     public function sendMessage(Request $r, string $id)
@@ -523,14 +544,14 @@ class CourierController extends Controller
         if (! Assignment::where(['active_shipment_id' => $s->id, 'courier_id' => $this->c($r)->id])->exists() && ! in_array($s->status, ['DELIVERED', 'RETURNED'], true)) {
             throw DomainError::forbidden('not_assigned', 'Mission non attribuée à ce livreur.');
         }
-        $m = \App\Support\ShipmentChat::send($s, $r->user(), 'courier', $d['body'] ?? null, $r->file('photo'), $r->header('Idempotency-Key'));
+        $m = ShipmentChat::send($s, $r->user(), 'courier', $d['body'] ?? null, $r->file('photo'), $r->header('Idempotency-Key'));
 
         return response()->json(['data' => ['id' => $m->public_id]], 201);
     }
 
     public function messageAttachment(Request $r, string $id, string $msg)
     {
-        return \App\Support\ShipmentChat::attachment($this->mine($r, $id), $msg);
+        return ShipmentChat::attachment($this->mine($r, $id), $msg);
     }
 
     // ---------- L22 gains ----------
@@ -552,7 +573,7 @@ class CourierController extends Controller
 
         return response()->json(['data' => [
             'today' => $sum(now()->startOfDay()), 'week' => $sum(now()->startOfWeek()), 'month' => $sum(now()->startOfMonth()),
-            'commission_due_xof' => $due ? (int) \App\Models\LedgerPosting::where('account_id', $due->id)->sum('amount') : 0,
+            'commission_due_xof' => $due ? (int) LedgerPosting::where('account_id', $due->id)->sum('amount') : 0,
             'recent' => $recent,
         ]]);
     }
@@ -586,15 +607,15 @@ class CourierController extends Controller
             'invitations' => $c->status === 'approved' ? CourierAffiliation::where(['courier_id' => $c->id, 'status' => 'pending'])->where('expires_at', '>', now())->with('company:id,trade_name')->latest('id')->get()
                 ->map(fn ($a) => ['id' => $a->public_id, 'company' => $a->company?->trade_name, 'expires_at' => $a->expires_at]) : [], 'accepts_bookings' => $c->accepts_bookings, 'vehicle' => $c->vehicle, 'zone' => $c->zone,
             'suspended' => (bool) ($c->suspended_at || $c->restricted_at), 'rating' => $c->rating_x100 ? round($c->rating_x100 / 100, 2) : null, 'missions_count' => $c->missions_count,
-            'vehicles' => \App\Support\Vehicles::labels() + ($c->vehicle ? [$c->vehicle => \App\Support\Vehicles::label($c->vehicle)] : []), 'vehicle_types' => \App\Support\Vehicles::active(), 'doc_types' => self::DOC_TYPES, 'required_documents' => $req,
+            'vehicles' => Vehicles::labels() + ($c->vehicle ? [$c->vehicle => Vehicles::label($c->vehicle)] : []), 'vehicle_types' => Vehicles::active(), 'doc_types' => self::DOC_TYPES, 'required_documents' => $req,
             'documents' => $docs->map(fn ($x) => ['id' => $x->public_id, 'type' => $x->type, 'name' => $x->original_name, 'status' => $x->status, 'note' => $x->note, 'at' => $x->created_at]),
             'missing_documents' => collect($req)->reject(fn ($t) => $docs->where('type', $t)->whereIn('status', ['pending', 'approved'])->isNotEmpty())->values(),
             'last_decision_reason' => $c->status !== 'approved' ? $last?->reason : null,
             'receives_offers' => (bool) $c->receives_offers, 'work_zones' => array_values((array) ($c->work_zones ?? [])), 'zone_catalog' => self::WORK_ZONES,
-            'push_enabled' => \App\Support\Push::enabled(),
-            'push_devices' => \App\Models\DeviceToken::where('user_id', $u->id)->where('app', 'courier')->orderByDesc('last_seen_at')->get(['id', 'last_seen_at', 'app_version', 'notifications_allowed', 'ring', 'channel_state'])
+            'push_enabled' => Push::enabled(),
+            'push_devices' => DeviceToken::where('user_id', $u->id)->where('app', 'courier')->orderByDesc('last_seen_at')->get(['id', 'last_seen_at', 'app_version', 'notifications_allowed', 'ring', 'channel_state'])
                 ->map(function ($t) {
-                    $p = \App\Models\PushAttempt::where('device_token_id', $t->id)->latest('id')->first(['status', 'kind', 'error_code', 'updated_at', 'received_at', 'rang_at', 'ring_state']);
+                    $p = PushAttempt::where('device_token_id', $t->id)->latest('id')->first(['status', 'kind', 'error_code', 'updated_at', 'received_at', 'rang_at', 'ring_state']);
 
                     return ['synced_at' => $t->last_seen_at, 'app_version' => $t->app_version, 'notifications_allowed' => $t->notifications_allowed, 'ring' => $t->ring, 'channel_state' => $t->channel_state,
                         'last_push' => $p ? ['status' => $p->status, 'kind' => $p->kind, 'error_code' => $p->error_code, 'at' => $p->updated_at,

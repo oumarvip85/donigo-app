@@ -10,7 +10,6 @@ class PickupBooking extends Model
 
     protected $guarded = ['id'];
 
-
     protected function casts(): array
     {
         return ['slot_date' => 'date'];

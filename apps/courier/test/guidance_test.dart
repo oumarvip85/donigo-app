@@ -13,6 +13,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// Navigation intégrée : enchaînement des étapes, aucun lien externe, bascule collecte → remise.
 void main() {
@@ -50,6 +51,7 @@ void main() {
   });
 
   group('service de suivi', () {
+    setUp(() => SharedPreferences.setMockInitialValues({}));
     tearDown(() {
       messenger.setMockMethodCallHandler(ch, null);
       MissionTracking.running = null;
@@ -71,6 +73,38 @@ void main() {
       expect(calls.last.method, 'missionStop');
       expect(MissionTracking.running, isNull);
       expect(await MissionTracking.navAvailable(), isTrue);
+    });
+
+    test('arrêt brutal pendant la navigation Google : rapport envoyé, carte DoniGo ensuite', () async {
+      SharedPreferences.setMockInitialValues({});
+      messenger.setMockMethodCallHandler(
+        ch,
+        (c) async => switch (c.method) {
+          'navAvailable' => true,
+          'lastCrash' => {'message': 'java.lang.IllegalStateException: test', 'device': 'Tecno / Android 14'},
+          _ => null,
+        },
+      );
+      expect(await MissionTracking.navAvailable(), isTrue);
+      await MissionTracking.navGuard(true);
+      final sent = <Map>[];
+      final api = Api(
+        base: 'http://api.test',
+        client: MockClient((r) async {
+          sent.add(jsonDecode(r.body) as Map);
+          return http.Response('{"ok":true}', 200, headers: {'content-type': 'application/json'});
+        }),
+      );
+      await MissionTracking.report(api); // lancement suivant
+      expect(sent.single['kind'], 'nav_crash');
+      expect(sent.single['message'], contains('IllegalStateException'));
+      expect(await MissionTracking.navAvailable(), isFalse);
+      sent.clear();
+      await MissionTracking.navGuard(true);
+      await MissionTracking.navGuard(false); // sortie normale : rien à signaler
+      messenger.setMockMethodCallHandler(ch, (c) async => null);
+      await MissionTracking.report(api);
+      expect(sent, isEmpty);
     });
 
     test('sans clé Google : navigation indisponible', () async {

@@ -3,7 +3,10 @@
 namespace App\Support;
 
 use App\Models\IntegrationConfig;
+use App\Models\User;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Catalogue des intégrations externes : champs publics / secrets par service, validation et tests de connexion réels.
@@ -77,7 +80,7 @@ class Integrations
             'public_fields' => collect($c['public'] ?? [])->map(fn ($f, $k) => ['key' => $k, 'label' => $f['label'], 'required' => (bool) ($f['required'] ?? false), 'value' => $i->public_config[$k] ?? null])->values(),
             'secret_fields' => collect($c['secret'] ?? [])->map(fn ($f, $k) => ['key' => $k, 'label' => $f['label'], 'required' => (bool) ($f['required'] ?? false), 'multiline' => (bool) ($f['multiline'] ?? false), 'set' => isset($sec[$k]), 'hint' => $hints[$k] ?? null])->values(),
             'last_test_at' => $i->last_test_at, 'last_test_result' => $i->last_test_result, 'configured_at' => $i->configured_at,
-            'configured_by' => $i->configured_by ? \App\Models\User::whereKey($i->configured_by)->value('name') : null];
+            'configured_by' => $i->configured_by ? User::whereKey($i->configured_by)->value('name') : null];
     }
 
     /** Valide et applique une saisie. Les secrets vides sont conservés ; « clear » les efface. */
@@ -109,12 +112,14 @@ class Integrations
             $v = trim((string) ($in['secret'][$k] ?? ''));
             if (in_array($k, $in['clear'] ?? [], true)) {
                 unset($sec[$k], $hints[$k]);
+
                 continue;
             }
             if ($v === '') {
                 if (! isset($sec[$k]) && ! empty($f['required'])) {
                     $errors["secret.$k"] = $f['label'].' : obligatoire.';
                 }
+
                 continue;
             }
             if (mb_strlen($v) > $f['max']) {
@@ -128,7 +133,7 @@ class Integrations
             $hints[$k] = ! empty($f['json']) ? (json_decode($v, true)['client_email'] ?? 'JSON') : '••••'.mb_substr($v, -4);
         }
         if ($errors) {
-            throw \Illuminate\Validation\ValidationException::withMessages($errors);
+            throw ValidationException::withMessages($errors);
         }
         $pub['_hints'] = $hints;
         $changed = $provider !== $i->provider || $mode !== $i->mode;
@@ -164,7 +169,7 @@ class Integrations
         if (in_array(config('mail.default'), ['log', 'array'], true)) {
             return [false, 'Transport e-mail du serveur non configuré (MAIL_MAILER)'];
         }
-        \Illuminate\Support\Facades\Mail::raw('Test de configuration e-mail.', fn ($m) => $m->to(config('mail.from.address'))->subject('Test '.config('donigo.brand_name')));
+        Mail::raw('Test de configuration e-mail.', fn ($m) => $m->to(config('mail.from.address'))->subject('Test '.config('donigo.brand_name')));
 
         return [true, 'Message de test envoyé à l\'adresse d\'expédition'];
     }

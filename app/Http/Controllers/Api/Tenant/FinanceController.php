@@ -6,9 +6,11 @@ use App\Domain\TenantFinance;
 use App\Models\Claim;
 use App\Models\CodCollection;
 use App\Models\CourierProfile;
+use App\Models\Membership;
 use App\Models\MerchantOrganization;
 use App\Models\MerchantRelation;
 use App\Models\Promotion;
+use App\Models\Proof;
 use App\Models\Refund;
 use App\Models\Shipment;
 use App\Models\TenantPayout;
@@ -18,6 +20,7 @@ use App\Support\DomainError;
 use App\Support\Ledger;
 use App\Support\Platform;
 use App\Support\Tenant;
+use Carbon\Carbon;
 use Dompdf\Dompdf;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -40,16 +43,18 @@ class FinanceController extends TenantController
     {
         $cid = $this->cid($r);
         $q = Refund::where('company_id', $cid)->when($r->status, fn ($q, $s) => $q->whereIn('status', (array) $s))->when($r->method, fn ($q, $m) => $q->where('method', $m))
-            ->when($r->from, fn ($q, $f) => $q->where('created_at', '>=', $f))->when($r->to, fn ($q, $t) => $q->where('created_at', '<=', \Carbon\Carbon::parse($t)->endOfDay()))->orderByDesc('id');
+            ->when($r->from, fn ($q, $f) => $q->where('created_at', '>=', $f))->when($r->to, fn ($q, $t) => $q->where('created_at', '<=', Carbon::parse($t)->endOfDay()))->orderByDesc('id');
         $names = fn ($items) => User::whereIn('id', collect($items)->flatMap(fn ($f) => [$f->prepared_by, $f->approved_by, $f->processed_by])->filter())->pluck('name', 'id');
         if ($r->query('format') === 'csv') {
             $all = $q->get();
             $n = $names($all);
 
             return $this->csv($r, 'remboursements.csv', ['Référence', 'Commande', 'Client', 'Montant XOF', 'Motif', 'Moyen', 'État', 'Référence paiement', 'Créé le'],
-                $all->map(function ($f) use ($n) { $x = $this->refundRow($f, $n);
+                $all->map(function ($f) use ($n) {
+                    $x = $this->refundRow($f, $n);
 
-                    return [$x['reference'], $x['shipment'], $x['customer'], $x['amount_xof'], $x['reason'], $x['method'], $x['status'], $x['provider_reference'], $f->created_at->toIso8601String()]; }), 'refunds.exported');
+                    return [$x['reference'], $x['shipment'], $x['customer'], $x['amount_xof'], $x['reason'], $x['method'], $x['status'], $x['provider_reference'], $f->created_at->toIso8601String()];
+                }), 'refunds.exported');
         }
         $p = $q->paginate(Platform::perPage($r));
         $all = Refund::where('company_id', $cid);
@@ -91,7 +96,7 @@ class FinanceController extends TenantController
                 throw DomainError::rule('claim_not_approved', 'La réclamation doit être approuvée.');
             }
             $already = (int) Refund::where('claim_id', $c->id)->whereIn('status', ['requested', 'approved', 'paid'])->sum('amount_xof');
-            if ($d['amount_xof'] + $already > $c->amount_approved_xof) {
+            if ($c->amount_approved_xof < $d['amount_xof'] + $already) {
                 throw DomainError::rule('over_claim', 'Montant supérieur au montant approuvé de la réclamation.');
             }
             $claimId = $c->id;
@@ -144,7 +149,7 @@ class FinanceController extends TenantController
             'prepared_by' => $names[$p->prepared_by] ?? null, 'approved_by' => $names[$p->approved_by] ?? null, 'confirmed_by' => $names[$p->confirmed_by] ?? null,
             'proof_reference' => $p->proof_reference, 'reject_reason' => $p->reject_reason, 'created_at' => $p->created_at, 'approved_at' => $p->approved_at, 'paid_at' => $p->paid_at,
             'mine' => $p->prepared_by === request()->user()->id,
-            'by_merchant' => $p->kind === 'merchant' && $p->prepared_by && ! \App\Models\Membership::where(['user_id' => $p->prepared_by, 'scope' => 'tenant', 'scope_id' => $p->company_id])->exists(),
+            'by_merchant' => $p->kind === 'merchant' && $p->prepared_by && ! Membership::where(['user_id' => $p->prepared_by, 'scope' => 'tenant', 'scope_id' => $p->company_id])->exists(),
             'lines' => $lines->map(fn ($l) => ['beneficiary' => $l->beneficiary_type === 'courier' ? CourierProfile::with('user:id,name')->find($l->beneficiary_id)?->user?->name : MerchantOrganization::whereKey($l->beneficiary_id)->value('name'),
                 'masked' => $l->beneficiary_masked, 'gross_xof' => (int) $l->gross_xof, 'fees_xof' => (int) $l->fees_xof, 'net_xof' => (int) $l->net_xof, 'items' => $l->items])];
     }
@@ -160,7 +165,7 @@ class FinanceController extends TenantController
                 'account' => $acc?->masked, 'method' => $acc?->method, 'account_verified' => (bool) $acc?->verified_at];
         })->filter(fn ($x) => $x['due_xof'] > 0 || $x['reserved_xof'] > 0)->values();
         $batches = TenantPayout::where(['company_id' => $cid, 'kind' => 'courier'])->when($r->status, fn ($q, $s) => $q->where('status', $s))
-            ->when($r->from, fn ($q, $f) => $q->where('created_at', '>=', $f))->when($r->to, fn ($q, $t) => $q->where('created_at', '<=', \Carbon\Carbon::parse($t)->endOfDay()))->orderByDesc('id');
+            ->when($r->from, fn ($q, $f) => $q->where('created_at', '>=', $f))->when($r->to, fn ($q, $t) => $q->where('created_at', '<=', Carbon::parse($t)->endOfDay()))->orderByDesc('id');
         if ($r->query('format') === 'csv') {
             return $this->csv($r, 'reversements-livreurs.csv', ['Lot', 'Statut', 'Brut XOF', 'Net XOF', 'Référence paiement', 'Créé le', 'Versé le'],
                 $batches->get()->map(fn ($p) => [$p->reference, $p->status, $p->gross_xof, $p->net_xof, $p->proof_reference, $p->created_at->toIso8601String(), $p->paid_at?->toIso8601String()]), 'courier_payouts.exported');
@@ -233,12 +238,15 @@ class FinanceController extends TenantController
         })->filter(fn ($x) => $x['due_xof'] > 0 || $x['reserved_xof'] > 0 || count($x['reconciled']))->values();
         $q = TenantPayout::where(['company_id' => $cid, 'kind' => 'merchant'])->when($r->status, fn ($q, $s) => $q->where('status', $s))
             ->when($r->merchant, fn ($q, $m) => $q->whereIn('id', TenantPayoutLine::where('beneficiary_type', 'merchant')->whereIn('beneficiary_id', MerchantOrganization::where('public_id', $m)->select('id'))->select('payout_id')))
-            ->when($r->from, fn ($q, $f) => $q->where('created_at', '>=', $f))->when($r->to, fn ($q, $t) => $q->where('created_at', '<=', \Carbon\Carbon::parse($t)->endOfDay()))->orderByDesc('id');
+            ->when($r->from, fn ($q, $f) => $q->where('created_at', '>=', $f))->when($r->to, fn ($q, $t) => $q->where('created_at', '<=', Carbon::parse($t)->endOfDay()))->orderByDesc('id');
         if ($r->query('format') === 'csv') {
             return $this->csv($r, 'reversements-commercants.csv', ['Lot', 'Commerce', 'COD rapprochés XOF', 'Frais XOF', 'Net XOF', 'Bénéficiaire (masqué)', 'État', 'Référence paiement'],
-                $q->get()->map(function ($p) { $x = $this->payoutRow($p); $l = $x['lines'][0] ?? [];
+                $q->get()->map(function ($p) {
+                    $x = $this->payoutRow($p);
+                    $l = $x['lines'][0] ?? [];
 
-                    return [$x['reference'], $l['beneficiary'] ?? '', $x['gross_xof'], $x['fees_xof'], $x['net_xof'], $l['masked'] ?? '', $x['status'], $x['proof_reference']]; }), 'merchant_payouts.exported');
+                    return [$x['reference'], $l['beneficiary'] ?? '', $x['gross_xof'], $x['fees_xof'], $x['net_xof'], $l['masked'] ?? '', $x['status'], $x['proof_reference']];
+                }), 'merchant_payouts.exported');
         }
         $p = $q->paginate(Platform::perPage($r));
 
@@ -278,12 +286,14 @@ class FinanceController extends TenantController
         $q = CodCollection::where('company_id', $cid)->when($r->status, fn ($q, $s) => $q->whereIn('status', (array) $s))->when($r->method, fn ($q, $m) => $q->where('method', $m))
             ->when($r->courier, fn ($q, $c) => $q->whereIn('courier_id', CourierProfile::where('public_id', $c)->select('id')))
             ->when($r->merchant, fn ($q, $m) => $q->whereIn('merchant_id', MerchantOrganization::where('public_id', $m)->select('id')))
-            ->when($r->from, fn ($q, $f) => $q->where('created_at', '>=', $f))->when($r->to, fn ($q, $t) => $q->where('created_at', '<=', \Carbon\Carbon::parse($t)->endOfDay()))->orderByDesc('id');
+            ->when($r->from, fn ($q, $f) => $q->where('created_at', '>=', $f))->when($r->to, fn ($q, $t) => $q->where('created_at', '<=', Carbon::parse($t)->endOfDay()))->orderByDesc('id');
         if ($r->query('format') === 'csv') {
             return $this->csv($r, 'encaissements-cod.csv', ['Envoi', 'Commerce', 'Livreur', 'Valeur marchandise', 'Transport (séparé)', 'Mode', 'Encaissé', 'Remis', 'Écart', 'État'],
-                $q->get()->map(function ($c) { $x = $this->codRow($c);
+                $q->get()->map(function ($c) {
+                    $x = $this->codRow($c);
 
-                    return [$x['shipment'], $x['merchant'], $x['courier'], $x['goods_xof'], $x['transport_xof'], $x['method'], $x['collected_xof'], $x['remitted_xof'], $x['gap_xof'], $x['status']]; }), 'cod.exported');
+                    return [$x['shipment'], $x['merchant'], $x['courier'], $x['goods_xof'], $x['transport_xof'], $x['method'], $x['collected_xof'], $x['remitted_xof'], $x['gap_xof'], $x['status']];
+                }), 'cod.exported');
         }
         $p = $q->paginate(Platform::perPage($r));
         $all = CodCollection::where('company_id', $cid);
@@ -302,7 +312,7 @@ class FinanceController extends TenantController
 
         return response()->json(['data' => $this->codRow($c) + ['has_receipt' => (bool) $c->receipt_path,
             'timeline' => $s->events->map(fn ($e) => ['label' => self::STATUS_LABELS[$e->to_status] ?? $e->type, 'at' => $e->occurred_at, 'note' => $e->note]),
-            'proofs' => \App\Models\Proof::where('shipment_id', $s->id)->get()->map(fn ($p) => ['id' => $p->public_id, 'stage' => $p->stage, 'type' => $p->type, 'has_file' => (bool) $p->path])]]);
+            'proofs' => Proof::where('shipment_id', $s->id)->get()->map(fn ($p) => ['id' => $p->public_id, 'stage' => $p->stage, 'type' => $p->type, 'has_file' => (bool) $p->path])]]);
     }
 
     public function codAction(Request $r, string $id)
@@ -348,7 +358,7 @@ class FinanceController extends TenantController
         $p = $q->paginate(Platform::perPage($r));
 
         return response()->json(['data' => collect($p->items())->map(fn ($x) => $x->only(['public_id', 'code', 'type', 'value', 'max_discount_xof', 'min_order_xof', 'starts_at', 'ends_at', 'max_uses', 'per_user_limit', 'used_count', 'status'])
-            + ['id' => $x->public_id, 'expired' => $x->ends_at && \Carbon\Carbon::parse($x->ends_at)->isPast(), 'exhausted' => $x->max_uses && $x->used_count >= $x->max_uses]), 'meta' => $this->meta($p)]);
+            + ['id' => $x->public_id, 'expired' => $x->ends_at && Carbon::parse($x->ends_at)->isPast(), 'exhausted' => $x->max_uses && $x->used_count >= $x->max_uses]), 'meta' => $this->meta($p)]);
     }
 
     public function savePromotion(Request $r, ?string $id = null)
@@ -394,8 +404,8 @@ class FinanceController extends TenantController
     private function report(Request $r): array
     {
         $cid = $this->cid($r);
-        $from = \Carbon\Carbon::parse($r->query('from', now()->subDays(29)->toDateString()))->startOfDay();
-        $to = \Carbon\Carbon::parse($r->query('to', now()->toDateString()))->endOfDay();
+        $from = Carbon::parse($r->query('from', now()->subDays(29)->toDateString()))->startOfDay();
+        $to = Carbon::parse($r->query('to', now()->toDateString()))->endOfDay();
         if ($from->gt($to) || $from->diffInDays($to) > 366) {
             throw DomainError::rule('period_invalid', 'Période invalide (366 jours maximum).');
         }

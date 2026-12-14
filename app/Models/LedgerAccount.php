@@ -7,5 +7,4 @@ use Illuminate\Database\Eloquent\Model;
 class LedgerAccount extends Model
 {
     protected $guarded = ['id'];
-
 }

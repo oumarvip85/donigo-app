@@ -132,6 +132,10 @@ class Session extends ChangeNotifier {
       stage = me['email_verified'] == true ? Stage.app : Stage.verify;
     }
     _syncTracking();
+    if (stage == Stage.app && !_reported) {
+      _reported = true;
+      MissionTracking.report(api); // dernier plantage éventuel (sans bloquer l'ouverture)
+    }
     notifyListeners();
   }
 
@@ -175,6 +179,8 @@ class Session extends ChangeNotifier {
   /// En ligne ou en mission : position toutes les 20 s application ouverte, et service natif Android
   /// (notification « En ligne ») qui continue application quittée ; sans position récente, plus de demandes.
   DateTime? _lastSent;
+
+  bool _reported = false;
 
   void _syncTracking() {
     // mission en cours : partage de position dédié (service « Suivi de livraison »), qui remplace la présence

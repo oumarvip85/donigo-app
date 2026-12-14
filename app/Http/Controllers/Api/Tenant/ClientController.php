@@ -2,19 +2,24 @@
 
 namespace App\Http\Controllers\Api\Tenant;
 
+use App\Domain\MerchantBilling;
 use App\Domain\TenantFinance;
 use App\Models\Claim;
 use App\Models\ClaimEvent;
 use App\Models\CourierProfile;
 use App\Models\CustomerProfile;
+use App\Models\DeliveryRequest;
 use App\Models\Dispute;
 use App\Models\DisputeEvent;
+use App\Models\InboxNotification;
 use App\Models\Invitation;
 use App\Models\Membership;
+use App\Models\MerchantDocument;
+use App\Models\MerchantInvoice;
 use App\Models\MerchantOrganization;
 use App\Models\MerchantRelation;
 use App\Models\MerchantTerms;
-use App\Models\PayoutAccount;
+use App\Models\Refund;
 use App\Models\RelationEvent;
 use App\Models\Review;
 use App\Models\Role;
@@ -24,8 +29,13 @@ use App\Models\Ticket;
 use App\Models\TicketMessage;
 use App\Models\User;
 use App\Support\DomainError;
+use App\Support\Ledger;
+use App\Support\Merchant;
+use App\Support\PdfDoc;
 use App\Support\Platform;
+use App\Support\Rbac;
 use App\Support\Tenant;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -64,9 +74,11 @@ class ClientController extends TenantController
         };
         if ($r->query('format') === 'csv') {
             return $this->csv($r, 'commercants.csv', ['Entreprise', 'Secteur', 'Contact', 'Envois', 'Dépenses XOF', 'Facturation', 'Statut'],
-                $q->cursor()->map(function ($x) use ($map) { $m = $map($x);
+                $q->cursor()->map(function ($x) use ($map) {
+                    $m = $map($x);
 
-                    return [$m['name'], $m['activity'], $m['contact'], $m['shipments'], $m['spent_xof'], $m['billing_mode'], $m['status']]; }), 'merchants.exported');
+                    return [$m['name'], $m['activity'], $m['contact'], $m['shipments'], $m['spent_xof'], $m['billing_mode'], $m['status']];
+                }), 'merchants.exported');
         }
         $p = $q->paginate(Platform::perPage($r));
         $all = MerchantRelation::where('company_id', $cid);
@@ -104,12 +116,12 @@ class ClientController extends TenantController
             'shipments' => Shipment::where(['company_id' => $cid, 'owner_type' => 'merchant', 'owner_id' => $m->id])->latest('id')->limit(20)->get()->map(fn ($s) => $this->shipmentRow($s)),
             'members' => Membership::where(['scope' => 'merchant', 'scope_id' => $m->id, 'status' => 'active'])->with(['user:id,name,email', 'role:id,name'])->get()->map(fn ($x) => ['name' => $x->user?->name, 'email' => Platform::mask($x->user?->email), 'role' => $x->role?->name]),
             'invitations' => Invitation::where(['scope' => 'merchant', 'scope_id' => $m->id])->whereNull('accepted_at')->whereNull('revoked_at')->get()->map(fn ($i) => ['email' => Platform::mask($i->email), 'expires_at' => $i->expires_at]),
-            'cod' => $this->can($r, 'cod.read') ? ['available_xof' => -1 * \App\Support\Ledger::balance(TenantFinance::codAvailable($cid, $m->id)), 'pending_xof' => -1 * \App\Support\Ledger::balance(TenantFinance::codPending($cid, $m->id))] : null,
+            'cod' => $this->can($r, 'cod.read') ? ['available_xof' => -1 * Ledger::balance(TenantFinance::codAvailable($cid, $m->id)), 'pending_xof' => -1 * Ledger::balance(TenantFinance::codPending($cid, $m->id))] : null,
             'payout_account' => $acc ? ['id' => $acc->id, 'method' => $acc->method, 'masked' => $acc->masked, 'verified' => (bool) $acc->verified_at] : null,
             'history' => $ev->map(fn ($e) => ['type' => $e->type, 'body' => $e->body, 'actor' => $names[$e->actor_id] ?? 'Commerçant', 'at' => $e->created_at]),
-            'documents' => \App\Models\MerchantDocument::where('merchant_id', $m->id)->latest('id')->get()->map(fn ($x) => ['id' => $x->public_id, 'type' => $x->type, 'name' => $x->original_name, 'size' => $x->size, 'created_at' => $x->created_at]),
+            'documents' => MerchantDocument::where('merchant_id', $m->id)->latest('id')->get()->map(fn ($x) => ['id' => $x->public_id, 'type' => $x->type, 'name' => $x->original_name, 'size' => $x->size, 'created_at' => $x->created_at]),
             'submitted_at' => $m->submitted_at,
-            'invoices' => $this->can($r, 'payouts.read') ? \App\Models\MerchantInvoice::where(['company_id' => $cid, 'merchant_id' => $m->id])->latest('id')->limit(24)->get()
+            'invoices' => $this->can($r, 'payouts.read') ? MerchantInvoice::where(['company_id' => $cid, 'merchant_id' => $m->id])->latest('id')->limit(24)->get()
                 ->map(fn ($i) => ['id' => $i->public_id, 'number' => $i->number, 'period' => $i->period_start->toDateString().' → '.$i->period_end->toDateString(), 'amount_xof' => (int) $i->amount_xof,
                     'status' => $i->status, 'due_on' => $i->due_on?->toDateString(), 'overdue' => $i->status === 'issued' && $i->due_on?->isPast(), 'paid_at' => $i->paid_at, 'payment_reference' => $i->payment_reference]) : null,
         ]]);
@@ -119,24 +131,24 @@ class ClientController extends TenantController
     public function merchantDocument(Request $r, string $id, string $doc)
     {
         $rel = $this->relation($r, $id);
-        $d = \App\Models\MerchantDocument::where(['merchant_id' => $rel->merchant_id, 'public_id' => $doc])->firstOrFail();
+        $d = MerchantDocument::where(['merchant_id' => $rel->merchant_id, 'public_id' => $doc])->firstOrFail();
         Tenant::audit($r, 'merchant.document_viewed', 'merchant_document', $d->public_id);
 
         return Storage::disk('local')->download($d->path, $d->original_name, ['Cache-Control' => 'private, no-store']);
     }
 
-    private function merchantInvoice(Request $r, string $id, string $inv): \App\Models\MerchantInvoice
+    private function merchantInvoice(Request $r, string $id, string $inv): MerchantInvoice
     {
         $rel = $this->relation($r, $id);
 
-        return \App\Models\MerchantInvoice::where(['company_id' => $this->cid($r), 'merchant_id' => $rel->merchant_id, 'public_id' => $inv])->firstOrFail();
+        return MerchantInvoice::where(['company_id' => $this->cid($r), 'merchant_id' => $rel->merchant_id, 'public_id' => $inv])->firstOrFail();
     }
 
     public function merchantInvoicePdf(Request $r, string $id, string $inv)
     {
         $i = $this->merchantInvoice($r, $id, $inv);
 
-        return \App\Support\PdfDoc::download('pdf.merchant-invoice', ['i' => $i, 'receipt' => false], $i->number.'.pdf');
+        return PdfDoc::download('pdf.merchant-invoice', ['i' => $i, 'receipt' => false], $i->number.'.pdf');
     }
 
     /** Règlement reçu hors ligne (virement, espèces) : référence unique et preuve obligatoires. */
@@ -144,7 +156,7 @@ class ClientController extends TenantController
     {
         $this->requirePerm($r, 'payouts.confirm');
         $d = $r->validate(['reference' => 'required|string|max:80', 'proof' => 'required|file|mimes:pdf,jpg,jpeg,png|max:5120', 'confirm' => 'accepted']);
-        $i = \App\Domain\MerchantBilling::recordPayment($this->merchantInvoice($r, $id, $inv), $r->user(), trim($d['reference']), $d['proof']);
+        $i = MerchantBilling::recordPayment($this->merchantInvoice($r, $id, $inv), $r->user(), trim($d['reference']), $d['proof']);
         Tenant::audit($r, 'invoice.paid', 'merchant_invoice', $i->number, after: ['amount_xof' => (int) $i->amount_xof, 'reference' => $i->payment_reference]);
 
         return response()->json(['data' => ['id' => $i->public_id, 'status' => $i->status, 'paid_at' => $i->paid_at]]);
@@ -272,7 +284,7 @@ class ClientController extends TenantController
         }
         Platform::emit('merchant_relation.'.$d['decision'], 'merchant_relation', $rel->public_id, $rel->company_id);
         $labels = ['approve' => 'approuvée', 'needs_info' => 'à compléter', 'reject' => 'refusée', 'suspend' => 'suspendue', 'reactivate' => 'réactivée'];
-        \App\Support\Merchant::notify((int) $rel->merchant_id, 'dashboard.read', 'relation', 'Votre relation avec '.Tenant::company($r)->trade_name.' est '.($labels[$d['decision']] ?? $d['decision']), '/compte', 'rel-dec:'.$rel->id.':'.now()->timestamp, $d['reason'] ?? null);
+        Merchant::notify((int) $rel->merchant_id, 'dashboard.read', 'relation', 'Votre relation avec '.Tenant::company($r)->trade_name.' est '.($labels[$d['decision']] ?? $d['decision']), '/compte', 'rel-dec:'.$rel->id.':'.now()->timestamp, $d['reason'] ?? null);
         Tenant::audit($r, 'merchant.'.$d['decision'], 'merchant', $rel->public_id, after: ['status' => $rel->status, 'terms_version' => $rel->current_terms_version], reason: $d['reason'] ?? null);
 
         return response()->json(['data' => ['status' => $rel->status, 'terms_version' => $rel->current_terms_version]]);
@@ -317,7 +329,7 @@ class ClientController extends TenantController
             throw DomainError::conflict('already_member', 'Le commerçant a déjà un responsable actif.');
         }
         $email = mb_strtolower($d['email'] ?? $m->contact_email);
-        \App\Support\Rbac::syncMerchant($m->id);
+        Rbac::syncMerchant($m->id);
         $role = Role::where(['scope' => 'merchant', 'scope_id' => $m->id, 'key' => 'merchant_owner'])->firstOrFail();
         $token = Str::random(48);
         Invitation::where(['scope' => 'merchant', 'scope_id' => $m->id, 'email' => $email])->whereNull('accepted_at')->whereNull('revoked_at')->update(['revoked_at' => now()]);
@@ -352,7 +364,7 @@ class ClientController extends TenantController
         $cid = $this->cid($r);
         $q = Shipment::where(['company_id' => $cid, 'owner_type' => 'customer'])
             ->when($r->commune, fn ($q, $c) => $q->where('origin_commune', $c))
-            ->when($r->from, fn ($q, $f) => $q->where('created_at', '>=', $f))->when($r->to, fn ($q, $t) => $q->where('created_at', '<=', \Carbon\Carbon::parse($t)->endOfDay()))
+            ->when($r->from, fn ($q, $f) => $q->where('created_at', '>=', $f))->when($r->to, fn ($q, $t) => $q->where('created_at', '<=', Carbon::parse($t)->endOfDay()))
             ->selectRaw('owner_id, count(*) as n, sum(price_xof) as total, max(created_at) as last_at')->groupBy('owner_id');
         $rows = collect($q->get())->map(function ($x) use ($cid) {
             $cp = CustomerProfile::with('user:id,public_id,name,phone')->find($x->owner_id);
@@ -433,7 +445,7 @@ class ClientController extends TenantController
         $q = Claim::where('company_id', $cid)->when($r->status, fn ($q, $s) => $q->whereIn('status', (array) $s))->when($r->reason, fn ($q, $x) => $q->where('reason', $x))
             ->when($r->q, fn ($q, $s) => $q->where(fn ($w) => $w->where('reference', 'like', "%$s%")->orWhereIn('shipment_id', Shipment::where('company_id', $cid)->where('reference', 'like', "%$s%")->select('id'))))
             ->when($r->min, fn ($q, $m) => $q->where('amount_requested_xof', '>=', (int) $m))
-            ->when($r->from, fn ($q, $f) => $q->where('created_at', '>=', $f))->when($r->to, fn ($q, $t) => $q->where('created_at', '<=', \Carbon\Carbon::parse($t)->endOfDay()))->orderByDesc('id');
+            ->when($r->from, fn ($q, $f) => $q->where('created_at', '>=', $f))->when($r->to, fn ($q, $t) => $q->where('created_at', '<=', Carbon::parse($t)->endOfDay()))->orderByDesc('id');
         $rowsFor = function ($items) {
             $items = collect($items);
 
@@ -444,9 +456,11 @@ class ClientController extends TenantController
             [$ships, $names] = $rowsFor($all);
 
             return $this->csv($r, 'reclamations.csv', ['Dossier', 'Colis', 'Client', 'Motif', 'Montant demandé', 'Montant approuvé', 'Responsable', 'État', 'Ouvert le'],
-                $all->map(function ($c) use ($ships, $names) { $x = $this->claimRow($c, $ships, $names);
+                $all->map(function ($c) use ($ships, $names) {
+                    $x = $this->claimRow($c, $ships, $names);
 
-                    return [$x['reference'], $x['shipment'], $x['owner'], $x['reason_label'], $x['amount_requested_xof'], $x['amount_approved_xof'], $x['assignee'], $x['status'], $c->created_at->toIso8601String()]; }), 'claims.exported');
+                    return [$x['reference'], $x['shipment'], $x['owner'], $x['reason_label'], $x['amount_requested_xof'], $x['amount_approved_xof'], $x['assignee'], $x['status'], $c->created_at->toIso8601String()];
+                }), 'claims.exported');
         }
         $p = $q->paginate(Platform::perPage($r));
         [$ships, $names] = $rowsFor($p->items());
@@ -468,7 +482,7 @@ class ClientController extends TenantController
             'decision_reason' => $c->decision_reason, 'decided_by' => $names[$c->decided_by] ?? null, 'decided_at' => $c->decided_at, 'escalated' => (bool) $c->dispute_id,
             'declared_value_xof' => $s->declared_value_xof, 'paid_xof' => (int) $s->paid_xof, 'refundable_xof' => TenantFinance::refundable($s),
             'shipment_detail' => $this->shipmentRow($s),
-            'refunds' => \App\Models\Refund::where('claim_id', $c->id)->get(['public_id', 'reference', 'amount_xof', 'status']),
+            'refunds' => Refund::where('claim_id', $c->id)->get(['public_id', 'reference', 'amount_xof', 'status']),
             'events' => $ev->map(fn ($e) => ['type' => $e->type, 'body' => $e->body, 'visible_to_owner' => $e->visible_to_owner, 'actor' => $names[$e->actor_id] ?? 'Client', 'at' => $e->created_at]),
         ]]);
     }
@@ -538,7 +552,7 @@ class ClientController extends TenantController
         });
         Platform::emit('claim.'.$d['action'], 'claim', $c->public_id, $c->company_id);
         $labels = ['request_info' => 'complément demandé', 'approve' => 'approuvée', 'reject' => 'refusée', 'escalate' => 'transmise à la plateforme'];
-        if (isset($labels[$d['action']]) && ($req = \App\Models\DeliveryRequest::where('shipment_id', $c->shipment_id)->with('sender')->first()) && $req->sender) {
+        if (isset($labels[$d['action']]) && ($req = DeliveryRequest::where('shipment_id', $c->shipment_id)->with('sender')->first()) && $req->sender) {
             Tenant::notifyUser($req->sender, 'claim', 'Réclamation '.$c->reference.' : '.$labels[$d['action']], 's:/reclamations/'.$c->public_id, $d['body'] ?? null);
         }
         Tenant::audit($r, 'claim.'.$d['action'], 'claim', $c->reference, after: ['status' => $c->status, 'amount' => $c->amount_approved_xof], reason: $d['body'] ?? null);
@@ -559,9 +573,11 @@ class ClientController extends TenantController
                 'courier' => $c?->user?->name, 'courier_id' => $c?->public_id, 'shipment' => Shipment::whereKey($v->shipment_id)->value('reference'), 'shipment_id' => Shipment::whereKey($v->shipment_id)->value('public_id'), 'at' => $v->created_at];
         };
         if ($r->query('format') === 'csv') {
-            return $this->csv($r, 'avis.csv', ['Date', 'Livreur', 'Commande', 'Note', 'Statut'], $q->cursor()->map(function ($v) use ($map) { $x = $map($v);
+            return $this->csv($r, 'avis.csv', ['Date', 'Livreur', 'Commande', 'Note', 'Statut'], $q->cursor()->map(function ($v) use ($map) {
+                $x = $map($v);
 
-                return [$v->created_at->toIso8601String(), $x['courier'], $x['shipment'], $x['rating'], $x['status']]; }), 'reviews.exported');
+                return [$v->created_at->toIso8601String(), $x['courier'], $x['shipment'], $x['rating'], $x['status']];
+            }), 'reviews.exported');
         }
         $p = $q->paginate(Platform::perPage($r));
         $vis = Review::where('company_id', $cid)->where('status', 'visible');
@@ -643,7 +659,7 @@ class ClientController extends TenantController
             $t->update(['status' => 'pending', 'last_reply_at' => now(), 'agent_read_at' => now()]);
             Platform::emit('ticket.message', 'ticket', $t->public_id, $t->company_id);
             if ($t->requester_user_id && $t->merchant_id) {
-                (((User::find($t->requester_user_id)?->preferences ?? [])['notify_support'] ?? true) === false) ?: \App\Models\InboxNotification::create(['user_id' => $t->requester_user_id, 'type' => 'support', 'title' => 'Nouvelle réponse à '.$t->reference, 'link' => 'b:'.$t->merchant_id.':/assistance/'.$t->public_id]);
+                (((User::find($t->requester_user_id)?->preferences ?? [])['notify_support'] ?? true) === false) ?: InboxNotification::create(['user_id' => $t->requester_user_id, 'type' => 'support', 'title' => 'Nouvelle réponse à '.$t->reference, 'link' => 'b:'.$t->merchant_id.':/assistance/'.$t->public_id]);
             } elseif ($t->requester_user_id) {
                 Tenant::notifyUser(User::find($t->requester_user_id), 'ticket', 'Nouvelle réponse à '.$t->reference, $t->requester_role === 'customer' ? 's:/aide/discussions/'.$t->public_id : null);
             }

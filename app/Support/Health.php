@@ -7,6 +7,7 @@ use App\Models\SystemHealthCheck;
 use App\Models\SystemIncident;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
 
 /** Contrôles de santé réellement mesurés. Un service non configuré est « unknown », jamais « ok ». */
@@ -93,7 +94,7 @@ class Health
                 return [false, 'Transport e-mail du serveur non configuré (MAIL_MAILER)'];
             }
             try {
-                \Illuminate\Support\Facades\Mail::raw('Test de configuration e-mail.', fn ($m) => $m->to(config('mail.from.address'))->subject('Test '.config('donigo.brand_name')));
+                Mail::raw('Test de configuration e-mail.', fn ($m) => $m->to(config('mail.from.address'))->subject('Test '.config('donigo.brand_name')));
 
                 return [true, 'Message de test envoyé à l\'adresse d\'expédition'];
             } catch (\Throwable $e) {

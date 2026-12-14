@@ -7,12 +7,15 @@ use App\Models\Claim;
 use App\Models\ClaimEvent;
 use App\Models\DeliveryRequest;
 use App\Models\InboxNotification;
+use App\Models\Refund;
 use App\Models\SenderAddress;
 use App\Models\SenderRecipient;
+use App\Models\Shipment;
 use App\Models\Ticket;
 use App\Models\TicketMessage;
 use App\Support\DomainError;
 use App\Support\Platform;
+use App\Support\ShipmentChat;
 use App\Support\Tenant;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -155,7 +158,7 @@ class SenderAccountController extends Controller
             'amount_requested_xof' => (int) $c->amount_requested_xof, 'amount_approved_xof' => $c->amount_approved_xof, 'shipment_reference' => $s?->reference,
             'request_id' => DeliveryRequest::where('shipment_id', $c->shipment_id)->value('public_id'), 'created_at' => $c->created_at];
         if ($full) {
-            $refunds = \App\Models\Refund::where('claim_id', $c->id)->get(['reference', 'amount_xof', 'status']);
+            $refunds = Refund::where('claim_id', $c->id)->get(['reference', 'amount_xof', 'status']);
             $row += ['description' => $c->description, 'decision_reason' => $c->decision_reason, 'decided_at' => $c->decided_at,
                 'attachments' => collect($c->attachments ?? [])->map(fn ($a, $i) => ['index' => $i, 'name' => $a['name'] ?? 'pièce']),
                 'refunds' => $refunds, 'paid' => $refunds->where('status', 'paid')->isNotEmpty(),
@@ -258,7 +261,7 @@ class SenderAccountController extends Controller
         $agentIds = TicketMessage::where('ticket_id', $t->id)->where('author_side', 'agent')->pluck('author_id');
 
         return response()->json(['data' => ['id' => $t->public_id, 'reference' => $t->reference, 'subject' => $t->subject, 'status' => $t->status, 'assigned' => (bool) $t->assignee_id,
-            'shipment' => $t->shipment_id ? \App\Models\Shipment::whereKey($t->shipment_id)->value('reference') : null,
+            'shipment' => $t->shipment_id ? Shipment::whereKey($t->shipment_id)->value('reference') : null,
             // index de pièce = position du message × 10 + rang de la pièce (3 pièces maximum par message)
             'messages' => TicketMessage::where(['ticket_id' => $t->id, 'internal' => false])->orderBy('id')->get()->values()->map(fn ($m, $pos) => ['side' => $m->author_side, 'body' => $m->body,
                 'attachments' => collect($m->attachments ?? [])->map(fn ($a, $i) => ['index' => $pos * 10 + $i, 'name' => $a['name']]), 'at' => $m->created_at]),
@@ -428,7 +431,7 @@ class SenderAccountController extends Controller
         }
         [$t, $o] = $this->owner($r);
         $active = DeliveryRequest::where(['owner_type' => $t, 'owner_id' => $o])->where(fn ($w) => $w->where('status', 'searching')
-            ->orWhereHas('shipment', fn ($x) => $x->whereIn('status', \App\Support\ShipmentChat::OPEN)))->exists();
+            ->orWhereHas('shipment', fn ($x) => $x->whereIn('status', ShipmentChat::OPEN)))->exists();
         if ($active) {
             throw DomainError::rule('active_deliveries', 'Des livraisons sont en cours : attendez leur fin ou annulez-les avant de demander la suppression.');
         }

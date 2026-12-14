@@ -4,8 +4,10 @@ namespace App\Domain;
 
 use App\Models\BatchLine;
 use App\Models\CompanySetting;
+use App\Models\DeliveryCompany;
 use App\Models\IntegrationConfig;
 use App\Models\MerchantInvoice;
+use App\Models\MerchantOrganization;
 use App\Models\MerchantRelation;
 use App\Models\MerchantTerms;
 use App\Models\ParcelTemplate;
@@ -16,6 +18,7 @@ use App\Models\Shipment;
 use App\Models\ShipmentBatch;
 use App\Models\User;
 use App\Support\DomainError;
+use App\Support\Merchant;
 use App\Support\Platform;
 use App\Support\Tenant;
 use Carbon\Carbon;
@@ -341,7 +344,7 @@ class MerchantShipping
             if ($b->quote_expires_at->isPast()) {
                 throw DomainError::conflict('quote_expired', 'Devis expiré : générez un nouveau devis.');
             }
-            [$rel, $terms] = \App\Support\Merchant::relation($b->merchant_id, \App\Models\DeliveryCompany::whereKey($b->company_id)->value('public_id'));
+            [$rel, $terms] = Merchant::relation($b->merchant_id, DeliveryCompany::whereKey($b->company_id)->value('public_id'));
             if ((int) $terms->version !== (int) ($b->quote['terms_version'] ?? 0)) {
                 throw DomainError::conflict('terms_changed', 'Vos conditions ont changé : générez un nouveau devis.');
             }
@@ -352,7 +355,7 @@ class MerchantShipping
                 $d = $l->data;
                 $s = ShipmentFlow::createFromQuote(Quote::findOrFail($byLine[$l->line_no]['quote_id']), 'merchant', $b->merchant_id, [
                     'origin_label' => $b->pickup_label, 'destination_label' => $d['destination_label'], 'recipient_name' => $d['recipient_name'], 'recipient_phone' => $d['recipient_phone'],
-                    'sender_name' => \App\Models\MerchantOrganization::whereKey($b->merchant_id)->value('name'), 'declared_value_xof' => $d['declared_value_xof'] ?? null,
+                    'sender_name' => MerchantOrganization::whereKey($b->merchant_id)->value('name'), 'declared_value_xof' => $d['declared_value_xof'] ?? null,
                     'cod_amount_xof' => (int) ($d['cod_amount_xof'] ?? 0)], $b->billing_mode === 'invoice' ? 'invoice' : 'awaiting');
                 self::finalize($s, $by, $b->billing_mode, $b->id, $d['content'] ?? null);
                 $l->update(['shipment_id' => $s->id]);
@@ -387,7 +390,7 @@ class MerchantShipping
             }
             $billing = self::assertBilling($terms, $rel->company_id, $merchantId, (int) $q->total_xof);
             $s = ShipmentFlow::createFromQuote($q, 'merchant', $merchantId, ['origin_label' => $d['pickup_label'], 'destination_label' => $d['destination_label'], 'recipient_name' => $d['recipient_name'],
-                'recipient_phone' => $d['recipient_phone'], 'sender_name' => \App\Models\MerchantOrganization::whereKey($merchantId)->value('name'), 'declared_value_xof' => $d['declared_value_xof'] ?? null,
+                'recipient_phone' => $d['recipient_phone'], 'sender_name' => MerchantOrganization::whereKey($merchantId)->value('name'), 'declared_value_xof' => $d['declared_value_xof'] ?? null,
                 'cod_amount_xof' => (int) ($d['cod_amount_xof'] ?? 0)], $billing === 'invoice' ? 'invoice' : 'awaiting');
             self::finalize($s, $by, $billing, null, $d['content'] ?? null);
             if (! empty($d['slot_date']) && ! empty($d['slot_start'])) {

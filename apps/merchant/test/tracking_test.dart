@@ -7,6 +7,7 @@ import 'package:donigo_pro/core/session_store.dart';
 import 'package:donigo_pro/router.dart';
 import 'package:donigo_pro/screens/requests.dart';
 import 'package:donigo_pro/screens/tracking.dart';
+import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -146,6 +147,11 @@ void main() {
       expect(find.text('Collecte : Angré, Cocody'), findsOneWidget);
       expect(find.byTooltip('Appeler le livreur'), findsOneWidget);
       expect(calls, 1);
+      // plein écran : carte sur toute la hauteur, panneau en bas, boutons en haut
+      final screen = t.getRect(find.byType(LiveTrackingScreen));
+      expect(t.getRect(find.byType(FlutterMap)).height, closeTo(screen.height, 1));
+      expect(t.getRect(find.byKey(const Key('track-panel'))).bottom, greaterThan(screen.bottom - 60));
+      expect(t.getRect(find.byTooltip('Retour')).top, lessThan(120));
 
       // repli sans temps réel : instantané toutes les 3 s
       ageS = 20;
