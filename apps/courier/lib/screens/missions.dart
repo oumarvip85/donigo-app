@@ -10,6 +10,7 @@ import '../core/theme.dart';
 import '../core/ui.dart';
 import '../router.dart';
 import 'home.dart';
+import '../core/geo.dart';
 import 'guidance.dart';
 
 /// Missions : en cours (dont réservations à venir) et historique.
@@ -166,18 +167,22 @@ class _MissionScreenState extends State<MissionScreen> {
   Map? current;
   bool guiding = false;
 
-  /// Navigation intégrée de l'étape en cours (guidage Google ou carte DoniGo) ; jamais d'application externe.
-  /// Une action à preuve demandée depuis la carte (récupération, remise, retour) est traitée ici avec ses preuves.
+  /// « Suivre l'itinéraire » : Google Maps (application normale), guidage pas à pas vers le point de l'étape en cours :
+  /// expéditeur pour la collecte (et le retour), destinataire pour la livraison. Le suivi GPS de mission continue en arrière-plan.
   Future<void> guide() async {
-    if (guiding) return;
-    guiding = true;
-    final a = await Navigator.of(context).push<String>(MaterialPageRoute(builder: (_) => GuidanceScreen(id: widget.id)));
-    guiding = false;
-    if (!mounted) return;
-    key.currentState?.reload();
-    context.session.reload().catchError((_) {});
     final m = current;
-    if (a != null && m != null) await run(m, a);
+    if (m == null) return;
+    final leg = legOf('${m['status']}');
+    final p = (m[leg == NavLeg.dropoff ? 'dropoff' : 'pickup'] as Map?) ?? const {};
+    final lat = asCoord(p['lat']), lng = asCoord(p['lng']);
+    final url = p['navigation_url'];
+    final links = [if (lat != null && lng != null) ...navigationLinks(lat, lng), if (url is String && url.isNotEmpty) Uri.parse(url)];
+    for (final u in links) {
+      try {
+        if (await launchUrl(u, mode: LaunchMode.externalApplication)) return;
+      } catch (_) {}
+    }
+    if (mounted) toast(context, 'Impossible d’ouvrir Google Maps. Installez ou activez l’application Maps.', error: true);
   }
 
   /// Ouverture automatique de la navigation après l'acceptation puis après la collecte (une fois par étape).
@@ -188,7 +193,10 @@ class _MissionScreenState extends State<MissionScreen> {
     final k = '${widget.id}:${leg.name}';
     if (GuidanceScreen.autoOpened.add(k)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) guide();
+        if (mounted) {
+          current = m;
+          guide();
+        }
       });
     }
   }
@@ -525,3 +533,10 @@ bool routeOpen(String? status, bool pickup) {
   const after = ['COLLECTED', 'EN_ROUTE_DROPOFF', 'ARRIVED_DROPOFF', 'FAILED_ATTEMPT', 'RESCHEDULED'];
   return pickup ? before.contains(status) : after.contains(status);
 }
+
+/// Liens de navigation vers (lat, lng), du plus direct au plus général :
+/// 1. Google Maps en guidage pas à pas ; 2. itinéraire Google Maps (application ou navigateur).
+List<Uri> navigationLinks(double lat, double lng) => [
+  Uri.parse('google.navigation:q=$lat,$lng&mode=d'),
+  Uri.https('www.google.com', '/maps/dir/', {'api': '1', 'destination': '$lat,$lng', 'travelmode': 'driving', 'dir_action': 'navigate'}),
+];
