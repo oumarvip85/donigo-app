@@ -9,12 +9,18 @@ use App\Models\CourierProfile;
 use App\Models\DeliveryCompany;
 use App\Models\DeliveryRequest;
 use App\Models\Membership;
+use App\Models\PushAttempt;
+use App\Models\RequestOffer;
 use App\Models\Role;
+use App\Models\Shipment;
 use App\Support\DomainError;
 use App\Support\Platform;
+use App\Support\Push;
 use App\Support\Rbac;
+use App\Support\Rtdb;
 use App\Support\Settings;
 use App\Support\Tenant;
+use App\Support\Tracking;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -22,6 +28,25 @@ use Illuminate\Validation\Rule;
 /** S — supervision de la place de marché (D26/D27) : réglages, réseau plateforme, demandes. */
 class MarketplaceController extends Controller
 {
+    /** A1 — supervision du suivi en direct : missions en cours, fraîcheur GPS, progression, écarts d'itinéraire. */
+    public function live(Request $r)
+    {
+        $ships = Shipment::whereIn('status', array_keys(Tracking::LIVE))->whereNotNull('courier_id')
+            ->with(['courier.user:id,name', 'company:id,trade_name'])->orderByDesc('updated_at')->limit(300)->get();
+        $board = Tracking::board($ships->pluck('id')->all());
+        $rows = $ships->map(fn ($s) => [
+            'id' => $s->public_id, 'reference' => $s->reference, 'status' => $s->status, 'company' => $s->company?->trade_name,
+            'courier' => $s->courier?->user?->name, 'vehicle' => $s->courier?->vehicle, 'updated_at' => $s->updated_at,
+            'o' => $s->origin_lat !== null ? [(float) $s->origin_lat, (float) $s->origin_lng] : null, 'd' => $s->dest_lat !== null ? [(float) $s->dest_lat, (float) $s->dest_lng] : null,
+            'gps' => $board[$s->id] ?? null,
+        ])->values();
+        $count = fn ($f) => $rows->filter(fn ($x) => ($x['gps']['freshness'] ?? 'none') === $f)->count();
+
+        return response()->json(['data' => $rows, 'summary' => ['total' => $rows->count(), 'live' => $count('live'), 'delayed' => $count('delayed'), 'last_known' => $count('last_known'), 'lost' => $count('lost'),
+            'none' => $count('none'), 'off_route' => $rows->filter(fn ($x) => $x['gps']['off_route'] ?? false)->count()],
+            'realtime' => Rtdb::available(), 'synced_at' => now()]);
+    }
+
     public function show(Request $r)
     {
         Marketplace::tick();
@@ -49,14 +74,14 @@ class MarketplaceController extends Controller
     public function dispatch(Request $r, string $id)
     {
         $q = DeliveryRequest::where('public_id', $id)->firstOrFail();
-        $offers = \App\Models\RequestOffer::where('request_id', $q->id)->with('courier.user:id,name')->orderBy('id')->get();
-        $attempts = \App\Models\PushAttempt::whereIn('request_offer_id', $offers->pluck('id'))->with('token:id,app_version,notifications_allowed,last_seen_at')->orderBy('id')->get()->groupBy('request_offer_id');
+        $offers = RequestOffer::where('request_id', $q->id)->with('courier.user:id,name')->orderBy('id')->get();
+        $attempts = PushAttempt::whereIn('request_offer_id', $offers->pluck('id'))->with('token:id,app_version,notifications_allowed,last_seen_at')->orderBy('id')->get()->groupBy('request_offer_id');
         $eligible = $q->status === 'searching' ? Marketplace::eligible($q, Marketplace::cfg()) : [];
-        $byStatus = \App\Models\PushAttempt::whereIn('request_offer_id', $offers->pluck('id'))->selectRaw('status, count(*) n')->groupBy('status')->pluck('n', 'status');
+        $byStatus = PushAttempt::whereIn('request_offer_id', $offers->pluck('id'))->selectRaw('status, count(*) n')->groupBy('status')->pluck('n', 'status');
 
         return response()->json(['data' => [
             'id' => $q->public_id, 'reference' => $q->reference, 'status' => $q->status, 'mode' => $q->mode, 'route' => $q->pickup_commune.' → '.$q->dropoff_commune,
-            'vehicle_type' => $q->vehicle_type, 'created_at' => $q->created_at, 'push_enabled' => \App\Support\Push::enabled(),
+            'vehicle_type' => $q->vehicle_type, 'created_at' => $q->created_at, 'push_enabled' => Push::enabled(),
             'eligible_now' => count($eligible), 'eligible_by_basis' => collect($eligible)->countBy('basis'),
             'offers_count' => $offers->count(), 'push_by_status' => $byStatus,
             'offers' => $offers->map(fn ($o) => [

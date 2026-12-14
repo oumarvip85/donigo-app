@@ -362,6 +362,33 @@ class Tracking
         return $tok ? ['url' => $url, 'path' => "tracking/{$t->rt_key}", 'token' => $tok, 'expires_in' => 3600] : null;
     }
 
+    /**
+     * Supervision (consoles) : dernier point GPS, fraîcheur et progression des missions suivies, sans tracé.
+     *
+     * @param  array<int>  $shipmentIds
+     * @return array<int, array<string, mixed>> par identifiant interne de livraison
+     */
+    public static function board(array $shipmentIds): array
+    {
+        if (! $shipmentIds) {
+            return [];
+        }
+        $out = [];
+        foreach (TrackingState::whereIn('shipment_id', $shipmentIds)->whereNull('closed_at')->get() as $t) {
+            $age = $t->captured_at ? max(0, (int) $t->captured_at->diffInSeconds(now())) : null;
+            $routeOk = $t->route_polyline && $t->route_leg_version === $t->leg_version;
+            $out[$t->shipment_id] = [
+                'lat' => $t->lat, 'lng' => $t->lng, 'bearing_deg' => $t->bearing_deg, 'accuracy_m' => $t->accuracy_m, 'quality' => $t->quality,
+                'captured_at' => $t->captured_at?->toIso8601ZuluString(), 'age_s' => $age, 'leg' => $t->leg,
+                'freshness' => $age === null ? 'none' : ($age <= 15 ? 'live' : ($age <= 30 ? 'delayed' : ($age <= 60 ? 'last_known' : 'lost'))),
+                'remaining_m' => $routeOk ? $t->remaining_m : null, 'remaining_s' => $routeOk ? $t->remaining_s : null,
+                'off_route' => $t->off_route >= 2, 'route_error' => $routeOk ? null : $t->route_error,
+            ];
+        }
+
+        return $out;
+    }
+
     /** Cadence d'envoi conseillée au téléphone (s) : rapide en mouvement, lente à l'arrêt ou en attente. */
     public static function nextInterval(?TrackingState $t, Shipment $s): int
     {

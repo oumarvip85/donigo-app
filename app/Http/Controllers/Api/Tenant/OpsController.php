@@ -3,11 +3,12 @@
 namespace App\Http\Controllers\Api\Tenant;
 
 use App\Domain\Dispatch;
+use App\Domain\Pricing;
 use App\Domain\ShipmentFlow;
+use App\Domain\TenantFinance;
 use App\Models\Assignment;
 use App\Models\Claim;
 use App\Models\CodCollection;
-use App\Models\CourierDocument;
 use App\Models\CourierPosition;
 use App\Models\CourierProfile;
 use App\Models\Incident;
@@ -22,6 +23,8 @@ use App\Models\User;
 use App\Support\DomainError;
 use App\Support\Platform;
 use App\Support\Tenant;
+use App\Support\Tracking;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -106,10 +109,12 @@ class OpsController extends TenantController
         $missions = Shipment::where('company_id', $cid)->whereIn('status', ShipmentFlow::ACTIVE)
             ->when($r->zone, fn ($q, $z) => $q->where('zone', $z))->when($r->service, fn ($q, $s) => $q->where('service', $s))
             ->when($r->status, fn ($q, $s) => $q->whereIn('status', (array) $s))
-            ->with('courier.user:id,name')->orderBy('due_at')->limit(200)->get()
-            ->map(fn ($s) => $this->shipmentRow($s) + ['o' => $s->origin_lat !== null ? [(float) $s->origin_lat, (float) $s->origin_lng] : null, 'd' => $s->dest_lat !== null ? [(float) $s->dest_lat, (float) $s->dest_lng] : null]);
+            ->with('courier.user:id,name')->orderBy('due_at')->limit(200)->get();
+        $board = Tracking::board($missions->pluck('id')->all());
+        $missions = $missions->map(fn ($s) => $this->shipmentRow($s) + ['o' => $s->origin_lat !== null ? [(float) $s->origin_lat, (float) $s->origin_lng] : null, 'd' => $s->dest_lat !== null ? [(float) $s->dest_lat, (float) $s->dest_lng] : null,
+            'gps' => $board[$s->id] ?? null]);
 
-        return response()->json(['couriers' => $couriers, 'missions' => $missions, 'synced_at' => now(), 'maps_configured' => \App\Domain\Pricing::mapsAvailable(), 'stale_minutes' => $stale,
+        return response()->json(['couriers' => $couriers, 'missions' => $missions, 'synced_at' => now(), 'maps_configured' => Pricing::mapsAvailable(), 'stale_minutes' => $stale,
             'zones' => Shipment::where('company_id', $cid)->whereNotNull('zone')->distinct()->pluck('zone')]);
     }
 
@@ -129,14 +134,16 @@ class OpsController extends TenantController
             ->when($r->status, fn ($q, $s) => $q->whereIn('status', (array) $s))
             ->when($r->zone, fn ($q, $z) => $q->where('zone', $z))->when($r->service, fn ($q, $s) => $q->where('service', $s))
             ->when($r->courier, fn ($q, $c) => $q->whereHas('courier', fn ($w) => $w->where('public_id', $c)))
-            ->when($r->from, fn ($q, $f) => $q->where('created_at', '>=', \Carbon\Carbon::parse($f)->startOfDay()))
-            ->when($r->to, fn ($q, $t) => $q->where('created_at', '<=', \Carbon\Carbon::parse($t)->endOfDay()))
+            ->when($r->from, fn ($q, $f) => $q->where('created_at', '>=', Carbon::parse($f)->startOfDay()))
+            ->when($r->to, fn ($q, $t) => $q->where('created_at', '<=', Carbon::parse($t)->endOfDay()))
             ->orderBy($sort, $dir)->orderByDesc('id');
         if ($r->query('format') === 'csv') {
             return $this->csv($r, 'missions.csv', ['Référence', 'Expéditeur', 'Destinataire', 'Livreur', 'Origine', 'Destination', 'Service', 'Prix XOF', 'COD XOF', 'État', 'Échéance', 'Créée le'],
-                $q->cursor()->map(function ($s) { $x = $this->shipmentRow($s);
+                $q->cursor()->map(function ($s) {
+                    $x = $this->shipmentRow($s);
 
-                    return [$x['reference'], $x['sender'], $x['recipient'], $x['courier'], $x['origin'], $x['destination'], $x['service'], $x['price_xof'], $x['cod_xof'], $x['status_label'], $s->due_at?->toIso8601String(), $s->created_at->toIso8601String()]; }), 'missions.exported');
+                    return [$x['reference'], $x['sender'], $x['recipient'], $x['courier'], $x['origin'], $x['destination'], $x['service'], $x['price_xof'], $x['cod_xof'], $x['status_label'], $s->due_at?->toIso8601String(), $s->created_at->toIso8601String()];
+                }), 'missions.exported');
         }
         $p = $q->paginate(Platform::perPage($r));
         $all = Shipment::where('company_id', $cid)->whereNotIn('status', ['DRAFT', 'QUOTED']);
@@ -165,7 +172,7 @@ class OpsController extends TenantController
             'cancel_reason' => $s->cancel_reason, 'return_reason' => $s->return_reason, 'return_address' => $s->return_address,
             'courier_phone' => Platform::mask($s->courier?->user?->phone), 'courier_vehicle' => $s->courier?->vehicle,
             'snapshot' => ['service' => $s->snapshot['service'] ?? null, 'quote' => $s->snapshot['quote'] ?? null, 'proof_policy' => $s->snapshot['proof_policy'] ?? []],
-            'payment' => $finance ? ['status' => $s->payment_status, 'paid_xof' => (int) $s->paid_xof, 'refundable_xof' => \App\Domain\TenantFinance::refundable($s), 'cod_status' => $s->cod_status,
+            'payment' => $finance ? ['status' => $s->payment_status, 'paid_xof' => (int) $s->paid_xof, 'refundable_xof' => TenantFinance::refundable($s), 'cod_status' => $s->cod_status,
                 'refunds' => Refund::where('shipment_id', $s->id)->get(['public_id', 'reference', 'amount_xof', 'status'])] : ['status' => $s->payment_status, 'cod_status' => $s->cod_status],
             'timeline' => $s->events->map(fn ($e) => ['type' => $e->type, 'to' => $e->to_status, 'label' => self::STATUS_LABELS[$e->to_status] ?? $e->type, 'note' => $e->note, 'at' => $e->occurred_at,
                 'actor' => $e->actor_type === 'staff' ? ($actors[$e->actor_id] ?? 'Équipe') : ($e->actor_type === 'courier' ? 'Livreur' : ($e->actor_type === 'system' ? 'Système' : 'Expéditeur'))]),
@@ -226,7 +233,7 @@ class OpsController extends TenantController
                         throw DomainError::conflict('invalid_transition', 'Relivraison possible après une tentative échouée.');
                     }
 
-                    return ShipmentFlow::move($s, 'RESCHEDULED', 'rescheduled', 'staff', $u->id, 'Nouveau créneau '.\Carbon\Carbon::parse($d['slot'])->timezone('Africa/Abidjan')->format('d/m/Y H:i'), ['due_at' => \Carbon\Carbon::parse($d['slot'])]);
+                    return ShipmentFlow::move($s, 'RESCHEDULED', 'rescheduled', 'staff', $u->id, 'Nouveau créneau '.Carbon::parse($d['slot'])->timezone('Africa/Abidjan')->format('d/m/Y H:i'), ['due_at' => Carbon::parse($d['slot'])]);
                 });
                 break;
             case 'return':
@@ -395,9 +402,11 @@ class OpsController extends TenantController
         $stops = TourStop::where('tour_id', $t->id)->orderBy('position')->get();
         $ships = Shipment::whereIn('id', $stops->pluck('shipment_id'))->get()->keyBy('id');
         $c = $t->courier_id ? CourierProfile::with('user:id,name')->find($t->courier_id) : null;
-        $pts = $stops->map(function ($st) use ($ships) { $s = $ships[$st->shipment_id];
+        $pts = $stops->map(function ($st) use ($ships) {
+            $s = $ships[$st->shipment_id];
 
-            return $st->kind === 'pickup' ? [$s->origin_lat, $s->origin_lng] : [$s->dest_lat, $s->dest_lng]; });
+            return $st->kind === 'pickup' ? [$s->origin_lat, $s->origin_lng] : [$s->dest_lat, $s->dest_lng];
+        });
         $dist = null;
         if ($pts->every(fn ($p) => $p[0] !== null)) {
             $dist = 0;

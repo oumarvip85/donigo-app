@@ -222,6 +222,26 @@ class TrackingTest extends TenantTestCase
         $this->assertNull($t->lat);
     }
 
+    public function test_supervision_board_reports_gps_freshness_and_progress(): void
+    {
+        $this->maps();
+        [, $ctok, , $s] = $this->assigned();
+        $this->fix($ctok, $s, 5.389, -3.99)->assertOk();
+
+        $row = $this->as($this->owner)->getJson('/api/v1/platform/tracking/live')->assertOk()
+            ->assertJsonPath('summary.total', 1)->assertJsonPath('summary.live', 1)->assertJsonPath('realtime', false)
+            ->assertJsonPath('data.0.reference', $s->reference)->json('data.0');
+        $this->assertSame('live', $row['gps']['freshness']);
+        $this->assertSame('pickup', $row['gps']['leg']);
+        $this->assertEqualsWithDelta(3205, $row['gps']['remaining_m'], 40);
+        $this->assertFalse($row['gps']['off_route']);
+
+        $this->travel(45)->seconds();
+        $this->as($this->owner)->getJson('/api/v1/platform/tracking/live')->assertJsonPath('summary.last_known', 1)->assertJsonPath('data.0.gps.freshness', 'last_known');
+        $this->travel(30)->seconds();
+        $this->assertSame('lost', Tracking::board([$s->id])[$s->id]['freshness']);
+    }
+
     public function test_projection_helpers(): void
     {
         $pts = $this->line(5.39, 5.36);
