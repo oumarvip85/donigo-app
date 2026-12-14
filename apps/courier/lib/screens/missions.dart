@@ -10,7 +10,6 @@ import '../core/theme.dart';
 import '../core/ui.dart';
 import '../router.dart';
 import 'home.dart';
-import '../core/geo.dart';
 import 'guidance.dart';
 
 /// Missions : en cours (dont réservations à venir) et historique.
@@ -167,22 +166,18 @@ class _MissionScreenState extends State<MissionScreen> {
   Map? current;
   bool guiding = false;
 
-  /// « Suivre l'itinéraire » : Google Maps (application normale), guidage pas à pas vers le point de l'étape en cours :
-  /// expéditeur pour la collecte (et le retour), destinataire pour la livraison. Le suivi GPS de mission continue en arrière-plan.
+  /// Navigation de l'étape en cours dans l'application : Google Maps intégré (même guidage que l'appli Google Maps).
+  /// Une action à preuve demandée depuis la carte (récupération, remise, retour) est traitée ici avec ses preuves.
   Future<void> guide() async {
+    if (guiding) return;
+    guiding = true;
+    final a = await Navigator.of(context).push<String>(MaterialPageRoute(builder: (_) => GuidanceScreen(id: widget.id)));
+    guiding = false;
+    if (!mounted) return;
+    key.currentState?.reload();
+    context.session.reload().catchError((_) {});
     final m = current;
-    if (m == null) return;
-    final leg = legOf('${m['status']}');
-    final p = (m[leg == NavLeg.dropoff ? 'dropoff' : 'pickup'] as Map?) ?? const {};
-    final lat = asCoord(p['lat']), lng = asCoord(p['lng']);
-    final url = p['navigation_url'];
-    final links = [if (lat != null && lng != null) ...navigationLinks(lat, lng), if (url is String && url.isNotEmpty) Uri.parse(url)];
-    for (final u in links) {
-      try {
-        if (await launchUrl(u, mode: LaunchMode.externalApplication)) return;
-      } catch (_) {}
-    }
-    if (mounted) toast(context, 'Impossible d’ouvrir Google Maps. Installez ou activez l’application Maps.', error: true);
+    if (a != null && m != null) await run(m, a);
   }
 
   /// Ouverture automatique de la navigation après l'acceptation puis après la collecte (une fois par étape).

@@ -9,7 +9,6 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../core/api.dart';
 import '../core/geo.dart';
-import '../core/map_style.dart';
 import '../core/mission_tracking.dart';
 import '../core/theme.dart';
 import '../core/ui.dart';
@@ -50,20 +49,6 @@ NavStep? stepFor(String status) => switch (status) {
   'RETURNING' => const NavStep('Retour terminé', ['complete_return'], proof: true),
   _ => null,
 };
-
-/// Bandeau des virages Google aux couleurs DoniGo (jour et nuit), textes et pictogrammes blancs.
-const navHeaderStyle = gn.NavigationHeaderStylingOptions(
-  primaryDayModeBackgroundColor: C.primary,
-  secondaryDayModeBackgroundColor: Color(0xFF35102E),
-  primaryNightModeBackgroundColor: C.primary,
-  secondaryNightModeBackgroundColor: Color(0xFF35102E),
-  largeManeuverIconColor: Colors.white,
-  smallManeuverIconColor: Colors.white,
-  nextStepTextColor: Colors.white,
-  distanceValueTextColor: Colors.white,
-  distanceUnitsTextColor: Colors.white,
-  instructionsTextColor: Colors.white,
-);
 
 String fmtDistance(num m) => m < 1000 ? '${m.round()} m' : '${(m / 1000).toStringAsFixed(m < 10000 ? 1 : 0).replaceAll('.', ',')} km';
 
@@ -503,24 +488,23 @@ class _GuidanceScreenState extends State<GuidanceScreen> with WidgetsBindingObse
         panel: _panel(),
       );
     }
+    // Google Maps tel quel dans l'application : bandeau, carte, barre du bas, vitesse et recentrage de Google, sans personnalisation.
+    // Le panneau DoniGo n'apparaît que lorsqu'une action est attendue (départ, arrivée) ; pendant le trajet, rien ne masque Google.
+    final showPanel = !movingStatus(status) || arrived || error != null || sdkIssue != null;
     return Scaffold(
       body: Stack(
         children: [
           Positioned.fill(
             child: gn.GoogleMapsNavigationView(
               initialNavigationUIEnabledPreference: gn.NavigationUIEnabledPreference.automatic,
-              initialNavigationHeaderStylingOptions: navHeaderStyle,
               initialCameraPosition: gn.CameraPosition(
                 target: gn.LatLng(latitude: t.latitude, longitude: t.longitude),
                 zoom: 15,
               ),
               onViewCreated: (c) async {
                 view = c;
-                await c.setMapStyle(donigoMapStyle).catchError((_) {}); // style DoniGo du fond de carte (affichage seul)
-                // bandeau des virages aux couleurs DoniGo ; barre Google du bas masquée (temps et distance dans le panneau)
-                await c.setNavigationHeaderStylingOptions(navHeaderStyle).catchError((_) {});
-                await c.setNavigationFooterEnabled(false).catchError((_) {});
                 await c.setMyLocationEnabled(true);
+                await c.setSpeedometerEnabled(true).catchError((_) {});
                 await _route();
                 if (!movingStatus(status)) await _follow(); // mission acceptée : carte centrée sur le livreur, pas de parcours affiché
               },
@@ -528,31 +512,32 @@ class _GuidanceScreenState extends State<GuidanceScreen> with WidgetsBindingObse
           ),
           Positioned(
             right: 12,
-            bottom: 200,
+            bottom: showPanel ? 200 : 150,
             child: Column(
               children: [
                 _fab(muted ? Icons.volume_off : Icons.volume_up, muted ? 'Activer le guidage vocal' : 'Couper le guidage vocal', _toggleMute),
-                const SizedBox(height: 10),
-                _fab(Icons.zoom_out_map, 'Vue d’ensemble', () => view?.showRouteOverview()),
-                const SizedBox(height: 10),
-                _fab(Icons.navigation, 'Recentrer', () => _follow()),
+                const SizedBox(height: 12),
+                _fab(Icons.alt_route, 'Vue d’ensemble', () => view?.showRouteOverview()),
               ],
             ),
           ),
-          Positioned(left: 8, bottom: 200, child: _fab(Icons.arrow_back, 'Retour à la mission (la mission continue)', () => Navigator.of(context).maybePop())),
-          Positioned(left: 0, right: 0, bottom: 0, child: _panel()),
+          Positioned(left: 12, bottom: showPanel ? 200 : 150, child: _fab(Icons.close, 'Retour à la mission (la mission continue)', () => Navigator.of(context).maybePop())),
+          if (showPanel) Positioned(left: 0, right: 0, bottom: 0, child: _panel()),
         ],
       ),
     );
   }
 
+  /// Bouton rond sombre comme ceux de Google Maps en navigation.
   Widget _fab(IconData i, String tip, VoidCallback f) => Material(
-    color: Colors.white,
+    color: const Color(0xFF202124),
     shape: const CircleBorder(),
     elevation: 3,
     child: IconButton(
       tooltip: tip,
-      icon: Icon(i, color: C.primary),
+      iconSize: 26,
+      padding: const EdgeInsets.all(14),
+      icon: Icon(i, color: Colors.white),
       onPressed: f,
     ),
   );
