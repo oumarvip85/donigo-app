@@ -102,6 +102,9 @@ class Rtdb
         if (! $tok) {
             return false;
         }
+        if ($method === 'PUT' && $data === null) {
+            $method = 'DELETE'; // Firebase : écrire null = supprimer (un corps vide est refusé)
+        }
         try {
             $req = Http::timeout(4)->withToken($tok);
             $r = match ($method) {

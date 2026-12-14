@@ -27,7 +27,7 @@ class TrackingRtdbSetup extends Command
             return self::FAILURE;
         }
         $this->info('Règles installées : lecture par mission autorisée, écriture serveur seule.');
-        $ok = Rtdb::write('PUT', 'tracking_acl/_probe', null) !== false;
+        $ok = Rtdb::write('PUT', 'tracking_acl/_probe', true) && Rtdb::write('DELETE', 'tracking_acl/_probe');
         $this->info('Écriture serveur : '.($ok ? 'OK' : 'échec'));
         $this->info('Jeton personnalisé : '.(Rtdb::customToken('probe') ? 'signé' : 'échec'));
 

@@ -206,6 +206,12 @@ class TrackingTest extends TenantTestCase
         $s->update(['status' => 'CANCELLED']);
         Http::assertSent(fn (Request $r) => $r->method() === 'DELETE' && $r->url() === "$base/tracking/{$t->rt_key}.json");
         Http::assertSent(fn (Request $r) => $r->method() === 'DELETE' && $r->url() === "$base/tracking_acl/{$t->rt_key}.json");
+
+        // installation : règles, sonde écrite puis supprimée ; jamais de PUT à corps vide (refusé par Firebase)
+        $this->artisan('tracking:rtdb-setup')->assertSuccessful();
+        Http::assertSent(fn (Request $r) => $r->method() === 'PUT' && $r->url() === "$base/tracking_acl/_probe.json" && $r->body() === 'true');
+        Http::assertSent(fn (Request $r) => $r->method() === 'DELETE' && $r->url() === "$base/tracking_acl/_probe.json");
+        Http::assertNotSent(fn (Request $r) => $r->method() === 'PUT' && in_array($r->body(), ['', '[]', 'null'], true));
     }
 
     public function test_reassignment_revokes_previous_feed_and_position(): void
