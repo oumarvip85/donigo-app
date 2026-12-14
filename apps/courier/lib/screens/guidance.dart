@@ -109,12 +109,11 @@ class _GuidanceScreenState extends State<GuidanceScreen> with WidgetsBindingObse
   NavLeg? routedLeg;
   bool? routedMoving;
   final subs = <StreamSubscription>[];
-  Timer? poll, _overlayTimer;
+  Timer? poll;
 
-  // tracé de guidage redessiné aux couleurs DoniGo (prune sur liseré blanc) par-dessus le tracé Google
-  List<LatLng> _routePts = const [];
-  gn.Polyline? _edge, _line;
-  bool _drawing = false;
+  // itinéraire Google suivi par le livreur, transmis au serveur pour que le client voie exactement le même parcours
+  DateTime? _etaSentAt;
+  bool _sendingRoute = false;
 
   @override
   void initState() {
@@ -139,7 +138,6 @@ class _GuidanceScreenState extends State<GuidanceScreen> with WidgetsBindingObse
     WidgetsBinding.instance.removeObserver(this);
     MissionTracking.navGuard(false);
     poll?.cancel();
-    _overlayTimer?.cancel();
     for (final s in subs) {
       s.cancel();
     }
@@ -218,6 +216,7 @@ class _GuidanceScreenState extends State<GuidanceScreen> with WidgetsBindingObse
                   remainingM = e.remainingDistance;
                   remainingS = e.remainingTime;
                 });
+                _sendEta();
               }
             },
             remainingTimeThresholdSeconds: 5,
@@ -226,7 +225,7 @@ class _GuidanceScreenState extends State<GuidanceScreen> with WidgetsBindingObse
         )
         ..add(gn.GoogleMapsNavigator.setOnArrivalListener((_) => mounted ? setState(() => arrived = true) : null))
         ..add(gn.GoogleMapsNavigator.setOnReroutingListener(() => mounted ? toast(context, 'Nouvel itinéraire calculé.') : null))
-        ..add(gn.GoogleMapsNavigator.setOnRouteChangedListener(_loadOverlay));
+        ..add(gn.GoogleMapsNavigator.setOnRouteChangedListener(_sendRoute));
       return true;
     } on PlatformException catch (e) {
       MissionTracking.navGuard(false);
@@ -244,7 +243,6 @@ class _GuidanceScreenState extends State<GuidanceScreen> with WidgetsBindingObse
     routedMoving = movingStatus(status);
     if (t == null || !movingStatus(status)) {
       await gn.GoogleMapsNavigator.stopGuidance().catchError((_) {});
-      await _clearOverlay();
       routedLeg = leg;
       return;
     }
@@ -274,64 +272,56 @@ class _GuidanceScreenState extends State<GuidanceScreen> with WidgetsBindingObse
     sdkIssue = null;
     await gn.GoogleMapsNavigator.setAudioGuidance(gn.NavigationAudioGuidanceSettings(guidanceType: muted ? gn.NavigationAudioGuidanceType.silent : gn.NavigationAudioGuidanceType.alertsAndGuidance));
     await gn.GoogleMapsNavigator.startGuidance();
-    await view?.followMyLocation(gn.CameraPerspective.tilted);
-    await _loadOverlay();
-    _overlayTimer ??= Timer.periodic(const Duration(seconds: 3), (_) => _drawOverlay());
+    await _follow();
+    await _sendRoute();
     if (mounted) setState(() {});
   }
 
-  /// Tracé de l'itinéraire Google en cours (après calcul ou recalcul), redessiné en prune.
-  Future<void> _loadOverlay() async {
+  /// Caméra de conduite (vue inclinée derrière le livreur, carte qui avance avec lui) : jamais le parcours entier.
+  /// Reprise après le calcul d'itinéraire, que Google peut suivre d'un cadrage d'ensemble.
+  Future<void> _follow() async {
+    for (final ms in const [0, 1200, 3500]) {
+      if (ms > 0) await Future<void>.delayed(Duration(milliseconds: ms));
+      if (!mounted) return;
+      await view?.followMyLocation(gn.CameraPerspective.tilted).catchError((_) {});
+    }
+  }
+
+  /// Tracé Google en cours (après calcul ou recalcul) envoyé au serveur avec le temps et la distance restants.
+  Future<void> _sendRoute() async {
+    if (_sendingRoute || !sessionReady || !movingStatus(status)) return;
+    _sendingRoute = true;
+    final api = context.session.api;
     try {
       final segs = await gn.GoogleMapsNavigator.getRouteSegments();
-      _routePts = [
+      final pts = [
         for (final sg in segs)
           for (final p in sg.latLngs ?? const <gn.LatLng?>[])
-            if (p != null) LatLng(p.latitude, p.longitude),
+            if (p != null) [double.parse(p.latitude.toStringAsFixed(6)), double.parse(p.longitude.toStringAsFixed(6))],
       ];
+      if (pts.length < 2) return;
+      await api.post('/courier/missions/${widget.id}/tracking/route', {
+        'status': status,
+        'points': pts.length > 5000 ? [for (var i = 0; i < pts.length; i += (pts.length / 4999).ceil()) pts[i], pts.last] : pts,
+        if (remainingS != null) 'remaining_s': remainingS!.round(),
+        if (remainingM != null) 'remaining_m': remainingM!.round(),
+      });
+      if (remainingS != null) _etaSentAt = DateTime.now();
     } catch (_) {
-      _routePts = const [];
-    }
-    await _drawOverlay();
-  }
-
-  /// Partie restante du tracé (depuis la position du livreur) : liseré blanc + ligne prune au-dessus du tracé Google.
-  Future<void> _drawOverlay() async {
-    final v = view;
-    if (v == null || _drawing || !sessionReady || !movingStatus(status) || _routePts.length < 2) return;
-    _drawing = true;
-    try {
-      final me = await v.getMyLocation();
-      final pts = me == null ? _routePts : remainingRoute(LatLng(me.latitude, me.longitude), _routePts);
-      final g = [
-        for (final p in [if (me != null) LatLng(me.latitude, me.longitude), ...pts]) gn.LatLng(latitude: p.latitude, longitude: p.longitude),
-      ];
-      final edge = gn.PolylineOptions(points: g, strokeColor: Colors.white, strokeWidth: 22, zIndex: 50, strokeJointType: gn.StrokeJointType.round);
-      final line = gn.PolylineOptions(points: g, strokeColor: C.primary, strokeWidth: 14, zIndex: 51, strokeJointType: gn.StrokeJointType.round);
-      if (_edge == null || _line == null) {
-        final r = await v.addPolylines([edge, line]);
-        _edge = r.isNotEmpty ? r[0] : null;
-        _line = r.length > 1 ? r[1] : null;
-      } else {
-        final r = await v.updatePolylines([_edge!.copyWith(options: edge), _line!.copyWith(options: line)]);
-        if (r.length == 2) {
-          _edge = r[0];
-          _line = r[1];
-        }
-      }
-    } catch (_) {
-      // tracé Google seul (couleur d'origine) si la surcouche échoue
+      // le serveur garde son propre itinéraire si l'envoi échoue
     } finally {
-      _drawing = false;
+      _sendingRoute = false;
     }
   }
 
-  Future<void> _clearOverlay() async {
-    _routePts = const [];
-    final v = view;
-    final l = [?_edge, ?_line];
-    _edge = _line = null;
-    if (v != null && l.isNotEmpty) await v.removePolylines(l).catchError((_) {});
+  /// Temps et distance restants de Google (trafic compris), au plus toutes les 10 s.
+  void _sendEta() {
+    final at = _etaSentAt;
+    if (remainingS == null || !movingStatus(status) || (at != null && DateTime.now().difference(at) < const Duration(seconds: 10))) return;
+    _etaSentAt = DateTime.now();
+    context.session.api
+        .post('/courier/missions/${widget.id}/tracking/route', {'status': status, 'remaining_s': remainingS!.round(), if (remainingM != null) 'remaining_m': remainingM!.round()})
+        .catchError((_) => null);
   }
 
   Future<void> _toggleMute() async {
@@ -532,6 +522,7 @@ class _GuidanceScreenState extends State<GuidanceScreen> with WidgetsBindingObse
                 await c.setNavigationFooterEnabled(false).catchError((_) {});
                 await c.setMyLocationEnabled(true);
                 await _route();
+                if (!movingStatus(status)) await _follow(); // mission acceptée : carte centrée sur le livreur, pas de parcours affiché
               },
             ),
           ),
@@ -544,7 +535,7 @@ class _GuidanceScreenState extends State<GuidanceScreen> with WidgetsBindingObse
                 const SizedBox(height: 10),
                 _fab(Icons.zoom_out_map, 'Vue d’ensemble', () => view?.showRouteOverview()),
                 const SizedBox(height: 10),
-                _fab(Icons.navigation, 'Recentrer', () => view?.followMyLocation(gn.CameraPerspective.tilted)),
+                _fab(Icons.navigation, 'Recentrer', () => _follow()),
               ],
             ),
           ),

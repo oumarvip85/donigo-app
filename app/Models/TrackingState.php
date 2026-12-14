@@ -12,7 +12,7 @@ class TrackingState extends Model
     protected function casts(): array
     {
         return ['lat' => 'float', 'lng' => 'float', 'captured_at' => 'datetime', 'received_at' => 'datetime', 'route_computed_at' => 'datetime',
-            'progress_at' => 'datetime', 'closed_at' => 'datetime'];
+            'progress_at' => 'datetime', 'closed_at' => 'datetime', 'device_eta_at' => 'datetime'];
     }
 
     public function shipment(): BelongsTo

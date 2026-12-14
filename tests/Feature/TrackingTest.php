@@ -325,4 +325,41 @@ class TrackingTest extends TenantTestCase
         $this->assertEqualsWithDelta(22, $d, 2);
         $this->assertEqualsWithDelta(0.5, $f, 0.01);
     }
+
+    public function test_courier_google_route_becomes_client_route_with_google_eta(): void
+    {
+        $this->maps();
+        [$stok, $ctok, $id, $s] = $this->assigned();
+        $this->fix($ctok, $s, 5.389, -3.99)->assertOk();
+        $this->assertSame(1, TrackingState::first()->route_version);
+
+        // la navigation Google du livreur choisit un autre parcours (par l'est) : il devient celui du client
+        $east = array_merge($this->line(5.389, 5.375, -3.99), $this->line(5.375, 5.36, -3.985));
+        $this->bt($ctok)->postJson("/api/v1/courier/missions/{$s->public_id}/tracking/route", ['status' => 'EN_ROUTE_PICKUP', 'points' => $east, 'remaining_s' => 300, 'remaining_m' => 1500])
+            ->assertOk()->assertJsonPath('accepted', true)->assertJsonPath('route_changed', true);
+        $d = $this->bt($stok)->getJson("/api/v1/sender/requests/$id/tracking")->json('data');
+        $this->assertSame(2, $d['route']['version']);
+        $this->assertCount(62, Geo::decode($d['route']['polyline']));
+        $this->assertSame(300, $d['navigation']['remaining_s']); // temps Google du livreur, pas une durée serveur
+
+        // fixes suivants : pas de recalcul serveur concurrent, le temps Google s'écoule jusqu'à la mise à jour suivante
+        $calls = $this->routeCalls();
+        $this->travel(20)->seconds();
+        $this->fix($ctok, $s, 5.385, -3.99, ['captured_at' => now()->toIso8601ZuluString('millisecond')])->assertOk();
+        $this->assertSame($calls, $this->routeCalls());
+        $this->assertEqualsWithDelta(280, TrackingState::first()->remaining_s, 2);
+        $this->bt($ctok)->postJson("/api/v1/courier/missions/{$s->public_id}/tracking/route", ['status' => 'EN_ROUTE_PICKUP', 'remaining_s' => 420, 'remaining_m' => 1400])->assertOk()
+            ->assertJsonPath('route_changed', false);
+        $this->assertSame(420, TrackingState::first()->remaining_s); // bouchon vu par Google : le client le voit aussitôt
+
+        // statut périmé (étape suivante déjà commencée côté serveur) : ignoré
+        $this->bt($ctok)->postJson("/api/v1/courier/missions/{$s->public_id}/tracking/route", ['status' => 'ASSIGNED', 'points' => $east])->assertOk()->assertJsonPath('accepted', false);
+        $this->assertSame(2, TrackingState::first()->route_version);
+
+        // navigation du livreur muette depuis plus d'une minute : le serveur reprend la main (durée prévue, vitesse réelle)
+        $this->travel(90)->seconds();
+        $this->fix($ctok, $s, 5.38, -3.99, ['captured_at' => now()->toIso8601ZuluString('millisecond')])->assertOk();
+        $this->assertFalse(Tracking::deviceLive(TrackingState::first()));
+        $this->assertNotNull(TrackingState::first()->remaining_s);
+    }
 }

@@ -47,6 +47,7 @@ Route::prefix('courier')->group(function () {
         Route::post('missions/{id}/actions', [Cou::class, 'action'])->middleware('throttle:30,1,marketplace:missions-id-actions');
         Route::get('missions/{id}/tracking', [Cou::class, 'tracking'])->middleware('throttle:120,1,marketplace:c-tracking');
         Route::post('missions/{id}/tracking', [Cou::class, 'trackingPosition'])->middleware('throttle:240,1,marketplace:c-tracking-pos');
+        Route::post('missions/{id}/tracking/route', [Cou::class, 'trackingRoute'])->middleware('throttle:60,1,marketplace:c-tracking-route');
         Route::get('active-mission', [Cou::class, 'activeMission'])->middleware('throttle:120,1,marketplace:c-active');
         Route::get('earnings', [Cou::class, 'earnings']);
         Route::get('notifications', [Cou::class, 'notifications']);

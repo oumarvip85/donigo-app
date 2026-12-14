@@ -70,7 +70,7 @@ class Tracking
     {
         return ['route_polyline' => null, 'route_leg' => null, 'route_leg_version' => null, 'route_distance_m' => null, 'route_duration_s' => null, 'route_source' => null,
             'route_error' => null, 'route_computed_at' => null, 'route_index' => 0, 'off_route' => 0, 'remaining_m' => null, 'remaining_s' => null, 'progress_at' => null,
-            'eta_speed_mps' => null, 'eta_obs_s' => 0];
+            'eta_speed_mps' => null, 'eta_obs_s' => 0, 'device_eta_s' => null, 'device_eta_at' => null];
     }
 
     /** Appelé après chaque changement de statut ou de livreur (après validation de la transaction). */
@@ -188,7 +188,10 @@ class Tracking
     {
         $phase = self::LIVE[$s->status][1] ?? null;
         $moving = in_array($phase, ['TO_PICKUP', 'TO_DROPOFF', 'RETURNING'], true);
-        $good = $t->quality === 'good' || ($t->quality === 'low' && $t->route_polyline === null);
+        $good = $t->quality === 'good' || ($t->quality === 'low' && ($t->route_polyline === null || $t->off_route >= 3));
+        if (self::deviceLive($t)) {
+            $moving = false; // la navigation Google du livreur fournit l'itinéraire : pas de recalcul serveur concurrent
+        }
         $newLeg = $t->route_leg_version !== $t->leg_version;
         $age = $t->route_computed_at ? $t->route_computed_at->diffInSeconds(now()) : PHP_INT_MAX;
         $published = false;
@@ -220,8 +223,8 @@ class Tracking
                 return false;
             }
             $t->refresh();
-            if ($t->leg_version !== $legVersion) {
-                return false; // réponse tardive d'une étape précédente : ignorée
+            if ($t->leg_version !== $legVersion || self::deviceLive($t)) {
+                return false; // réponse tardive d'une étape précédente, ou itinéraire de la navigation du livreur déjà en place : ignorée
             }
             $t->fill(['route_version' => $t->route_version + 1, 'route_leg' => $t->leg, 'route_leg_version' => $legVersion, 'route_polyline' => self::encode($r['points']),
                 'route_distance_m' => $r['distance_m'], 'route_duration_s' => $r['duration_s'], 'route_source' => $r['provider'] ?? null, 'route_error' => null,
@@ -268,8 +271,56 @@ class Tracking
         $now = now();
         self::observeSpeed($t, $rest, $now);
         $t->remaining_m = (int) round($rest);
-        $t->remaining_s = self::eta($t, $rest, $total);
+        $t->remaining_s = self::deviceLive($t)
+            ? max(0, (int) $t->device_eta_s - (int) $t->device_eta_at->diffInSeconds($now)) // estimation Google (trafic compris) du trajet réellement suivi
+            : self::eta($t, $rest, $total);
         $t->progress_at = $now;
+    }
+
+    /** Itinéraire et temps restant fournis par la navigation Google du livreur, encore frais (< 60 s). */
+    public static function deviceLive(TrackingState $t): bool
+    {
+        return $t->route_source === 'device' && $t->device_eta_s !== null && $t->device_eta_at && $t->device_eta_at->gt(now()->subSeconds(60))
+            && $t->route_leg_version === $t->leg_version;
+    }
+
+    /**
+     * Itinéraire suivi par le livreur dans la navigation Google (tracé et/ou temps restant) : devient l'itinéraire affiché au client,
+     * qui voit ainsi exactement le même parcours que le livreur. Ignoré si l'étape a changé entre-temps.
+     *
+     * @param  array{status:string,points?:array<int,array{0:float,1:float}>,remaining_s?:int|null,remaining_m?:int|null}  $d
+     */
+    public static function deviceRoute(Shipment $s, array $d): array
+    {
+        if ($d['status'] !== $s->status || ! self::leg($s)) {
+            return ['accepted' => false, 'reason' => 'stale_status'];
+        }
+        $t = self::state($s);
+        $routeChanged = false;
+        DB::transaction(function () use ($s, $d, &$t, &$routeChanged) {
+            $t = TrackingState::whereKey($t->id)->lockForUpdate()->first();
+            $leg = self::leg($s);
+            if ($t->leg !== $leg) {
+                $t->fill(['leg' => $leg, 'leg_version' => $t->leg_version + 1] + self::noRoute());
+            }
+            if (! empty($d['points']) && count($d['points']) >= 2) {
+                $t->fill(['route_version' => $t->route_version + 1, 'route_leg' => $leg, 'route_leg_version' => $t->leg_version, 'route_polyline' => self::encode($d['points']),
+                    'route_distance_m' => $d['remaining_m'] ?? null, 'route_duration_s' => $d['remaining_s'] ?? null, 'route_source' => 'device', 'route_error' => null,
+                    'route_computed_at' => now(), 'route_index' => 0, 'off_route' => 0, 'remaining_m' => null]);
+                $routeChanged = true;
+            }
+            if (isset($d['remaining_s']) && $t->route_source === 'device') {
+                $t->fill(['device_eta_s' => (int) $d['remaining_s'], 'device_eta_at' => now()]);
+            }
+            self::progress($t);
+            if (isset($d['remaining_m']) && $t->route_source === 'device' && $t->remaining_m === null) {
+                $t->remaining_m = (int) $d['remaining_m'];
+            }
+            $t->save();
+        });
+        self::publish($t, $s, $routeChanged);
+
+        return ['accepted' => true, 'route_changed' => $routeChanged];
     }
 
     /** Constante de lissage de la vitesse observée (s) : réagit en ~1 min aux bouchons et accélérations, sans à-coups. */

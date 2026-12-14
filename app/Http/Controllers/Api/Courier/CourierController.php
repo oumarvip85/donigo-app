@@ -515,6 +515,19 @@ class CourierController extends Controller
             'leg' => $snap['leg'] ?? null, 'leg_version' => $snap['leg_version'] ?? null, 'navigation' => $snap['navigation']]);
     }
 
+    /** Itinéraire de la navigation Google du livreur (tracé à chaque nouveau calcul, temps et distance restants) : affiché tel quel au client. */
+    public function trackingRoute(Request $r, string $id)
+    {
+        $d = $r->validate(['status' => 'required|string|max:40', 'points' => 'nullable|array|min:2|max:5000', 'points.*' => 'array|size:2', 'points.*.0' => 'numeric|between:-90,90',
+            'points.*.1' => 'numeric|between:-180,180', 'remaining_s' => 'nullable|integer|min:0|max:86400', 'remaining_m' => 'nullable|integer|min:0|max:1000000']);
+        $s = $this->assignedLive($r, $id, true);
+        if (isset($d['points'])) {
+            $d['points'] = array_map(fn ($p) => [round((float) $p[0], 6), round((float) $p[1], 6)], $d['points']);
+        }
+
+        return response()->json(Tracking::deviceRoute($s, $d));
+    }
+
     /** Mission du livreur, attribution encore active (une ancienne attribution ne peut plus publier). */
     private function assignedLive(Request $r, string $id, bool $requireLive): Shipment
     {
