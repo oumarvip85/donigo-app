@@ -5,7 +5,6 @@ namespace Tests\Feature;
 use App\Domain\MerchantBilling;
 use App\Domain\ShipmentFlow;
 use App\Mail\VerificationCodeMail;
-use App\Models\BatchLine;
 use App\Models\CodCollection;
 use App\Models\DeliveryCompany;
 use App\Models\Invitation;
@@ -16,8 +15,9 @@ use App\Models\PayoutAccount;
 use App\Models\Shipment;
 use App\Models\ShipmentBatch;
 use App\Models\User;
+use App\Support\Ledger;
 use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Carbon;
+use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Support\Facades\Mail;
 
 /** Phase B : application commerçant (API porteur). Tout passe par l'API réelle ; D approuve via l'API D. */
@@ -30,7 +30,7 @@ class MerchantGateTest extends TenantTestCase
         parent::setUp();
         Mail::fake();
         // limites de débit HTTP neutralisées ici (couvertes par leurs propres assertions) ; les compteurs métier restent actifs
-        $this->withoutMiddleware(\Illuminate\Routing\Middleware\ThrottleRequests::class);
+        $this->withoutMiddleware(ThrottleRequests::class);
     }
 
     private function bt(?string $token): static
@@ -361,7 +361,7 @@ class MerchantGateTest extends TenantTestCase
         $this->bt($tok)->putJson('/api/v1/merchant/billing', ['billing_name' => 'Ancienne Raison', 'billing_address' => 'Plateau', 'billing_email' => 'compta@test.local', 'billing_contact' => 'Awa', 'billing_phone' => '+2250101010101', 'version' => $bv])->assertOk();
         $inv = MerchantBilling::issue($c->id, $m->id, now()->startOfMonth(), now()->endOfMonth());
         $this->assertSame($total, (int) $inv->amount_xof);
-        $this->assertSame((int) $inv->amount_xof, (int) \App\Support\Ledger::balance(MerchantBilling::receivable($c->id, $m->id)));
+        $this->assertSame((int) $inv->amount_xof, (int) Ledger::balance(MerchantBilling::receivable($c->id, $m->id)));
         $bv = $this->bt($tok)->getJson('/api/v1/merchant/billing')->json('data.version');
         $this->bt($tok)->putJson('/api/v1/merchant/billing', ['billing_name' => 'Nouvelle Raison', 'billing_address' => 'Cocody', 'billing_email' => 'compta@test.local', 'billing_contact' => 'Awa', 'billing_phone' => '+2250101010101', 'version' => $bv])->assertOk();
         $this->bt($tok)->putJson('/api/v1/merchant/billing', ['billing_name' => 'Conflit', 'billing_address' => 'Cocody', 'billing_email' => 'compta@test.local', 'billing_contact' => 'Awa', 'billing_phone' => '+2250101010101', 'version' => $bv])->assertStatus(409);
@@ -390,7 +390,7 @@ class MerchantGateTest extends TenantTestCase
         $cx = $this->company();
         $this->asTenant($this->member($cx), $cx)->get("/api/v1/tenant/merchants/{$rel->public_id}/invoices/{$inv->public_id}/pdf")->assertStatus(404);
         $this->assertSame('paid', $inv->fresh()->status);
-        $this->assertSame(0, (int) \App\Support\Ledger::balance(MerchantBilling::receivable($c->id, $m->id)));
+        $this->assertSame(0, (int) Ledger::balance(MerchantBilling::receivable($c->id, $m->id)));
         $this->bt($tok)->get('/api/v1/merchant/invoices/'.$inv->public_id.'/receipt')->assertOk();
         $this->bt($tok)->getJson('/api/v1/merchant/expenses')->assertOk();
     }
@@ -410,7 +410,7 @@ class MerchantGateTest extends TenantTestCase
         foreach (['start_pickup', 'arrive_pickup'] as $a) {
             ShipmentFlow::courierAction($s, $cp, $a);
         }
-        ShipmentFlow::courierAction($s, $cp, 'collect', ['code' => $s->reference, 'photo' => \Illuminate\Http\UploadedFile::fake()->image('colis.jpg')]);
+        ShipmentFlow::courierAction($s, $cp, 'collect', ['code' => $s->reference, 'photo' => UploadedFile::fake()->image('colis.jpg')]);
         ShipmentFlow::courierAction($s, $cp, 'start_dropoff');
         ShipmentFlow::courierAction($s, $cp, 'deliver', ['photo' => UploadedFile::fake()->image('p.jpg'), 'cod_collected_xof' => 10000, 'cod_method' => 'cash']);
         $cod = CodCollection::where('shipment_id', $s->id)->firstOrFail();

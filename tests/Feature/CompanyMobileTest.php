@@ -2,6 +2,10 @@
 
 namespace Tests\Feature;
 
+use App\Models\Membership;
+use App\Models\Role;
+use App\Models\User;
+
 /** Application mobile Entreprise : jeton porteur, isolation tenant, permissions et révocation. */
 class CompanyMobileTest extends TenantTestCase
 {
@@ -37,7 +41,7 @@ class CompanyMobileTest extends TenantTestCase
         $this->getJson('/api/v1/platform/me', $this->bearer($t))->assertStatus(401);
         $this->getJson('/api/v1/mobile/tenant/me')->assertStatus(401);
         // un jeton livreur/expéditeur n'ouvre pas l'espace entreprise
-        $other = \App\Models\User::factory()->create(['status' => 'active']);
+        $other = User::factory()->create(['status' => 'active']);
         $ct = $other->createToken('l:x', ['courier'], now()->addHour())->plainTextToken;
         $this->getJson('/api/v1/mobile/tenant/me', $this->bearer($ct))->assertStatus(401);
 
@@ -55,7 +59,7 @@ class CompanyMobileTest extends TenantTestCase
         $this->getJson('/api/v1/mobile/tenant/me', $this->bearer($n))->assertStatus(401)->assertJsonPath('error.code', 'session_revoked');
 
         // plusieurs entreprises : choix par ticket chiffré
-        \App\Models\Membership::create(['user_id' => $u->id, 'scope' => 'tenant', 'scope_id' => $b->id, 'role_id' => \App\Models\Role::where(['scope' => 'tenant', 'scope_id' => $b->id, 'key' => 'dispatcher'])->value('id'), 'status' => 'active']);
+        Membership::create(['user_id' => $u->id, 'scope' => 'tenant', 'scope_id' => $b->id, 'role_id' => Role::where(['scope' => 'tenant', 'scope_id' => $b->id, 'key' => 'dispatcher'])->value('id'), 'status' => 'active']);
         app('auth')->forgetGuards();
         $s = $this->postJson('/api/v1/mobile/auth/tenant/token', ['email' => 'mob@test.local', 'password' => 'Tenant-Passw0rd!'])->assertOk()->assertJsonPath('step', 'select');
         $this->postJson('/api/v1/mobile/auth/tenant/token/select', ['ticket' => 'forged', 'company' => $b->public_id])->assertStatus(422);

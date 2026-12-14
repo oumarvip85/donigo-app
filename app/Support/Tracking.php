@@ -112,20 +112,24 @@ class Tracking
         }
         $now = now();
         $cap = Carbon::parse($d['captured_at']);
-        if ($cap->gt($now->copy()->addSeconds(60))) {
-            return ['accepted' => false, 'reason' => 'clock_ahead'];
-        }
-        if ($cap->lt($now->copy()->subMinutes(5))) {
-            return ['accepted' => false, 'reason' => 'stale'];
+        if ($cap->gt($now->copy()->addSeconds(60)) || $cap->lt($now->copy()->subMinutes(5))) {
+            // heure du téléphone fausse (fréquent) : le point est reçu maintenant, il est daté à la réception.
+            // Un point réellement ancien est écarté par l'ordre des envois (seq) et la date du dernier point accepté.
+            self::reject($s, 'clock_skew');
+            $cap = $now->copy();
         }
 
         return DB::transaction(function () use ($s, $d, $cap, $now, $leg) {
             $t = self::state($s);
             $t = TrackingState::whereKey($t->id)->lockForUpdate()->first();
             if ($t->captured_at && $cap->lte($t->captured_at)) {
+                self::reject($s, 'old_or_duplicate');
+
                 return ['accepted' => false, 'reason' => 'old_or_duplicate'];
             }
             if ($t->stream === $d['stream'] && $t->seq !== null && (int) $d['seq'] <= (int) $t->seq) {
+                self::reject($s, 'old_or_duplicate');
+
                 return ['accepted' => false, 'reason' => 'old_or_duplicate'];
             }
             $acc = isset($d['accuracy_m']) ? (float) $d['accuracy_m'] : null;
@@ -155,6 +159,27 @@ class Tracking
 
             return ['accepted' => true, 'state' => $t];
         }, 3) + ['leg' => $leg];
+    }
+
+    /** Compteur des points refusés ou corrigés par mission (diagnostic tracking:recent, 1 jour). */
+    public static function reject(Shipment $s, string $reason): void
+    {
+        $k = "trk:rej:{$s->id}:{$reason}";
+        Cache::add($k, 0, 86400);
+        Cache::increment($k);
+    }
+
+    /** @return array<string,int> */
+    public static function rejections(Shipment $s): array
+    {
+        $out = [];
+        foreach (['clock_skew', 'old_or_duplicate'] as $r) {
+            if ($n = (int) Cache::get("trk:rej:{$s->id}:{$r}", 0)) {
+                $out[$r] = $n;
+            }
+        }
+
+        return $out;
     }
 
     /** Après acceptation d'un fix : recalcul si nécessaire puis diffusion (hors transaction). */

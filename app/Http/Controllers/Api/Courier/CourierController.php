@@ -473,7 +473,7 @@ class CourierController extends Controller
     /** Rapport d'erreur de l'application (plantage, repli de navigation) : texte technique, adresses e-mail et numéros masqués. */
     public function diagnostic(Request $r)
     {
-        $v = $r->validate(['kind' => 'required|in:crash,nav_crash,nav_error', 'message' => 'required|string|max:8000', 'app_version' => 'nullable|string|max:20', 'device' => 'nullable|string|max:120']);
+        $v = $r->validate(['kind' => 'required|in:crash,nav_crash,nav_error,tracking', 'message' => 'required|string|max:8000', 'app_version' => 'nullable|string|max:20', 'device' => 'nullable|string|max:120']);
         $msg = preg_replace(['/\S+@\S+/', '/\+?\d[\d ]{7,}\d/'], ['***', '***'], $v['message']);
         DB::table('client_diagnostics')->insert(['app' => 'courier', 'user_id' => $r->user()->id, 'kind' => $v['kind'], 'app_version' => $v['app_version'] ?? null,
             'device' => $v['device'] ?? null, 'message' => $msg, 'created_at' => now()]);

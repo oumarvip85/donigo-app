@@ -96,7 +96,7 @@ class GeoTest extends TenantTestCase
             'routes.googleapis.com/*' => Http::response(['routes' => [['distanceMeters' => 6400, 'duration' => '840s', 'polyline' => ['encodedPolyline' => '_p~iF~ps|U_ulLnnqC_mqNvxq`@'],
                 'legs' => [['steps' => [
                     ['distanceMeters' => 120, 'startLocation' => ['latLng' => ['latitude' => 38.5, 'longitude' => -120.2]], 'navigationInstruction' => ['maneuver' => 'DEPART', 'instructions' => 'Prendre la direction nord']],
-                    ['distanceMeters' => 900, 'startLocation' => ['latLng' => ['latitude' => 40.7, 'longitude' => -120.95]], 'navigationInstruction' => ['maneuver' => 'TURN_RIGHT', 'instructions' => "Tourner à droite sur Rue Sunde Feh"]],
+                    ['distanceMeters' => 900, 'startLocation' => ['latLng' => ['latitude' => 40.7, 'longitude' => -120.95]], 'navigationInstruction' => ['maneuver' => 'TURN_RIGHT', 'instructions' => 'Tourner à droite sur Rue Sunde Feh']],
                 ]]]]]]),
         ]);
         $r = $this->bt($tok)->getJson($q)->assertOk()->assertJsonPath('data.distance_m', 6400)->assertJsonPath('data.duration_s', 840);

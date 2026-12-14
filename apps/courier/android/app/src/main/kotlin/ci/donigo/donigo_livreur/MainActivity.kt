@@ -130,6 +130,10 @@ class MainActivity : FlutterActivity() {
                 }
                 "lastCrash" -> result.success(CrashLog.take(this@MainActivity)?.let { mapOf("message" to it, "device" to CrashLog.device) })
                 "device" -> result.success(CrashLog.device)
+                "missionHealth" -> {
+                    val ok = MissionTrackingService.lastOkAt
+                    result.success(mapOf("okAgoMs" to (if (ok == 0L) -1L else System.currentTimeMillis() - ok), "last" to MissionTrackingService.lastResult))
+                }
                 "batteryFree" -> {
                     val pm = getSystemService(POWER_SERVICE) as PowerManager
                     result.success(Build.VERSION.SDK_INT < Build.VERSION_CODES.M || pm.isIgnoringBatteryOptimizations(packageName))

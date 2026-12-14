@@ -7,10 +7,15 @@ use App\Models\AuditLog;
 use App\Models\DeliveryCompany;
 use App\Models\Invitation;
 use App\Models\Membership;
+use App\Models\MerchantOrganization;
+use App\Models\Permission;
+use App\Models\Plan;
 use App\Models\ReconciliationRecord;
 use App\Models\Role;
+use App\Models\TicketMessage;
 use App\Models\User;
 use App\Support\Ledger;
+use App\Support\Platform;
 use Illuminate\Http\UploadedFile;
 use PragmaRX\Google2FA\Google2FA;
 
@@ -186,7 +191,7 @@ class PlatformGateTest extends PlatformTestCase
     {
         $owner = $this->platformUser('owner');
         $admin = $this->platformUser('platform_admin');
-        Role::where('key', 'platform_admin')->first()->permissions()->attach(\App\Models\Permission::where('key', 'team.manage')->value('id'));
+        Role::where('key', 'platform_admin')->first()->permissions()->attach(Permission::where('key', 'team.manage')->value('id'));
         $ownerRole = Role::where(['scope' => 'platform', 'key' => 'owner'])->value('id');
         $this->as($admin)->postJson('/api/v1/platform/team/invitations', ['email' => 'new@test.local', 'role_id' => $ownerRole])->assertStatus(403)->assertJsonPath('error.code', 'escalation');
         $this->as($admin)->postJson('/api/v1/platform/team/roles', ['name' => 'Super', 'permissions' => ['payouts.approve']])->assertStatus(403);
@@ -202,7 +207,7 @@ class PlatformGateTest extends PlatformTestCase
     // ---------- S11 ----------
     public function test_audit_log_is_immutable(): void
     {
-        $log = \App\Support\Platform::audit(null, 'test.action', 'x', 1);
+        $log = Platform::audit(null, 'test.action', 'x', 1);
         $this->expectException(\LogicException::class);
         $log->action = 'changed';
         $log->save();
@@ -216,7 +221,7 @@ class PlatformGateTest extends PlatformTestCase
         $a = $this->as($owner)->postJson('/api/v1/platform/plans', ['name' => 'Idem', 'price_xof' => 1, 'period' => 'monthly', 'commission_pct' => 1], $h)->assertCreated()->json('data.id');
         $b = $this->as($owner)->postJson('/api/v1/platform/plans', ['name' => 'Idem', 'price_xof' => 1, 'period' => 'monthly', 'commission_pct' => 1], $h)->assertCreated()->json('data.id');
         $this->assertSame($a, $b);
-        $this->assertSame(1, \App\Models\Plan::count());
+        $this->assertSame(1, Plan::count());
         $this->as($owner)->postJson('/api/v1/platform/plans', ['name' => 'Autre', 'price_xof' => 1, 'period' => 'monthly', 'commission_pct' => 1], $h)->assertStatus(409);
     }
 
@@ -244,7 +249,7 @@ class PlatformGateTest extends PlatformTestCase
         $t = $this->as($support)->postJson('/api/v1/platform/tickets', ['subject' => 'Colis non reçu', 'body' => 'Bonjour', 'priority' => 'high', 'requester_role' => 'customer', 'requester_label' => 'Client test'])->assertCreated()->json('data.id');
         $this->as($support)->postJson("/api/v1/platform/tickets/$t/messages", ['body' => 'Note interne', 'internal' => true])->assertOk();
         $this->as($support)->postJson("/api/v1/platform/tickets/$t/actions", ['action' => 'assign', 'assignee_id' => $support->public_id])->assertOk()->assertJsonPath('data.assignee', $support->name);
-        $this->assertSame(1, \App\Models\TicketMessage::where('internal', true)->count());
+        $this->assertSame(1, TicketMessage::where('internal', true)->count());
         $this->as($support)->postJson("/api/v1/platform/tickets/$t/actions", ['action' => 'resolve'])->assertOk()->assertJsonPath('data.status', 'resolved');
     }
 
@@ -288,7 +293,7 @@ class PlatformGateTest extends PlatformTestCase
     public function test_shipper_suspension(): void
     {
         $owner = $this->platformUser('owner');
-        $m = \App\Models\MerchantOrganization::create(['name' => 'Boutique M1', 'status' => 'active']);
+        $m = MerchantOrganization::create(['name' => 'Boutique M1', 'status' => 'active']);
         $this->as($owner)->postJson("/api/v1/platform/shippers/merchant/{$m->public_id}/suspension", ['suspend' => true, 'reason' => 'Fraude suspectée'])->assertOk()->assertJsonPath('status', 'suspended');
         $this->as($owner)->getJson('/api/v1/platform/shippers?type=merchant&format=csv')->assertOk();
     }

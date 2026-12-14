@@ -3,10 +3,14 @@
 namespace Tests\Feature;
 
 use App\Mail\VerificationCodeMail;
+use App\Models\CourierDocument;
+use App\Models\CourierPosition;
 use App\Models\CourierProfile;
 use App\Models\DeliveryCompany;
+use App\Models\DeviceToken;
 use App\Models\User;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Mail;
 
@@ -23,7 +27,7 @@ trait MarketplaceSetup
     {
         parent::setUp();
         Mail::fake();
-        $this->withoutMiddleware(\Illuminate\Routing\Middleware\ThrottleRequests::class);
+        $this->withoutMiddleware(ThrottleRequests::class);
     }
 
     private function bt(?string $t): static
@@ -81,7 +85,7 @@ trait MarketplaceSetup
         // aucune disponibilité avant validation (D10)
         $this->bt($tok)->postJson('/api/v1/courier/availability', ['available' => true, 'lat' => $lat, 'lng' => $lng])->assertStatus(422)->assertJsonPath('error.code', 'not_approved');
         $cp = CourierProfile::whereHas('user', fn ($w) => $w->where('first_name', $first))->latest('id')->firstOrFail();
-        foreach (\App\Models\CourierDocument::where('courier_id', $cp->id)->get() as $doc) {
+        foreach (CourierDocument::where('courier_id', $cp->id)->get() as $doc) {
             $this->as($this->owner)->postJson("/api/v1/platform/couriers/{$cp->public_id}/documents/{$doc->public_id}/review", ['decision' => 'approved'])->assertOk();
         }
         $this->as($this->owner)->postJson("/api/v1/platform/couriers/{$cp->public_id}/decision", ['decision' => 'approve'])->assertOk()->assertJsonPath('data.status', 'approved');
@@ -119,10 +123,10 @@ trait MarketplaceSetup
     {
         [$cp, $tok] = $this->independent($name.random_int(100, 999), 5.3610, -3.9905);
         $this->bt($tok)->postJson('/api/v1/courier/availability', ['available' => false])->assertOk()->assertJsonPath('me.available', false);
-        \App\Models\CourierPosition::where('courier_id', $cp->id)->update(['recorded_at' => now()->subHours(3)]);
+        CourierPosition::where('courier_id', $cp->id)->update(['recorded_at' => now()->subHours(3)]);
         $this->bt($tok)->postJson('/api/v1/courier/dispatch-preferences', ['work_zones' => $zones])->assertOk();
         if ($device) {
-            \App\Models\DeviceToken::create(['user_id' => $cp->user_id, 'app' => 'courier', 'token' => 'fcm-'.uniqid(), 'platform' => 'android', 'last_seen_at' => now()]);
+            DeviceToken::create(['user_id' => $cp->user_id, 'app' => 'courier', 'token' => 'fcm-'.uniqid(), 'platform' => 'android', 'last_seen_at' => now()]);
         }
 
         return [$cp->fresh(), $tok];

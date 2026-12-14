@@ -111,10 +111,9 @@ class TrackingTest extends TenantTestCase
         $this->assertCount(31, Geo::decode($d['route']['polyline']));
         $this->assertSame('DRIVE', $d['navigation']['travel_mode']);
 
-        // doublon, fix ancien, horloge en avance : ignorés, le dernier fix valide n'est jamais écrasé
+        // doublon, fix ancien : ignorés, le dernier fix valide n'est jamais écrasé
         $this->fix($ctok, $s, 5.37, -3.99, ['seq' => $this->seq])->assertJsonPath('accepted', false)->assertJsonPath('reason', 'old_or_duplicate');
         $this->fix($ctok, $s, 5.37, -3.99, ['captured_at' => now()->subSeconds(30)->toIso8601ZuluString()])->assertJsonPath('accepted', false);
-        $this->fix($ctok, $s, 5.37, -3.99, ['captured_at' => now()->addMinutes(5)->toIso8601ZuluString()])->assertJsonPath('accepted', false)->assertJsonPath('reason', 'clock_ahead');
         $this->assertSame(5.389, TrackingState::first()->lat);
 
         // progression : la distance restante diminue sans nouvel appel payant
@@ -195,6 +194,23 @@ class TrackingTest extends TenantTestCase
         [, $ctok, , $s] = $this->assigned();
         $this->fix($ctok, $s, 5.389, -3.99)->assertOk();
         $this->artisan('tracking:recent')->expectsOutputToContain('statut=EN_ROUTE_PICKUP phase=TO_PICKUP')->doesntExpectOutputToContain('5.389')->assertSuccessful();
+    }
+
+    public function test_phone_with_wrong_clock_still_shares_position(): void
+    {
+        $this->maps();
+        [$stok, $ctok, $id, $s] = $this->assigned();
+        // téléphone en avance de 2 h puis en retard de 3 h : points datés à la réception, jamais perdus
+        $this->fix($ctok, $s, 5.389, -3.99, ['captured_at' => now()->addHours(2)->toIso8601ZuluString()])->assertJsonPath('accepted', true);
+        $this->travel(5)->seconds();
+        $this->fix($ctok, $s, 5.388, -3.99, ['captured_at' => now()->subHours(3)->toIso8601ZuluString()])->assertJsonPath('accepted', true);
+        $d = $this->bt($stok)->getJson("/api/v1/sender/requests/$id/tracking")->json('data');
+        $this->assertSame(5.388, $d['driver_position']['lat']);
+        $this->assertLessThan(10, $d['driver_position']['age_s']);
+        $this->assertSame(['clock_skew' => 2], Tracking::rejections($s));
+        // relais de l'application : diagnostic accepté
+        $this->bt($ctok)->postJson('/api/v1/courier/diagnostics', ['kind' => 'tracking', 'message' => 'Relais du suivi par l’application. Service natif : démarrage refusé : SecurityException', 'app_version' => '135'])->assertSuccessful();
+        $this->artisan('tracking:recent')->expectsOutputToContain('clock_skew=2')->expectsOutputToContain('démarrage refusé')->assertSuccessful();
     }
 
     public function test_route_unavailable_keeps_real_position_without_inventing_a_route(): void

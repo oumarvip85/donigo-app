@@ -7,6 +7,8 @@ use App\Models\DeviceToken;
 use App\Models\IntegrationConfig;
 use App\Models\PushAttempt;
 use App\Support\OfferPush;
+use Illuminate\Http\Client\Factory;
+use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -28,7 +30,7 @@ class OfferPushTest extends TenantTestCase
 
     private function fcm(array $responses): void
     {
-        Http::swap(new \Illuminate\Http\Client\Factory(app('events'))); // nouvelles réponses, sans les anciennes
+        Http::swap(new Factory(app('events'))); // nouvelles réponses, sans les anciennes
         $seq = Http::sequence();
         foreach ($responses as [$body, $status, $headers]) {
             $seq->push($body, $status, $headers ?? []);
@@ -208,7 +210,7 @@ class OfferPushTest extends TenantTestCase
         $this->network();
         $this->settings();
         [, $ctok] = $this->offline('Essai');
-        $this->withMiddleware(\Illuminate\Routing\Middleware\ThrottleRequests::class); // limitation réelle pour ce scénario
+        $this->withMiddleware(ThrottleRequests::class); // limitation réelle pour ce scénario
         $this->bt($ctok)->postJson('/api/v1/courier/push-test')->assertStatus(422)->assertJsonPath('error.code', 'push_not_configured');
         $this->enablePush();
         $this->fcm([[['name' => 'm/1'], 200, null], [['name' => 'm/2'], 200, null]]);

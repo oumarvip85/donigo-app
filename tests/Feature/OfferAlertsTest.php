@@ -2,7 +2,11 @@
 
 namespace Tests\Feature;
 
+use App\Models\Assignment;
 use App\Models\CourierProfile;
+use App\Models\RequestOffer;
+use App\Models\Shipment;
+use App\Models\User;
 use Illuminate\Support\Facades\DB;
 
 /** D52 — un livreur connecté, alertes actives, reçoit les demandes de sa zone même application fermée ou « hors ligne ». */
@@ -54,7 +58,7 @@ class OfferAlertsTest extends TenantTestCase
         foreach ([$paused, $nodev, $far] as $tok) {
             $this->assertSame([], $this->bt($tok)->getJson('/api/v1/courier/offers')->assertOk()->json('data'));
         }
-        $this->assertSame(0, \App\Models\RequestOffer::where('courier_id', $out->id)->count());
+        $this->assertSame(0, RequestOffer::where('courier_id', $out->id)->count());
         $this->bt($outTok)->getJson('/api/v1/courier/offers')->assertStatus(401);
     }
 
@@ -70,7 +74,7 @@ class OfferAlertsTest extends TenantTestCase
         $this->assertContains('Yopougon', $r->json('me.zone_catalog'));
         $this->bt($tok)->postJson('/api/v1/courier/dispatch-preferences', ['work_zones' => array_fill(0, 13, 'Abobo')])->assertStatus(422);
         $this->bt($tok)->postJson('/api/v1/courier/dispatch-preferences', ['receives_offers' => 'peut-être'])->assertStatus(422);
-        $this->assertTrue((bool) CourierProfile::where('user_id', \App\Models\User::where('first_name', 'like', 'Pref%')->value('id'))->value('receives_offers'));
+        $this->assertTrue((bool) CourierProfile::where('user_id', User::where('first_name', 'like', 'Pref%')->value('id'))->value('receives_offers'));
     }
 
     /** T26/T30 : deux livreurs hors ligne de la même zone sont alertés ; un seul gagne, l'autre est refusé. */
@@ -91,8 +95,8 @@ class OfferAlertsTest extends TenantTestCase
         $r->assertStatus(409)->assertJsonPath('error.code', 'request_closed');
         $this->assertSame([], $this->bt($b)->getJson('/api/v1/courier/offers')->json('data'));
         // répétition par le gagnant (délai réseau) : même mission, aucune seconde affectation
-        $m = \App\Models\Shipment::latest('id')->value('public_id');
+        $m = Shipment::latest('id')->value('public_id');
         $this->bt($a)->postJson('/api/v1/courier/offers/'.$oa, ['action' => 'accept'])->assertOk()->assertJsonPath('mission', $m);
-        $this->assertSame(1, \App\Models\Assignment::whereNotNull('active_shipment_id')->count());
+        $this->assertSame(1, Assignment::whereNotNull('active_shipment_id')->count());
     }
 }

@@ -6,6 +6,7 @@ use App\Mail\VerificationCodeMail;
 use App\Models\DeliveryCompany;
 use App\Models\InboxNotification;
 use App\Models\Membership;
+use App\Models\PlanVersion;
 use App\Models\User;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Mail;
@@ -89,7 +90,7 @@ class PartnerApplicationTest extends PlatformTestCase
         $this->postJson('/api/v1/partner-application/submit', ['version' => $d['version']])->assertOk()->assertJsonPath('data.status', 'pending');
 
         $c->refresh();
-        $c->update(['plan_version_id' => \App\Models\PlanVersion::whereHas('plan', fn ($q) => $q->where('public_id', $this->plan($owner)))->value('id')]);
+        $c->update(['plan_version_id' => PlanVersion::whereHas('plan', fn ($q) => $q->where('public_id', $this->plan($owner)))->value('id')]);
         $c->refresh();
         $this->as($owner)->postJson("/api/v1/platform/partners/{$c->public_id}/decision", ['decision' => 'approve', 'version' => $c->version, 'checklist' => $all])->assertOk()->assertJsonPath('data.status', 'approved');
         $m = Membership::where(['user_id' => $user->id, 'scope' => 'tenant', 'scope_id' => $c->id, 'status' => 'active'])->with('role')->first();

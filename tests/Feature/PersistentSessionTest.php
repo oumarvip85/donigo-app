@@ -2,7 +2,9 @@
 
 namespace Tests\Feature;
 
+use App\Models\User;
 use App\Support\MobileToken;
+use Illuminate\Support\Facades\Cache;
 use Laravel\Sanctum\PersonalAccessToken;
 
 /**
@@ -22,7 +24,7 @@ class PersistentSessionTest extends TenantTestCase
     {
         $a = $this->company();
         $this->member($a, 'tenant_admin', ['email' => 'persist'.uniqid().'@test.local']);
-        $email = \App\Models\User::latest('id')->value('email');
+        $email = User::latest('id')->value('email');
         $this->flushSession();
         app('auth')->forgetGuards();
 
@@ -64,7 +66,7 @@ class PersistentSessionTest extends TenantTestCase
         $this->assertNotNull(PersonalAccessToken::findToken($tok)->expires_at);
         // T14 : « redémarrage » serveur = nouveaux guards, caches vidés ; le jeton est en base, rien n'est perdu
         app('auth')->forgetGuards();
-        \Illuminate\Support\Facades\Cache::flush();
+        Cache::flush();
         $this->bt($tok)->getJson('/api/v1/sender/profile')->assertOk();
         // T21 : enregistrement puis changement de jeton FCM : session inchangée
         $this->bt($tok)->postJson('/api/v1/sender/devices', ['token' => str_repeat('a', 140), 'platform' => 'android'])->assertSuccessful();
@@ -94,7 +96,7 @@ class PersistentSessionTest extends TenantTestCase
 
     public function test_legacy_permanent_tokens_get_window_and_web_tokens_stay_short(): void
     {
-        $u = \App\Models\User::factory()->create(['status' => 'active']);
+        $u = User::factory()->create(['status' => 'active']);
         $old = $u->createToken('l:android', ['courier'])->accessToken; // sans échéance (version précédente)
         MobileToken::slide($old);
         $this->assertTrue($old->fresh()->expires_at->gt(now()->addDays(MobileToken::idleDays() - 1)));

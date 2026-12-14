@@ -4,11 +4,17 @@ namespace Tests\Feature;
 
 use App\Models\Claim;
 use App\Models\InboxNotification;
+use App\Models\Membership;
+use App\Models\MerchantOrganization;
 use App\Models\Proof;
 use App\Models\Review;
+use App\Models\Role;
 use App\Models\Shipment;
 use App\Models\ShipmentMessage;
+use App\Support\Rbac;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Routing\Middleware\ThrottleRequests;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Mail;
 
 /** Phase C dans l'application Expéditeur : code de remise, messagerie, preuve, avis, reçu, relivraison, retour, réclamation, assistance, carnet, compte. */
@@ -20,7 +26,7 @@ class SenderAppTest extends TenantTestCase
     {
         parent::setUp();
         Mail::fake();
-        $this->withoutMiddleware(\Illuminate\Routing\Middleware\ThrottleRequests::class);
+        $this->withoutMiddleware(ThrottleRequests::class);
     }
 
     /** Demande créée, acceptée par le livreur au prix proposé ; retourne [demande, envoi, jeton livreur, code de collecte, détail]. */
@@ -49,7 +55,7 @@ class SenderAppTest extends TenantTestCase
     {
         $this->act($ctok, $s, 'start_pickup')->assertOk();
         $this->act($ctok, $s, 'collect', ['code' => $code])->assertStatus(422)->assertJsonPath('error.code', 'pickup_photo_required');
-        $this->act($ctok, $s, 'collect', ['code' => $code, 'photo' => \Illuminate\Http\UploadedFile::fake()->image('colis.jpg')])->assertOk();
+        $this->act($ctok, $s, 'collect', ['code' => $code, 'photo' => UploadedFile::fake()->image('colis.jpg')])->assertOk();
         $this->act($ctok, $s, 'start_dropoff')->assertOk();
     }
 
@@ -181,15 +187,15 @@ class SenderAppTest extends TenantTestCase
     public function test_sender_space_login_ignores_organizations_and_gives_long_token(): void
     {
         [, $u] = $this->sender();
-        $org = \App\Models\MerchantOrganization::create(['name' => 'Boutique test', 'status' => 'approved', 'city' => 'Abidjan']);
-        \App\Support\Rbac::syncMerchant($org->id);
-        \App\Models\Membership::create(['user_id' => $u->id, 'scope' => 'merchant', 'scope_id' => $org->id, 'status' => 'active',
-            'role_id' => \App\Models\Role::where(['scope' => 'merchant', 'scope_id' => $org->id, 'key' => 'merchant_owner'])->value('id')]);
+        $org = MerchantOrganization::create(['name' => 'Boutique test', 'status' => 'approved', 'city' => 'Abidjan']);
+        Rbac::syncMerchant($org->id);
+        Membership::create(['user_id' => $u->id, 'scope' => 'merchant', 'scope_id' => $org->id, 'status' => 'active',
+            'role_id' => Role::where(['scope' => 'merchant', 'scope_id' => $org->id, 'key' => 'merchant_owner'])->value('id')]);
         // sans espace : l'organisation est proposée ; avec space=sender : espace personnel
         $this->assertNotSame('personal', $this->bt(null)->postJson('/api/v1/merchant/auth/login', ['email' => $u->email, 'password' => 'Sender-Passw0rd1'])->assertOk()->json('step'));
         $r = $this->bt(null)->postJson('/api/v1/merchant/auth/login', ['email' => $u->email, 'password' => 'Sender-Passw0rd1', 'space' => 'sender'])->assertOk()->assertJsonPath('step', 'personal');
         // application mobile : fenêtre d'inactivité glissante (90 j par défaut), renouvelée à l'usage
-        $this->assertTrue(\Illuminate\Support\Carbon::parse($r->json('token.expires_at'))->gt(now()->addDays(80)));
+        $this->assertTrue(Carbon::parse($r->json('token.expires_at'))->gt(now()->addDays(80)));
         $this->bt($r->json('token.value'))->getJson('/api/v1/sender/profile')->assertOk()->assertJsonPath('data.email', $u->email);
         $this->bt(null)->postJson('/api/v1/merchant/auth/login', ['email' => $u->email, 'password' => 'Sender-Passw0rd1', 'space' => 'admin'])->assertStatus(422);
     }

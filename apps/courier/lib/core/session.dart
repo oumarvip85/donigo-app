@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:geolocator/geolocator.dart';
 
 import 'api.dart';
 import 'push.dart';
@@ -182,6 +183,14 @@ class Session extends ChangeNotifier {
 
   bool _reported = false;
 
+  // relais du partage de position de mission par l'application (service natif arrêté ou refusé par Android)
+  Timer? _relay;
+  DateTime? _trackSince;
+  bool _relayBusy = false;
+  int _relaySeq = 0;
+  final _relayStream = 'd${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}';
+  final _relayReported = <String>{};
+
   void _syncTracking() {
     // mission en cours : partage de position dédié (service « Suivi de livraison »), qui remplace la présence
     final m = stage == Stage.app ? activeMission : null;
@@ -190,8 +199,13 @@ class Session extends ChangeNotifier {
     if (tracked) {
       MissionTracking.start(api.base, t, '${m['id']}');
       if (Presence.running) Presence.stop();
+      _trackSince ??= DateTime.now();
+      _relay ??= Timer.periodic(const Duration(seconds: 5), (_) => relayTick());
     } else {
       MissionTracking.stop();
+      _relay?.cancel();
+      _relay = null;
+      _trackSince = null;
     }
     final need = stage == Stage.app && (online || activeMission != null);
     if (need && _track == null) {
@@ -235,6 +249,42 @@ class Session extends ChangeNotifier {
     await _post(p.lat!, p.lng!, p.accuracy ?? 0);
   }
 
+  /// Si le service natif n'a fait accepter aucun point depuis 30 s (refus Android, service tué), l'application
+  /// envoie elle-même la position de la mission toutes les 5 s tant qu'elle est ouverte. Jamais de position inventée.
+  @visibleForTesting
+  Future<void> relayTick() async {
+    final m = activeMission;
+    if (m == null || _relayBusy || _trackSince == null || !trackedStatuses.contains(m['status'])) return;
+    final (ago, last) = await MissionTracking.health();
+    final warm = DateTime.now().difference(_trackSince!).inSeconds < 30;
+    if ((ago >= 0 && ago < 30000) || (ago < 0 && warm)) return; // service natif opérationnel (ou démarrage)
+    _relayBusy = true;
+    try {
+      final id = '${m['id']}';
+      if (_relayReported.add(id) && MissionTracking.supported) {
+        // une fois par mission : cause côté téléphone, pour corriger le service natif
+        api.post('/courier/diagnostics', {'kind': 'tracking', 'message': 'Relais du suivi par l’application. Service natif : $last', 'app_version': Push.appVersion}).catchError((_) => null);
+      }
+      final p = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(accuracy: LocationAccuracy.high, timeLimit: Duration(seconds: 10)),
+      );
+      await api.post('/courier/missions/$id/tracking', {
+        'stream': _relayStream,
+        'seq': ++_relaySeq,
+        'captured_at': p.timestamp.toUtc().toIso8601String(),
+        'lat': p.latitude,
+        'lng': p.longitude,
+        'accuracy_m': p.accuracy,
+        'speed_mps': p.speed >= 0 ? p.speed : null,
+        'bearing_deg': p.speed >= 1.5 && p.heading >= 0 ? p.heading : null,
+      });
+    } catch (_) {
+      // GPS ou réseau indisponible : nouvel essai au prochain tour
+    } finally {
+      _relayBusy = false;
+    }
+  }
+
   Future<void> logout() async {
     debugPrint('auth: logout_requested');
     _gen++;
@@ -250,6 +300,9 @@ class Session extends ChangeNotifier {
   void _clear() {
     _track?.cancel();
     _track = null;
+    _relay?.cancel();
+    _relay = null;
+    _trackSince = null;
     Presence.stop();
     MissionTracking.stop();
     api.token = null;

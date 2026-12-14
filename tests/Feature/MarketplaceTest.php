@@ -2,17 +2,12 @@
 
 namespace Tests\Feature;
 
-use App\Mail\VerificationCodeMail;
-use App\Models\CourierProfile;
-use App\Models\DeliveryCompany;
+use App\Domain\Marketplace;
 use App\Models\DeliveryRequest;
 use App\Models\InboxNotification;
 use App\Models\RequestOffer;
 use App\Models\Shipment;
-use App\Models\User;
 use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\Mail;
 
 /** D25–D30 : place de marché (expéditeur particulier, livreurs indépendants et salariés autorisés). */
 class MarketplaceTest extends TenantTestCase
@@ -100,12 +95,12 @@ class MarketplaceTest extends TenantTestCase
         $this->assertStringNotContainsString($code, json_encode($m));
         $this->assertNotSame($s->reference, $code);
         $this->bt($ftok)->postJson('/api/v1/courier/availability', ['available' => false])->assertOk()->assertJsonPath('me.available', false);
-        foreach (['start_pickup' => [], 'collect' => ['code' => $s->reference], ] as $a => $extra) {
+        foreach (['start_pickup' => [], 'collect' => ['code' => $s->reference]] as $a => $extra) {
             $resp = $this->bt($ftok)->postJson("/api/v1/courier/missions/{$s->public_id}/actions", ['action' => $a] + $extra);
             $a === 'collect' ? $resp->assertStatus(422) : $resp->assertOk();
         }
         $this->bt($ftok)->postJson('/api/v1/courier/position', ['lat' => 5.355, 'lng' => -3.989])->assertOk();
-        $this->bt($ftok)->post("/api/v1/courier/missions/{$s->public_id}/actions", ['action' => 'collect', 'code' => $code, 'photo' => \Illuminate\Http\UploadedFile::fake()->image('colis.jpg')], ["Accept" => "application/json"])->assertOk()->assertJsonPath('data.status', 'COLLECTED');
+        $this->bt($ftok)->post("/api/v1/courier/missions/{$s->public_id}/actions", ['action' => 'collect', 'code' => $code, 'photo' => UploadedFile::fake()->image('colis.jpg')], ['Accept' => 'application/json'])->assertOk()->assertJsonPath('data.status', 'COLLECTED');
         $this->bt($stok)->postJson("/api/v1/sender/requests/$id/cancel", ['reason' => 'Changement'])->assertStatus(409)->assertJsonPath('error.code', 'too_late');
         $this->bt($ftok)->postJson("/api/v1/courier/missions/{$s->public_id}/actions", ['action' => 'start_dropoff'])->assertOk();
         $this->bt($ftok)->postJson("/api/v1/courier/missions/{$s->public_id}/actions", ['action' => 'deliver'])->assertStatus(422)->assertJsonPath('error.code', 'proof_required');
@@ -136,7 +131,7 @@ class MarketplaceTest extends TenantTestCase
         $this->assertSame([$ind->id], RequestOffer::pluck('courier_id')->all());
 
         $this->asTenant($admin, $co)->postJson("/api/v1/tenant/couriers/{$emp->public_id}/marketplace", ['allowed' => true])->assertOk()->assertJsonPath('data.marketplace', true);
-        $this->assertNotContains($emp->id, collect(\App\Domain\Marketplace::eligible(\App\Models\DeliveryRequest::where('public_id', $id)->first(), \App\Domain\Marketplace::cfg()))->pluck('courier.id')->all()); // D44 : accord du livreur absent
+        $this->assertNotContains($emp->id, collect(Marketplace::eligible(DeliveryRequest::where('public_id', $id)->first(), Marketplace::cfg()))->pluck('courier.id')->all()); // D44 : accord du livreur absent
         $this->courierCall($emp, 'POST', '/api/v1/courier/requests-preference', ['enabled' => true])->assertOk()->assertJsonPath('me.receives_requests', true);
         $this->online($emp->fresh(), 5.3601, -3.9901);
         $this->travel(31)->seconds();
@@ -163,7 +158,7 @@ class MarketplaceTest extends TenantTestCase
         $this->bt($stok)->getJson("/api/v1/sender/requests/$id2")->assertJsonPath('data.status', 'expired');
         $this->bt($stok)->postJson("/api/v1/sender/requests/$id2/raise", ['price_xof' => 2500])->assertOk()->assertJsonPath('data.status', 'searching')->assertJsonPath('data.proposed_price_xof', 2500);
         $this->bt($stok)->postJson("/api/v1/sender/requests/$id2/cancel", [])->assertOk()->assertJsonPath('data.status', 'cancelled'); // motif facultatif
-        $this->assertSame('Annulée par l\'expéditeur (sans motif)', \App\Models\DeliveryRequest::where('public_id', $id2)->value('cancel_reason'));
+        $this->assertSame('Annulée par l\'expéditeur (sans motif)', DeliveryRequest::where('public_id', $id2)->value('cancel_reason'));
     }
 
     /** D50 : prix minimum par palier de distance (1–5 km : 800, 6–10 : 1000, 11–20 : 1500, 21 et plus : 2000), contrôlé à l'envoi et au changement de prix. */
@@ -207,12 +202,12 @@ class MarketplaceTest extends TenantTestCase
         $this->bt($tok)->postJson("/api/v1/courier/offers/$o", ['action' => 'accept'])->assertOk();
         $this->bt($stok)->getJson("/api/v1/sender/requests/$id")->assertJsonPath('data.status', 'matched');
         $this->travelTo($at->copy()->subMinutes(59));
-        \App\Domain\Marketplace::tick(true);
-        \App\Domain\Marketplace::tick(true);
+        Marketplace::tick(true);
+        Marketplace::tick(true);
         $this->assertSame(1, InboxNotification::where('user_id', $su->id)->where('title', 'like', 'Rappel%')->count());
         $this->assertSame(1, InboxNotification::where('user_id', $cp->user_id)->where('title', 'like', 'Rappel%')->count());
         $this->travelTo($at->copy()->subMinutes(14));
-        \App\Domain\Marketplace::tick(true);
+        Marketplace::tick(true);
         $this->assertSame(2, InboxNotification::where('user_id', $su->id)->where('title', 'like', 'Rappel%')->count());
         $this->assertSame([60, 15], DeliveryRequest::firstOrFail()->reminders_sent);
     }

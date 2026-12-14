@@ -25,6 +25,17 @@ class MissionTracking {
     } catch (_) {}
   }
 
+  /// État du service natif : ms depuis le dernier point accepté par le serveur (-1 : aucun) et dernier résultat.
+  static Future<(int, String)> health() async {
+    if (!supported) return (-1, 'non pris en charge');
+    try {
+      final m = await _ch.invokeMethod<Map>('missionHealth');
+      return (((m?['okAgoMs'] ?? -1) as num).toInt(), '${m?['last'] ?? ''}');
+    } catch (_) {
+      return (-1, 'indisponible');
+    }
+  }
+
   static Future<void> stop() async {
     if (!supported || running == null) return;
     running = null;

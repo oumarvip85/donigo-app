@@ -2,23 +2,32 @@
 
 namespace Tests\Feature;
 
+use App\Domain\Pricing;
 use App\Domain\ShipmentFlow;
+use App\Domain\TenantFinance;
 use App\Models\AuditLog;
 use App\Models\Claim;
 use App\Models\CodCollection;
+use App\Models\CompanySetting;
 use App\Models\CourierDocument;
 use App\Models\CourierProfile;
+use App\Models\CustomerProfile;
 use App\Models\Dispute;
 use App\Models\LedgerPosting;
+use App\Models\Membership;
+use App\Models\MerchantOrganization;
 use App\Models\MerchantRelation;
 use App\Models\PayoutAccount;
+use App\Models\Refund;
 use App\Models\Review;
-use App\Models\Shipment;
+use App\Models\Role;
 use App\Models\User;
+use App\Support\DomainError;
 use App\Support\Ledger;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 
 class TenantGateTest extends TenantTestCase
 {
@@ -36,7 +45,7 @@ class TenantGateTest extends TenantTestCase
         $this->postJson('/api/v1/tenant/logout')->assertOk();
 
         // deuxième membership : choix obligatoire, entreprise non autorisée refusée
-        \App\Models\Membership::create(['user_id' => $u->id, 'scope' => 'tenant', 'scope_id' => $b->id, 'role_id' => \App\Models\Role::where(['scope' => 'tenant', 'scope_id' => $b->id, 'key' => 'dispatcher'])->value('id'), 'status' => 'active']);
+        Membership::create(['user_id' => $u->id, 'scope' => 'tenant', 'scope_id' => $b->id, 'role_id' => Role::where(['scope' => 'tenant', 'scope_id' => $b->id, 'key' => 'dispatcher'])->value('id'), 'status' => 'active']);
         $r = $this->postJson('/api/v1/auth/tenant/login', ['email' => 'multi@test.local', 'password' => 'Tenant-Passw0rd!'])->assertOk()->assertJsonPath('step', 'select');
         $this->assertCount(2, $r->json('companies'));
         $this->getJson('/api/v1/tenant/me')->assertStatus(401);
@@ -115,14 +124,14 @@ class TenantGateTest extends TenantTestCase
         try {
             $this->shipment($c);
             $this->fail('hors couverture attendu');
-        } catch (\App\Support\DomainError $e) {
+        } catch (DomainError $e) {
             $this->assertSame('out_of_coverage', $e->errorCode);
         }
         $this->asTenant($admin, $c)->postJson('/api/v1/tenant/areas/'.$p['areas']['Marcory'].'/coverage', ['active' => true, 'confirm' => true])->assertOk();
         $this->shipment($c);
         // service désactivé : nouvelles réservations refusées, anciennes inchangées
         $this->asTenant($admin, $c)->postJson('/api/v1/tenant/services/'.$p['standard'].'/toggle', ['active' => false, 'confirm' => true])->assertOk();
-        $this->expectException(\App\Support\DomainError::class);
+        $this->expectException(DomainError::class);
         $this->shipment($c);
     }
 
@@ -133,8 +142,8 @@ class TenantGateTest extends TenantTestCase
         $this->asTenant($admin, $c)->postJson('/api/v1/tenant/areas', ['name' => 'X', 'city' => 'Abidjan', 'commune' => 'Plateau', 'polygon' => [[5.3, -4.0], [5.3, -4.0], [5.3, -4.0]]])->assertStatus(422)->assertJsonPath('error.code', 'polygon_invalid');
         $this->asTenant($admin, $c)->postJson('/api/v1/tenant/areas', ['name' => 'Plateau', 'city' => 'Abidjan', 'commune' => 'Plateau', 'polygon' => [[5.31, -4.03], [5.33, -4.03], [5.33, -4.01], [5.31, -4.01]]])->assertCreated();
         $this->asTenant($admin, $c)->postJson('/api/v1/tenant/areas', ['name' => 'Plateau bis', 'city' => 'Abidjan', 'commune' => 'Plateau'])->assertStatus(409);
-        $this->assertTrue(\App\Domain\Pricing::inPolygon(5.32, -4.02, [[5.31, -4.03], [5.33, -4.03], [5.33, -4.01], [5.31, -4.01]]));
-        $this->assertFalse(\App\Domain\Pricing::inPolygon(5.40, -4.02, [[5.31, -4.03], [5.33, -4.03], [5.33, -4.01], [5.31, -4.01]]));
+        $this->assertTrue(Pricing::inPolygon(5.32, -4.02, [[5.31, -4.03], [5.33, -4.03], [5.33, -4.01], [5.31, -4.01]]));
+        $this->assertFalse(Pricing::inPolygon(5.40, -4.02, [[5.31, -4.03], [5.33, -4.03], [5.33, -4.01], [5.31, -4.01]]));
     }
 
     // ---------- D08–D10, D43–D44 ----------
@@ -216,7 +225,7 @@ class TenantGateTest extends TenantTestCase
         $this->pricing($c, $admin);
         $d1 = $this->member($c, 'dispatcher');
         $d2 = $this->member($c, 'dispatcher');
-        \App\Models\CompanySetting::create(['company_id' => $c->id, 'value' => ['dispatch' => ['max_active_per_courier' => 3]], 'version' => 1]);
+        CompanySetting::create(['company_id' => $c->id, 'value' => ['dispatch' => ['max_active_per_courier' => 3]], 'version' => 1]);
         $l1 = $this->courier($c, $admin);
         $l2 = $this->courier($c, $admin);
         $s = $this->shipment($c);
@@ -228,7 +237,7 @@ class TenantGateTest extends TenantTestCase
         try {
             DB::table('assignments')->insert(['shipment_id' => $s->id, 'company_id' => $c->id, 'courier_id' => $l2->id, 'status' => 'active', 'active_shipment_id' => $s->id, 'created_at' => now(), 'updated_at' => now()]);
             $this->fail('index unique attendu');
-        } catch (\Illuminate\Database\QueryException) {
+        } catch (QueryException) {
         }
         $v = $s->fresh()->version;
         $this->asTenant($d2, $c)->postJson("/api/v1/tenant/missions/{$s->public_id}/assign", ['courier' => $l2->public_id, 'version' => $v])->assertStatus(422)->assertJsonPath('error.code', 'reason_required');
@@ -255,27 +264,27 @@ class TenantGateTest extends TenantTestCase
         ShipmentFlow::courierAction($s, $l, 'start_pickup');
         ShipmentFlow::courierAction($s, $l, 'arrive_pickup');
         try {
-            ShipmentFlow::courierAction($s, $l, 'collect', ['code' => 'LIV-0000-00000', 'photo' => \Illuminate\Http\UploadedFile::fake()->image('colis.jpg')]);
+            ShipmentFlow::courierAction($s, $l, 'collect', ['code' => 'LIV-0000-00000', 'photo' => UploadedFile::fake()->image('colis.jpg')]);
             $this->fail();
-        } catch (\App\Support\DomainError $e) {
+        } catch (DomainError $e) {
             $this->assertSame('bad_pickup_code', $e->errorCode);
         }
-        ShipmentFlow::courierAction($s, $l, 'collect', ['code' => $s->reference, 'photo' => \Illuminate\Http\UploadedFile::fake()->image('colis.jpg')]);
+        ShipmentFlow::courierAction($s, $l, 'collect', ['code' => $s->reference, 'photo' => UploadedFile::fake()->image('colis.jpg')]);
         $this->asTenant($admin, $c)->postJson("/api/v1/tenant/missions/{$s->public_id}/actions", ['action' => 'cancel', 'reason' => 'Client injoignable'])->assertStatus(422)->assertJsonPath('error.code', 'cancel_after_pickup');
         ShipmentFlow::courierAction($s, $l, 'start_dropoff');
         try {
             ShipmentFlow::courierAction($s, $l, 'deliver');
             $this->fail();
-        } catch (\App\Support\DomainError $e) {
+        } catch (DomainError $e) {
             $this->assertSame('proof_required', $e->errorCode);
         }
         ShipmentFlow::courierAction($s, $l, 'deliver', ['photo' => UploadedFile::fake()->image('remise.jpg')]);
         $s->refresh();
         $this->assertSame('DELIVERED', $s->status);
         // gain 60 % une seule fois
-        $this->assertSame(intdiv((int) $s->price_xof * 6000, 10000), \App\Domain\TenantFinance::courierDue($l->id));
+        $this->assertSame(intdiv((int) $s->price_xof * 6000, 10000), TenantFinance::courierDue($l->id));
         ShipmentFlow::postCourierEarning($s, $l);
-        $this->assertSame(intdiv((int) $s->price_xof * 6000, 10000), \App\Domain\TenantFinance::courierDue($l->id));
+        $this->assertSame(intdiv((int) $s->price_xof * 6000, 10000), TenantFinance::courierDue($l->id));
         $d = $this->asTenant($admin, $c)->getJson("/api/v1/tenant/missions/{$s->public_id}")->assertOk();
         $this->assertGreaterThanOrEqual(7, count($d->json('data.timeline')));
         $this->assertCount(3, $d->json('data.proofs')); // code + photo de collecte + photo de remise
@@ -300,7 +309,7 @@ class TenantGateTest extends TenantTestCase
         foreach (['start_pickup', 'arrive_pickup'] as $a) {
             ShipmentFlow::courierAction($s, $l, $a);
         }
-        ShipmentFlow::courierAction($s, $l, 'collect', ['code' => $s->reference, 'photo' => \Illuminate\Http\UploadedFile::fake()->image('colis.jpg')]);
+        ShipmentFlow::courierAction($s, $l, 'collect', ['code' => $s->reference, 'photo' => UploadedFile::fake()->image('colis.jpg')]);
         ShipmentFlow::courierAction($s, $l, 'start_dropoff');
         ShipmentFlow::courierAction($s, $l, 'fail_attempt', ['reason' => 'Destinataire absent']);
         $inc = $this->asTenant($admin, $c)->getJson('/api/v1/tenant/incidents')->assertOk()->assertJsonPath('kpis.open', 1)->json('data.0');
@@ -342,13 +351,13 @@ class TenantGateTest extends TenantTestCase
         try {
             $this->shipment($c, 'standard', ['details' => ['cod_amount_xof' => 10000]]);
             $this->fail();
-        } catch (\App\Support\DomainError $e) {
+        } catch (DomainError $e) {
             $this->assertSame('cod_not_allowed', $e->errorCode);
         }
         try {
             $this->shipment($c, 'standard', ['details' => ['cod_amount_xof' => 60000]], 'merchant', $mid, 'invoice');
             $this->fail();
-        } catch (\App\Support\DomainError $e) {
+        } catch (DomainError $e) {
             $this->assertSame('cod_limit', $e->errorCode);
         }
         $s = $this->shipment($c, 'standard', ['details' => ['cod_amount_xof' => 10000]], 'merchant', $mid, 'invoice');
@@ -357,25 +366,25 @@ class TenantGateTest extends TenantTestCase
         foreach (['start_pickup', 'arrive_pickup'] as $a) {
             ShipmentFlow::courierAction($s, $l, $a);
         }
-        ShipmentFlow::courierAction($s, $l, 'collect', ['code' => $s->reference, 'photo' => \Illuminate\Http\UploadedFile::fake()->image('colis.jpg')]);
+        ShipmentFlow::courierAction($s, $l, 'collect', ['code' => $s->reference, 'photo' => UploadedFile::fake()->image('colis.jpg')]);
         ShipmentFlow::courierAction($s, $l, 'start_dropoff');
         try {
             ShipmentFlow::courierAction($s, $l, 'deliver', ['photo' => UploadedFile::fake()->image('p.jpg')]);
             $this->fail();
-        } catch (\App\Support\DomainError $e) {
+        } catch (DomainError $e) {
             $this->assertSame('cod_required', $e->errorCode);
         }
         ShipmentFlow::courierAction($s, $l, 'deliver', ['photo' => UploadedFile::fake()->image('p.jpg'), 'cod_collected_xof' => 10000, 'cod_method' => 'cash']);
         $cod = CodCollection::where('shipment_id', $s->id)->first();
         $this->assertSame('collected', $cod->status);
         // aucun solde disponible avant rapprochement
-        $this->asTenant($acc, $c)->postJson('/api/v1/tenant/payouts/merchants', ['merchant' => \App\Models\MerchantOrganization::find($mid)->public_id, 'cods' => [$cod->public_id], 'confirm' => true])->assertStatus(409);
+        $this->asTenant($acc, $c)->postJson('/api/v1/tenant/payouts/merchants', ['merchant' => MerchantOrganization::find($mid)->public_id, 'cods' => [$cod->public_id], 'confirm' => true])->assertStatus(409);
         $this->asTenant($acc, $c)->postJson("/api/v1/tenant/cod/{$cod->public_id}/actions", ['action' => 'remit', 'amount_xof' => 9000, 'reference' => 'REM-001', 'confirm' => true])->assertOk()->assertJsonPath('data.status', 'remitted');
         $this->asTenant($acc, $c)->postJson("/api/v1/tenant/cod/{$cod->public_id}/actions", ['action' => 'reconcile', 'confirm' => true])->assertStatus(422)->assertJsonPath('error.code', 'note_required');
         $this->asTenant($acc, $c)->postJson("/api/v1/tenant/cod/{$cod->public_id}/actions", ['action' => 'reconcile', 'note' => 'Manque 1000 F constaté, dette livreur conservée', 'confirm' => true])->assertOk()->assertJsonPath('data.status', 'reconciled')->assertJsonPath('data.debt', true);
         $this->assertSame(1000, Ledger::balance("courier:{$l->id}:cod_held"));
         // compte de versement requis et vérifié
-        $merchantPid = \App\Models\MerchantOrganization::find($mid)->public_id;
+        $merchantPid = MerchantOrganization::find($mid)->public_id;
         $this->asTenant($acc, $c)->postJson('/api/v1/tenant/payouts/merchants', ['merchant' => $merchantPid, 'cods' => [$cod->public_id], 'confirm' => true])->assertStatus(422)->assertJsonPath('error.code', 'account_missing');
         PayoutAccount::create(['owner_type' => 'merchant', 'owner_id' => $mid, 'method' => 'mobile_money', 'account_encrypted' => '+2250700000001', 'masked' => '+225 07•••••01']);
         $this->asTenant($admin, $c)->postJson("/api/v1/tenant/merchants/$relId/payout-account/verify", ['confirm' => true])->assertOk();
@@ -386,7 +395,7 @@ class TenantGateTest extends TenantTestCase
         $this->asTenant($admin, $c)->postJson("/api/v1/tenant/payouts/$p/actions", ['action' => 'approve', 'confirm' => true])->assertOk()->assertJsonPath('data.status', 'approved');
         $this->asTenant($admin, $c)->post("/api/v1/tenant/payouts/$p/actions", ['action' => 'confirm', 'reference' => 'VIR-123', 'proof' => UploadedFile::fake()->create('preuve.pdf', 10, 'application/pdf'), 'confirm' => true], ['Accept' => 'application/json'])->assertOk()->assertJsonPath('data.status', 'paid');
         $this->assertSame('settled', $cod->fresh()->status);
-        $this->assertSame(0, -1 * Ledger::balance(\App\Domain\TenantFinance::codAvailable($c->id, $mid)));
+        $this->assertSame(0, -1 * Ledger::balance(TenantFinance::codAvailable($c->id, $mid)));
         $this->assertSame(0, (int) LedgerPosting::sum('amount'));
         // D34 : nouvelle version de conditions sans activation implicite
         $this->asTenant($admin, $c)->putJson("/api/v1/tenant/merchants/$relId", ['name' => 'Boutique Test', 'city' => 'Abidjan', 'contact_name' => 'Fatou', 'contact_email' => 'fatou@test.local', 'contact_phone' => '+2250102030405',
@@ -412,18 +421,18 @@ class TenantGateTest extends TenantTestCase
         foreach (['start_pickup', 'arrive_pickup'] as $a) {
             ShipmentFlow::courierAction($s, $l, $a);
         }
-        ShipmentFlow::courierAction($s, $l, 'collect', ['code' => $s->reference, 'photo' => \Illuminate\Http\UploadedFile::fake()->image('colis.jpg')]);
+        ShipmentFlow::courierAction($s, $l, 'collect', ['code' => $s->reference, 'photo' => UploadedFile::fake()->image('colis.jpg')]);
         ShipmentFlow::courierAction($s, $l, 'start_dropoff');
         ShipmentFlow::courierAction($s, $l, 'deliver', ['photo' => UploadedFile::fake()->image('p.jpg')]);
         $this->asTenant($acc, $c)->getJson('/api/v1/tenant/payouts/couriers')->assertOk()->assertJsonPath('kpis.due_xof', 800);
         $this->asTenant($acc, $c)->postJson('/api/v1/tenant/payouts/couriers', ['couriers' => [$l->public_id], 'confirm' => true])->assertStatus(422)->assertJsonPath('error.code', 'account_missing');
         PayoutAccount::create(['owner_type' => 'courier', 'owner_id' => $l->id, 'method' => 'mobile_money', 'account_encrypted' => '+2250700000002', 'masked' => '+225 07•••••02', 'verified_at' => now()]);
         $p = $this->asTenant($acc, $c)->postJson('/api/v1/tenant/payouts/couriers', ['couriers' => [$l->public_id], 'confirm' => true])->assertCreated()->json('data.id');
-        $this->assertSame(0, \App\Domain\TenantFinance::courierDue($l->id));
+        $this->assertSame(0, TenantFinance::courierDue($l->id));
         $this->asTenant($acc, $c)->postJson("/api/v1/tenant/payouts/$p/actions", ['action' => 'approve', 'confirm' => true])->assertStatus(403);
         // refus : réservation libérée
         $this->asTenant($admin, $c)->postJson("/api/v1/tenant/payouts/$p/actions", ['action' => 'reject', 'reason' => 'Montant à vérifier avec le livreur', 'confirm' => true])->assertOk()->assertJsonPath('data.status', 'rejected');
-        $this->assertSame(800, \App\Domain\TenantFinance::courierDue($l->id));
+        $this->assertSame(800, TenantFinance::courierDue($l->id));
         $p = $this->asTenant($acc, $c)->postJson('/api/v1/tenant/payouts/couriers', ['couriers' => [$l->public_id], 'confirm' => true])->assertCreated()->json('data.id');
         $this->asTenant($admin, $c)->postJson("/api/v1/tenant/payouts/$p/actions", ['action' => 'approve', 'confirm' => true])->assertOk();
         // « versé » uniquement avec référence et preuve
@@ -448,7 +457,7 @@ class TenantGateTest extends TenantTestCase
         $this->asTenant($support, $c)->postJson("/api/v1/tenant/claims/{$claim->public_id}/actions", ['action' => 'approve', 'amount_xof' => 5000, 'body' => 'Dommage constaté sur photo'])->assertStatus(422);
         $this->asTenant($support, $c)->postJson("/api/v1/tenant/claims/{$claim->public_id}/actions", ['action' => 'approve', 'amount_xof' => 800, 'body' => 'Dommage constaté sur photo'])->assertOk()->assertJsonPath('data.status', 'approved');
         // approuver ne rembourse pas ; le support ne peut pas créer de remboursement
-        $this->assertSame(0, \App\Models\Refund::count());
+        $this->assertSame(0, Refund::count());
         $this->asTenant($support, $c)->postJson('/api/v1/tenant/refunds', ['shipment' => $s->public_id, 'amount_xof' => 800, 'reason' => 'claim', 'method' => 'mobile_money'])->assertStatus(403);
         $this->asTenant($acc, $c)->postJson('/api/v1/tenant/refunds', ['shipment' => $s->public_id, 'claim' => $claim->public_id, 'amount_xof' => 900, 'reason' => 'claim', 'method' => 'mobile_money'])->assertStatus(422)->assertJsonPath('error.code', 'over_claim');
         $f = $this->asTenant($acc, $c)->postJson('/api/v1/tenant/refunds', ['shipment' => $s->public_id, 'claim' => $claim->public_id, 'amount_xof' => 800, 'reason' => 'claim', 'method' => 'mobile_money'])->assertCreated()->json('data.id');
@@ -480,7 +489,7 @@ class TenantGateTest extends TenantTestCase
         $inv = $this->asTenant($admin, $c)->postJson('/api/v1/tenant/team/invitations', ['email' => 'new@test.local', 'name' => 'Nouveau', 'role_id' => collect($team->json('roles'))->firstWhere('key', 'support')['id']])->assertCreated()->json('data.link');
         $this->postJson('/api/v1/invitations/'.basename($inv).'/accept', ['name' => 'Nouveau', 'password' => 'Tenant-Passw0rd!', 'password_confirmation' => 'Tenant-Passw0rd!'])->assertOk()->assertJsonPath('scope', 'tenant');
         // révocation : sessions invalidées
-        $m = \App\Models\Membership::where(['scope' => 'tenant', 'scope_id' => $c->id, 'user_id' => $disp->id])->first();
+        $m = Membership::where(['scope' => 'tenant', 'scope_id' => $c->id, 'user_id' => $disp->id])->first();
         $this->asTenant($admin, $c)->putJson('/api/v1/tenant/team/members/'.$m->id, ['status' => 'revoked', 'confirm' => true])->assertOk();
         $this->actingAs($disp->fresh(), 'web')->withSession(['tenant_id' => $c->id, 'tenant_sv' => $disp->session_version, 'tenant_seen' => time()])->getJson('/api/v1/tenant/me')->assertStatus(401);
         // paramètres versionnés, changements sensibles confirmés
@@ -527,7 +536,7 @@ class TenantGateTest extends TenantTestCase
         $c = $this->company();
         $admin = $this->member($c);
         $this->pricing($c, $admin);
-        \App\Models\CompanySetting::create(['company_id' => $c->id, 'value' => ['dispatch' => ['max_active_per_courier' => 5]], 'version' => 1]);
+        CompanySetting::create(['company_id' => $c->id, 'value' => ['dispatch' => ['max_active_per_courier' => 5]], 'version' => 1]);
         $s1 = $this->shipment($c);
         $s2 = $this->shipment($c);
         $l = $this->courier($c, $admin);
@@ -535,7 +544,7 @@ class TenantGateTest extends TenantTestCase
         $t = $this->asTenant($admin, $c)->postJson('/api/v1/tenant/tours', ['day' => now()->toDateString(), 'stops' => [['shipment' => $s1->public_id, 'kind' => 'pickup'], ['shipment' => $s2->public_id, 'kind' => 'pickup'], ['shipment' => $s1->public_id, 'kind' => 'dropoff'], ['shipment' => $s2->public_id, 'kind' => 'dropoff']]])->assertCreated()->json('data');
         $this->asTenant($admin, $c)->postJson("/api/v1/tenant/tours/{$t['id']}/assign", ['courier' => $l->public_id, 'version' => $t['version']])->assertOk()->assertJsonPath('assigned', 2);
         ShipmentFlow::courierAction($s1->fresh(), $l, 'start_pickup');
-        ShipmentFlow::courierAction($s1->fresh(), $l, 'collect', ['code' => $s1->reference, 'photo' => \Illuminate\Http\UploadedFile::fake()->image('colis.jpg')]);
+        ShipmentFlow::courierAction($s1->fresh(), $l, 'collect', ['code' => $s1->reference, 'photo' => UploadedFile::fake()->image('colis.jpg')]);
         $t = $this->asTenant($admin, $c)->getJson('/api/v1/tenant/tours')->json('data.0');
         // arrêt terminé non déplaçable
         $this->asTenant($admin, $c)->putJson("/api/v1/tenant/tours/{$t['id']}", ['day' => now()->toDateString(), 'version' => $t['version'], 'stops' => [['shipment' => $s2->public_id, 'kind' => 'pickup'], ['shipment' => $s1->public_id, 'kind' => 'pickup'], ['shipment' => $s1->public_id, 'kind' => 'dropoff'], ['shipment' => $s2->public_id, 'kind' => 'dropoff']]])->assertStatus(422);
@@ -550,12 +559,12 @@ class TenantGateTest extends TenantTestCase
         $this->assertTrue(AuditLog::where(['company_id' => $c->id, 'action' => 'review.hide'])->exists());
 
         // restriction locale d'un expéditeur : bloque ce tenant seulement
-        $cust = \App\Models\CustomerProfile::find($s1->owner_id);
+        $cust = CustomerProfile::find($s1->owner_id);
         $this->asTenant($admin, $c)->postJson('/api/v1/tenant/shippers/'.$cust->user->public_id.'/restriction', ['action' => 'restrict', 'reason' => 'Fraude au paiement suspectée'])->assertOk();
         try {
             $this->shipment($c, 'standard', [], 'customer', $cust->id);
             $this->fail();
-        } catch (\App\Support\DomainError $e) {
+        } catch (DomainError $e) {
             $this->assertSame('shipper_restricted', $e->errorCode);
         }
         $this->assertSame('active', $cust->fresh()->status);
@@ -577,7 +586,7 @@ class TenantGateTest extends TenantTestCase
         $this->asTenant($admin, $c)->getJson('/api/v1/tenant/missions')->assertOk();
         $this->asTenant($admin, $c)->postJson('/api/v1/tenant/areas', ['name' => 'Y', 'city' => 'Abidjan', 'commune' => 'Yopougon'])->assertStatus(403)->assertJsonPath('error.code', 'company_suspended');
         $this->asTenant($admin, $c)->postJson("/api/v1/tenant/missions/{$s->public_id}/actions", ['action' => 'cancel', 'reason' => 'Continuité de service'])->assertOk();
-        $this->expectException(\App\Support\DomainError::class);
+        $this->expectException(DomainError::class);
         $this->shipment($c);
     }
 }

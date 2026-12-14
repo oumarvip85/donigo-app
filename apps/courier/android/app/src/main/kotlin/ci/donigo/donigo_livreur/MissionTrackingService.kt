@@ -94,6 +94,7 @@ class MissionTrackingService : Service() {
         try {
             startForegroundCompat()
         } catch (e: Exception) {
+            lastResult = "démarrage refusé : " + e.javaClass.simpleName
             stopSelf() // localisation refusée : état affiché par l'application, aucun fix fabriqué
             return START_NOT_STICKY
         }
@@ -174,10 +175,13 @@ class MissionTrackingService : Service() {
                 val code = c.responseCode
                 val text = (if (code < 400) c.inputStream else c.errorStream)?.bufferedReader()?.use { it.readText() } ?: ""
                 c.disconnect()
+                if (code in 200..299 && text.contains("\"accepted\":true")) lastOkAt = System.currentTimeMillis()
+                lastResult = "http $code " + (Regex("\"reason\":\"([a-z_]+)\"").find(text)?.groupValues?.get(1) ?: "")
                 Regex("\"next_interval_s\":(\\d+)").find(text)?.groupValues?.get(1)?.toLongOrNull()?.let { nextIntervalMs = (it * 1000).coerceIn(2_000, 30_000) }
                 // mission terminée, attribution retirée ou session expirée : arrêt du partage
                 stop = code == 401 || code == 403 || code == 404 || code == 409
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                lastResult = "réseau : " + e.javaClass.simpleName
                 // réseau indisponible : le prochain fix frais partira au retour du réseau
             } finally {
                 if (lock?.isHeld == true) lock?.release()
@@ -234,6 +238,13 @@ class MissionTrackingService : Service() {
     }
 
     companion object {
+        /** Dernier envoi accepté par le serveur (horloge système, ms) : l'application prend le relais s'il est trop ancien. */
+        @Volatile
+        var lastOkAt = 0L
+
+        /** Dernier résultat d'envoi (code HTTP ou erreur), pour le diagnostic. */
+        @Volatile
+        var lastResult = "aucun envoi"
         const val STOP = "ci.donigo.livreur.STOP_MISSION_TRACKING"
         private const val CHANNEL = "delivery_tracking"
         private const val NOTIF_ID = 7102
