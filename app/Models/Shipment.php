@@ -13,6 +13,9 @@ class Shipment extends Model
     protected static function booted(): void
     {
         static::creating(fn ($m) => $m->public_id ??= (string) \Illuminate\Support\Str::uuid());
+        // suivi en direct : étape, itinéraire et diffusion suivent le statut et le livreur attribué
+        static::created(fn ($m) => $m->courier_id ? \App\Support\Tracking::hook($m) : null);
+        static::updated(fn ($m) => $m->wasChanged(['status', 'courier_id']) ? \App\Support\Tracking::hook($m) : null);
     }
 
     public function getRouteKeyName(): string

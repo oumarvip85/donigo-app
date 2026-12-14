@@ -271,6 +271,23 @@ class SenderController extends Controller
         return response()->json(['data' => $this->detail($this->find($r, $id))]);
     }
 
+    /** Suivi en direct de la demande : instantané + accès temps réel (jeton propre à la mission), sans donnée d'un ancien livreur. */
+    public function tracking(Request $r, string $id)
+    {
+        $q = $this->find($r, $id);
+        $s = $q->shipment;
+        if (! $s || ! $s->courier_id || (int) $q->matched_courier_id !== (int) $s->courier_id) {
+            return response()->json(['data' => null, 'realtime' => null]);
+        }
+        $t = \App\Support\Tracking::state($s);
+        $snap = \App\Support\Tracking::snapshot($s, $t);
+        $c = CourierProfile::with('user:id,name,first_name,phone')->find($s->courier_id);
+        $snap['courier'] = $c ? ['name' => $c->user->first_name ?: explode(' ', $c->user->name)[0], 'vehicle' => $c->vehicle, 'rating' => $c->rating_x100 ? round($c->rating_x100 / 100, 2) : null,
+            'phone' => $snap['live'] ? $c->user->phone : null] : null;
+
+        return response()->json(['data' => $snap, 'realtime' => $snap['live'] ? \App\Support\Tracking::access($t, $r->user()->id) : null]);
+    }
+
     private function detail(DeliveryRequest $q): array
     {
         $q->refresh();

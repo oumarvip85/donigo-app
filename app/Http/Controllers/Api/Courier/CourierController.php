@@ -458,6 +458,56 @@ class CourierController extends Controller
         return $this->mission($r, $id);
     }
 
+    // ---------- suivi en direct de la mission (navigation intégrée) ----------
+
+    /** Mission en cours du livreur (reprise après redémarrage) : identifiant, statut et instantané de suivi. */
+    public function activeMission(Request $r)
+    {
+        $a = Assignment::where('courier_id', $this->c($r)->id)->whereNotNull('active_shipment_id')->first();
+        $s = $a ? Shipment::find($a->active_shipment_id) : null;
+
+        return response()->json(['data' => $s ? ['id' => $s->public_id, 'status' => $s->status, 'tracking' => \App\Support\Tracking::snapshot($s, \App\Support\Tracking::state($s))] : null]);
+    }
+
+    public function tracking(Request $r, string $id)
+    {
+        $s = $this->assignedLive($r, $id, false);
+
+        return response()->json(['data' => \App\Support\Tracking::snapshot($s, \App\Support\Tracking::state($s))]);
+    }
+
+    /** Fix GPS du livreur attribué (validé, horodaté par le téléphone, ordonné par seq). */
+    public function trackingPosition(Request $r, string $id)
+    {
+        $d = $r->validate(['stream' => 'required|string|min:8|max:40|regex:/^[A-Za-z0-9_-]+$/', 'seq' => 'required|integer|min:0|max:9007199254740991',
+            'captured_at' => 'required|date', 'lat' => 'required|numeric|between:-90,90', 'lng' => 'required|numeric|between:-180,180',
+            'accuracy_m' => 'nullable|numeric|min:0|max:100000', 'speed_mps' => 'nullable|numeric|min:-1|max:150', 'bearing_deg' => 'nullable|numeric|min:-1|max:360']);
+        $s = $this->assignedLive($r, $id, true);
+        $res = \App\Support\Tracking::ingest($s, $d);
+        $t = $res['state'] ?? \App\Support\Tracking::state($s);
+        if ($res['accepted']) {
+            \App\Support\Tracking::afterIngest($t, $s);
+        }
+        $snap = \App\Support\Tracking::snapshot($s, $t, false);
+
+        return response()->json(['accepted' => $res['accepted'], 'reason' => $res['reason'] ?? null, 'next_interval_s' => \App\Support\Tracking::nextInterval($t, $s),
+            'leg' => $snap['leg'] ?? null, 'leg_version' => $snap['leg_version'] ?? null, 'navigation' => $snap['navigation']]);
+    }
+
+    /** Mission du livreur, attribution encore active (une ancienne attribution ne peut plus publier). */
+    private function assignedLive(Request $r, string $id, bool $requireLive): Shipment
+    {
+        $s = $this->mine($r, $id);
+        if (! Assignment::where(['active_shipment_id' => $s->id, 'courier_id' => $this->c($r)->id])->exists()) {
+            throw DomainError::forbidden('not_assigned', 'Mission non attribuée à ce livreur.');
+        }
+        if ($requireLive && ! \App\Support\Tracking::leg($s)) {
+            throw DomainError::conflict('tracking_closed', 'Mission terminée ou en attente : suivi arrêté.');
+        }
+
+        return $s;
+    }
+
     // ---------- L19 messagerie avec l'expéditeur ----------
     public function messages(Request $r, string $id)
     {

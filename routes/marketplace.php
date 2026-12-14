@@ -44,6 +44,9 @@ Route::prefix('courier')->group(function () {
         Route::get('missions', [Cou::class, 'missions']);
         Route::get('missions/{id}', [Cou::class, 'mission']);
         Route::post('missions/{id}/actions', [Cou::class, 'action'])->middleware('throttle:30,1,marketplace:missions-id-actions');
+        Route::get('missions/{id}/tracking', [Cou::class, 'tracking'])->middleware('throttle:120,1,marketplace:c-tracking');
+        Route::post('missions/{id}/tracking', [Cou::class, 'trackingPosition'])->middleware('throttle:240,1,marketplace:c-tracking-pos');
+        Route::get('active-mission', [Cou::class, 'activeMission'])->middleware('throttle:120,1,marketplace:c-active');
         Route::get('earnings', [Cou::class, 'earnings']);
         Route::get('notifications', [Cou::class, 'notifications']);
         Route::post('notifications/read', [Cou::class, 'readNotifications']);
@@ -66,6 +69,7 @@ Route::prefix('sender')->middleware('token:sender')->group(function () {
     Route::get('requests', [Snd::class, 'index'])->middleware('throttle:120,1,marketplace:requests');
     Route::post('requests', [Snd::class, 'store'])->middleware('throttle:20,1,marketplace:requests');
     Route::get('requests/{id}', [Snd::class, 'show'])->middleware('throttle:120,1,marketplace:requests-id');
+    Route::get('requests/{id}/tracking', [Snd::class, 'tracking'])->middleware('throttle:240,1,marketplace:s-tracking');
     Route::post('requests/{id}/raise', [Snd::class, 'raise'])->middleware('throttle:20,1,marketplace:requests-id-raise');
     Route::post('requests/{id}/counters/{offer}/accept', [Snd::class, 'acceptCounter'])->middleware('throttle:20,1,marketplace:requests-id-counters-offer-accept');
     Route::post('requests/{id}/counters/{offer}/reject', [Snd::class, 'rejectCounter'])->middleware('throttle:60,1,marketplace:requests-id-counters-offer-reject');
