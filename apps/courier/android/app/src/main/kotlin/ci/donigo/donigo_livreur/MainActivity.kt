@@ -98,6 +98,35 @@ class MainActivity : FlutterActivity() {
                     }
                     result.success(null)
                 }
+                // télémétrie GPS de la mission en cours (service natif « suivi de livraison »)
+                "missionStart" -> {
+                    val i = Intent(this, MissionTrackingService::class.java)
+                        .putExtra("base", call.argument<String>("base"))
+                        .putExtra("token", call.argument<String>("token"))
+                        .putExtra("mission", call.argument<String>("mission"))
+                    try {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(i) else startService(i)
+                        result.success(true)
+                    } catch (e: Exception) {
+                        result.success(false)
+                    }
+                }
+                "missionStop" -> {
+                    try {
+                        startService(Intent(this, MissionTrackingService::class.java).setAction(MissionTrackingService.STOP))
+                    } catch (_: Exception) {
+                    }
+                    result.success(null)
+                }
+                // clé Google des cartes présente dans l'APK : navigation guidée Google disponible
+                "navAvailable" -> {
+                    val key = try {
+                        packageManager.getApplicationInfo(packageName, android.content.pm.PackageManager.GET_META_DATA).metaData?.getString("com.google.android.geo.API_KEY")
+                    } catch (_: Exception) {
+                        null
+                    }
+                    result.success(!key.isNullOrBlank())
+                }
                 "batteryFree" -> {
                     val pm = getSystemService(POWER_SERVICE) as PowerManager
                     result.success(Build.VERSION.SDK_INT < Build.VERSION_CODES.M || pm.isIgnoringBatteryOptimizations(packageName))

@@ -27,14 +27,6 @@ void main() {
     expect(navBearing(me, null, const LatLng(5.3500, -4.0100)), inInclusiveRange(220, 230));
   });
 
-  test('« Suivre l’itinéraire » : Google Maps en guidage pas à pas, puis itinéraire Maps', () {
-    final l = navigationLinks(5.3456, -4.0123);
-    expect(l.first.toString(), 'google.navigation:q=5.3456,-4.0123&mode=d');
-    expect(l[1].host, 'www.google.com');
-    expect(l[1].path, '/maps/dir/');
-    expect(l[1].queryParameters, {'api': '1', 'destination': '5.3456,-4.0123', 'travelmode': 'driving', 'dir_action': 'navigate'});
-  });
-
   test('tracé restant : la partie déjà parcourue disparaît', () {
     final route = [const LatLng(5.3600, -4.0), const LatLng(5.3610, -4.0), const LatLng(5.3620, -4.0), const LatLng(5.3630, -4.0)];
     expect(remainingRoute(const LatLng(5.36101, -4.00001), route), route.sublist(1));

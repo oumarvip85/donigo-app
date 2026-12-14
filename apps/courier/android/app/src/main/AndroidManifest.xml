@@ -43,6 +43,14 @@
             android:exported="false"
             android:stopWithTask="false"
             android:foregroundServiceType="location" />
+        <!-- Mission en cours : position partagée avec l'expéditeur jusqu'à la remise (arrêt automatique en fin de mission) -->
+        <service
+            android:name=".MissionTrackingService"
+            android:exported="false"
+            android:stopWithTask="false"
+            android:foregroundServiceType="location" />
+        <!-- Clé Google des cartes (navigation guidée intégrée), injectée par la CI ; vide = carte DoniGo sans guidage Google -->
+        <meta-data android:name="com.google.android.geo.API_KEY" android:value="${mapsApiKey}" />
         <!-- Sonnerie DoniGo d'une nouvelle demande, jouée par l'application (service court, au plus 2 min) -->
         <service
             android:name=".RingService"

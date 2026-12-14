@@ -8,17 +8,19 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../core/geo.dart';
 import '../core/theme.dart';
-import '../core/ui.dart';
 import '../router.dart';
 
 /// Navigation intégrée : carte aux couleurs DoniGo, position du livreur en direct et tracé routier réel
 /// jusqu'au point de collecte ou de livraison, sans quitter l'application.
 class NavigateScreen extends StatefulWidget {
-  const NavigateScreen({super.key, required this.target, required this.label, required this.pickup, this.phone, this.contact});
+  const NavigateScreen({super.key, required this.target, required this.label, required this.pickup, this.phone, this.contact, this.panel});
   final LatLng target;
   final String label;
   final bool pickup;
   final String? phone, contact;
+
+  /// Panneau du bas fourni par l'écran de mission (étape, actions) ; sinon panneau contact.
+  final Widget? panel;
 
   @override
   State<NavigateScreen> createState() => _NavigateScreenState();
@@ -278,66 +280,67 @@ class _NavigateScreenState extends State<NavigateScreen> {
           // commandes de carte
           Positioned(
             right: 12,
-            bottom: 150,
+            bottom: widget.panel != null ? 250 : 150,
             child: Column(
               children: [
-                _fab(Icons.map_outlined, 'Ouvrir dans Google Maps', () => openNavigation(context, navigationLinks(widget.target.latitude, widget.target.longitude))),
-                const SizedBox(height: 10),
                 _fab(Icons.zoom_out_map, 'Vue d’ensemble', _overview),
                 const SizedBox(height: 10),
                 _fab(follow ? Icons.navigation : Icons.my_location, 'Suivre ma position', _recenter, active: follow),
               ],
             ),
           ),
-          // panneau du bas : contact
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: 0,
-            child: SafeArea(
-              top: false,
-              child: Container(
-                margin: const EdgeInsets.all(12),
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: C.surface,
-                  borderRadius: BorderRadius.circular(18),
-                  boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 10)],
-                ),
-                child: Row(
-                  children: [
-                    CircleAvatar(
-                      backgroundColor: widget.pickup ? C.successSoft : C.primarySoft,
-                      child: Icon(widget.pickup ? Icons.storefront_outlined : Icons.flag_outlined, color: color),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(widget.pickup ? 'Expéditeur' : 'Destinataire', style: const TextStyle(color: C.muted, fontSize: 12)),
-                          Text(
-                            widget.contact ?? '—',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontWeight: FontWeight.w800),
-                          ),
-                        ],
+          // panneau du bas : étape de mission, sinon contact
+          if (widget.panel != null)
+            Positioned(left: 0, right: 0, bottom: 0, child: SafeArea(top: false, child: widget.panel!))
+          else
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: SafeArea(
+                top: false,
+                child: Container(
+                  margin: const EdgeInsets.all(12),
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: C.surface,
+                    borderRadius: BorderRadius.circular(18),
+                    boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 10)],
+                  ),
+                  child: Row(
+                    children: [
+                      CircleAvatar(
+                        backgroundColor: widget.pickup ? C.successSoft : C.primarySoft,
+                        child: Icon(widget.pickup ? Icons.storefront_outlined : Icons.flag_outlined, color: color),
                       ),
-                    ),
-                    if (widget.phone != null)
-                      FilledButton.icon(
-                        style: FilledButton.styleFrom(backgroundColor: C.primary, foregroundColor: Colors.white, shape: const StadiumBorder()),
-                        onPressed: () => launchUrl(Uri.parse('tel:${widget.phone}')),
-                        icon: const Icon(Icons.call, size: 18),
-                        label: const Text('Appeler'),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(widget.pickup ? 'Expéditeur' : 'Destinataire', style: const TextStyle(color: C.muted, fontSize: 12)),
+                            Text(
+                              widget.contact ?? '—',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontWeight: FontWeight.w800),
+                            ),
+                          ],
+                        ),
                       ),
-                  ],
+                      if (widget.phone != null)
+                        FilledButton.icon(
+                          style: FilledButton.styleFrom(backgroundColor: C.primary, foregroundColor: Colors.white, shape: const StadiumBorder()),
+                          onPressed: () => launchUrl(Uri.parse('tel:${widget.phone}')),
+                          icon: const Icon(Icons.call, size: 18),
+                          label: const Text('Appeler'),
+                        ),
+                    ],
+                  ),
                 ),
               ),
             ),
-          ),
         ],
       ),
     );
@@ -395,20 +398,4 @@ List<LatLng> remainingRoute(LatLng me, List<LatLng> route) {
     if (x < bestD) (bestD, best) = (x, i);
   }
   return best >= route.length - 1 ? [route.last, route.last] : route.sublist(best);
-}
-
-/// Liens de navigation vers (lat, lng) : Google Maps en guidage pas à pas, sinon itinéraire Google Maps (application ou navigateur).
-List<Uri> navigationLinks(double lat, double lng) => [
-  Uri.parse('google.navigation:q=$lat,$lng&mode=d'),
-  Uri.https('www.google.com', '/maps/dir/', {'api': '1', 'destination': '$lat,$lng', 'travelmode': 'driving', 'dir_action': 'navigate'}),
-];
-
-/// Ouvre le premier lien de navigation accepté par le téléphone.
-Future<void> openNavigation(BuildContext context, List<Uri> links) async {
-  for (final u in links) {
-    try {
-      if (await launchUrl(u, mode: LaunchMode.externalApplication)) return;
-    } catch (_) {}
-  }
-  if (context.mounted) toast(context, 'Impossible d’ouvrir Google Maps. Installez ou activez l’application Maps.', error: true);
 }

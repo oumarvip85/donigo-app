@@ -7,6 +7,7 @@ class Presence {
   static const _ch = MethodChannel('donigo/presence');
   static bool get supported => !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
   static String? _running;
+  static bool get running => _running != null;
 
   /// Démarre (ou relance avec une nouvelle session) le service ; sans effet si déjà actif pour ce jeton.
   static Future<void> start(String base, String token) async {

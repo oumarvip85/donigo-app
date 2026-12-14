@@ -6,6 +6,7 @@ import 'api.dart';
 import 'push.dart';
 import 'session_store.dart';
 import 'gps.dart';
+import 'mission_tracking.dart';
 import 'presence.dart';
 
 enum Stage { loading, out, verify, app }
@@ -176,16 +177,26 @@ class Session extends ChangeNotifier {
   DateTime? _lastSent;
 
   void _syncTracking() {
+    // mission en cours : partage de position dédié (service « Suivi de livraison »), qui remplace la présence
+    final m = stage == Stage.app ? activeMission : null;
+    final t = api.token;
+    final tracked = m != null && trackedStatuses.contains(m['status']) && t != null;
+    if (tracked) {
+      MissionTracking.start(api.base, t, '${m['id']}');
+      if (Presence.running) Presence.stop();
+    } else {
+      MissionTracking.stop();
+    }
     final need = stage == Stage.app && (online || activeMission != null);
     if (need && _track == null) {
       _track = Timer.periodic(const Duration(seconds: 20), (_) => sendPosition());
-      _startBackground();
+      if (!tracked) _startBackground();
     } else if (!need && _track != null) {
       _track?.cancel();
       _track = null;
       Presence.stop();
-    } else if (need) {
-      _startBackground(); // jeton renouvelé : service relancé avec la nouvelle session
+    } else if (need && !tracked) {
+      _startBackground(); // jeton renouvelé ou mission terminée : présence relancée avec la session
     }
   }
 
@@ -234,6 +245,7 @@ class Session extends ChangeNotifier {
     _track?.cancel();
     _track = null;
     Presence.stop();
+    MissionTracking.stop();
     api.token = null;
     api.expiresAt = null;
     me = {};

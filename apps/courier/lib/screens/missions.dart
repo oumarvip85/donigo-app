@@ -4,16 +4,13 @@ import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import 'package:latlong2/latlong.dart';
-
 import '../core/api.dart';
-import '../core/geo.dart';
 import '../core/pro.dart';
 import '../core/theme.dart';
 import '../core/ui.dart';
 import '../router.dart';
 import 'home.dart';
-import 'navigate.dart';
+import 'guidance.dart';
 
 /// Missions : en cours (dont réservations à venir) et historique.
 class MissionsScreen extends StatefulWidget {
@@ -165,30 +162,35 @@ class _MissionScreenState extends State<MissionScreen> {
     }
   }
 
-  /// « Suivre l'itinéraire » : navigation dans l'application (tracé routier Google haute précision) ;
-  /// sans coordonnées, Google Maps via le lien du serveur.
-  void navigate(Map p, bool pickup) {
-    final lat = asCoord(p['lat']), lng = asCoord(p['lng']);
-    if (lat == null || lng == null) {
-      final url = p['navigation_url'];
-      if (url is String && url.isNotEmpty) {
-        openNavigation(context, [Uri.parse(url)]);
-      } else {
-        toast(context, 'Adresse sans position sur la carte : appelez le contact.', error: true);
-      }
-      return;
+  /// Dernière mission chargée (pour les actions demandées depuis la navigation).
+  Map? current;
+  bool guiding = false;
+
+  /// Navigation intégrée de l'étape en cours (guidage Google ou carte DoniGo) ; jamais d'application externe.
+  /// Une action à preuve demandée depuis la carte (récupération, remise, retour) est traitée ici avec ses preuves.
+  Future<void> guide() async {
+    if (guiding) return;
+    guiding = true;
+    final a = await Navigator.of(context).push<String>(MaterialPageRoute(builder: (_) => GuidanceScreen(id: widget.id)));
+    guiding = false;
+    if (!mounted) return;
+    key.currentState?.reload();
+    context.session.reload().catchError((_) {});
+    final m = current;
+    if (a != null && m != null) await run(m, a);
+  }
+
+  /// Ouverture automatique de la navigation après l'acceptation puis après la collecte (une fois par étape).
+  void _autoGuide(Map m) {
+    final status = '${m['status']}';
+    final leg = legOf(status);
+    if (m['active'] != true || leg == null || !movingStatus(status)) return;
+    final k = '${widget.id}:${leg.name}';
+    if (GuidanceScreen.autoOpened.add(k)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) guide();
+      });
     }
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => NavigateScreen(
-          target: LatLng(lat, lng),
-          label: [p['label'], p['commune']].where((x) => '${x ?? ''}'.isNotEmpty).join(', '),
-          pickup: pickup,
-          phone: p['phone'] as String?,
-          contact: p['contact'] as String?,
-        ),
-      ),
-    );
   }
 
   Future<void> run(Map m, String a) async {
@@ -369,7 +371,7 @@ class _MissionScreenState extends State<MissionScreen> {
           children: [
             Expanded(
               child: routeOpen(status, pickup)
-                  ? Btn('Suivre l’itinéraire', icon: Icons.navigation_outlined, small: true, onPressed: () => navigate(p, pickup))
+                  ? Btn('Suivre l’itinéraire', icon: Icons.navigation_outlined, small: true, onPressed: guide)
                   : Semantics(
                       label: pickup ? 'Itinéraire de collecte verrouillé : colis déjà collecté' : 'Itinéraire de livraison verrouillé jusqu’à la collecte',
                       excludeSemantics: true,
@@ -429,6 +431,8 @@ class _MissionScreenState extends State<MissionScreen> {
       load: () => context.session.api.get('/courier/missions/${widget.id}'),
       builder: (c, d, reload) {
         final m = d['data'] as Map;
+        current = m;
+        _autoGuide(m);
         final active = m['active'] == true;
         final acts = ((m['actions'] as List?) ?? []).cast<String>();
         final parcel = (m['parcel'] as Map?) ?? {};

@@ -91,8 +91,12 @@ jobs:
       - run: flutter pub get
       - run: flutter analyze --no-fatal-infos
       - name: APK
+        env:
+          MAPS_ANDROID_KEY: ${{ secrets.MAPS_ANDROID_KEY }}
         run: flutter build apk --release --dart-define=API_BASE=$API_BASE $FB_DEFINES --dart-define=APP_VERSION=$((GITHUB_RUN_NUMBER + 100)) --build-number=$((GITHUB_RUN_NUMBER + 100))
       - name: AAB (Google Play)
+        env:
+          MAPS_ANDROID_KEY: ${{ secrets.MAPS_ANDROID_KEY }}
         run: flutter build appbundle --release --dart-define=API_BASE=$API_BASE $FB_DEFINES --dart-define=APP_VERSION=$((GITHUB_RUN_NUMBER + 100)) --build-number=$((GITHUB_RUN_NUMBER + 100))
       - name: Vérifier les signatures
         run: |

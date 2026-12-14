@@ -37,6 +37,8 @@ android {
         // flag during build.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        // clé Android Google (Navigation SDK + Maps SDK), fournie par le secret CI MAPS_ANDROID_KEY ; jamais dans Git
+        manifestPlaceholders["mapsApiKey"] = System.getenv("MAPS_ANDROID_KEY") ?: ""
     }
 
     signingConfigs {
@@ -69,7 +71,8 @@ flutter {
 }
 
 dependencies {
-    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
+    // version « nio » exigée par le Navigation SDK 8.x (google_navigation_flutter)
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs_nio:2.1.5")
     // service natif de présence (position en arrière-plan)
     implementation("com.google.android.gms:play-services-location:21.3.0")
 }
