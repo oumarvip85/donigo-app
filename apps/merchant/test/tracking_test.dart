@@ -141,11 +141,13 @@ void main() {
     testWidgets('moto, ETA estimée, fraîcheur, bascule vers la remise, fin', (t) async {
       await pump(t, LiveTrackingScreen(id: 'R1', geo: GeoConfig(false, null, null)));
       expect(find.byKey(const Key('moto')), findsOneWidget);
-      expect(find.text('Le livreur se rend au point de collecte'), findsOneWidget);
-      expect(find.text('~7 min · 2,3 km'), findsOneWidget);
+      // fiche façon VTC : temps d'arrivée en titre, distance et heure d'arrivée, livreur, Appeler
+      expect(find.text('Arrive dans ≈ 7 min'), findsOneWidget);
+      expect(find.textContaining('2,3 km · arrivée vers '), findsOneWidget);
       expect(find.text('Position en direct'), findsOneWidget);
       expect(find.text('Collecte : Angré, Cocody'), findsOneWidget);
-      expect(find.byTooltip('Appeler le livreur'), findsOneWidget);
+      expect(find.byKey(const Key('track-call')), findsOneWidget);
+      expect(find.byKey(const Key('track-chat')), findsNothing, reason: 'discussion seulement si l’écran de la demande la fournit');
       expect(calls, 1);
       // plein écran : carte sur toute la hauteur, panneau en bas, boutons en haut
       final screen = t.getRect(find.byType(LiveTrackingScreen));
@@ -159,13 +161,14 @@ void main() {
       await t.pump(const Duration(milliseconds: 50));
       expect(calls, 2);
       expect(find.textContaining('Position retardée'), findsOneWidget);
-      expect(find.text('~7 min · 2,3 km'), findsOneWidget);
+      expect(find.text('Arrive dans ≈ 7 min'), findsOneWidget);
 
       ageS = 45; // > 30 s : marqueur figé, ETA suspendue (jamais inventée)
       await t.pump(const Duration(seconds: 3));
       await t.pump(const Duration(milliseconds: 50));
       expect(find.textContaining('Dernière position connue'), findsOneWidget);
       expect(find.byKey(const Key('track-eta')), findsNothing);
+      expect(find.text('Le livreur se rend au point de collecte'), findsOneWidget, reason: 'pas de temps d’arrivée affiché sur une position ancienne');
       expect(find.text('Estimation suspendue : position du livreur trop ancienne'), findsOneWidget);
 
       ageS = 90;
@@ -179,7 +182,7 @@ void main() {
       status = 'EN_ROUTE_DROPOFF';
       await t.pump(const Duration(seconds: 3));
       await t.pump(const Duration(seconds: 2));
-      expect(find.text('Votre colis est en route'), findsOneWidget);
+      expect(find.text('Livraison dans ≈ 7 min'), findsOneWidget);
       expect(find.text('Livraison : Zone 4, Marcory'), findsOneWidget);
       expect(find.text('Position en direct'), findsOneWidget);
 
@@ -211,7 +214,7 @@ void main() {
         await t.pump(const Duration(milliseconds: 100));
       }
       expect(find.byType(LiveTrackingScreen), findsOneWidget);
-      expect(find.text('Le livreur se rend au point de collecte'), findsOneWidget);
+      expect(find.text('Arrive dans ≈ 7 min'), findsOneWidget);
       await t.pumpWidget(const SizedBox());
     });
   });

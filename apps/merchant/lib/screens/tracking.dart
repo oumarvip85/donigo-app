@@ -73,9 +73,12 @@ const _phaseText = {
 /// Suivi en direct (C1–C3) : moto du livreur, itinéraire calculé par le serveur, distance et temps restants estimés,
 /// état de fraîcheur du GPS. Temps réel Firebase si disponible, sinon instantané toutes les 3 s.
 class LiveTrackingScreen extends StatefulWidget {
-  const LiveTrackingScreen({super.key, required this.id, required this.geo});
+  const LiveTrackingScreen({super.key, required this.id, required this.geo, this.onChat});
   final String id;
   final GeoConfig geo;
+
+  /// Ouvre la discussion avec le livreur (fournie par l'écran de la demande quand elle est disponible).
+  final VoidCallback? onChat;
 
   /// Ouvertures automatiques déjà faites (demande:étape), pour ne pas rouvrir après un retour volontaire.
   static final autoOpened = <String>{};
@@ -296,7 +299,7 @@ class _LiveTrackingScreenState extends State<LiveTrackingScreen> with TickerProv
       if (pts.length == 1) {
         map.move(pts.first, 16);
       } else {
-        map.fitCamera(CameraFit.coordinates(coordinates: pts, padding: const EdgeInsets.fromLTRB(60, 120, 60, 300), maxZoom: 17));
+        map.fitCamera(CameraFit.coordinates(coordinates: pts, padding: const EdgeInsets.fromLTRB(60, 120, 60, 380), maxZoom: 17));
       }
     }
   }
@@ -339,7 +342,13 @@ class _LiveTrackingScreenState extends State<LiveTrackingScreen> with TickerProv
                     ),
                   ),
                 ),
-                Positioned(left: 0, right: 0, bottom: 0, child: _panel(s)),
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  // mentions du fond de carte juste au-dessus de la fiche (jamais masquées)
+                  child: Column(mainAxisSize: MainAxisSize.min, children: [mapAttribution(widget.geo), _panel(s)]),
+                ),
               ],
             ),
     );
@@ -384,8 +393,9 @@ class _LiveTrackingScreenState extends State<LiveTrackingScreen> with TickerProv
         if (route.length > 1)
           PolylineLayer(
             polylines: [
-              Polyline(points: route, color: Colors.white, strokeWidth: 9),
-              Polyline(points: route, color: C.primary, strokeWidth: 5.5),
+              // tracé vert lisible (comme les applis de VTC), liseré foncé
+              Polyline(points: route, color: routeGreenDark, strokeWidth: 9),
+              Polyline(points: route, color: routeGreen, strokeWidth: 6),
             ],
           ),
         AnimatedBuilder(
@@ -426,7 +436,6 @@ class _LiveTrackingScreenState extends State<LiveTrackingScreen> with TickerProv
             );
           },
         ),
-        mapAttribution(widget.geo),
       ],
     );
   }
@@ -443,17 +452,33 @@ class _LiveTrackingScreenState extends State<LiveTrackingScreen> with TickerProv
     };
   }
 
-  Widget _panel(Map s) {
+  /// Titre de la fiche : temps d'arrivée estimé façon VTC (« Arrive dans ≈ 4 min »), sinon l'étape en cours.
+  String _headline(Map s, num? remS) {
     final phase = '${s['phase'] ?? ''}';
+    if (ended) return 'Suivi terminé';
+    if (remS != null) {
+      final m = (remS / 60).ceil().clamp(1, 100000);
+      final t = m < 60 ? '≈ $m min' : '≈ ${m ~/ 60} h ${(m % 60).toString().padLeft(2, '0')}';
+      return switch (phase) {
+        'TO_PICKUP' => 'Arrive dans $t',
+        'TO_DROPOFF' => 'Livraison dans $t',
+        'RETURNING' => 'Retour dans $t',
+        _ => _phaseText[phase] ?? 'Suivi de la livraison',
+      };
+    }
+    return _phaseText[phase] ?? 'Suivi de la livraison';
+  }
+
+  Widget _panel(Map s) {
     final nav = s['navigation'] as Map?;
     final a = ageS;
     final fresh = a != null && a <= 30;
     final remS = _n(nav?['remaining_s']), remM = _n(nav?['remaining_m']);
-    final eta = nav != null && fresh && remS != null && remM != null ? '${fmtEta(remS)} · ${fmtKm(remM)}' : null;
-    final etaNote = nav == null
+    final hasEta = nav != null && fresh && remS != null && remM != null;
+    final arrival = hasEta ? DateTime.now().add(Duration(seconds: remS.round())) : null;
+    final eta = hasEta ? '${fmtKm(remM)} · arrivée vers ${arrival!.hour.toString().padLeft(2, '0')}:${arrival.minute.toString().padLeft(2, '0')}' : null;
+    final etaNote = nav == null || hasEta
         ? null
-        : eta != null
-        ? 'Estimation (sans trafic), mise à jour en continu'
         : nav['error'] != null
         ? 'Itinéraire indisponible pour le moment'
         : !fresh && a != null
@@ -463,84 +488,161 @@ class _LiveTrackingScreenState extends State<LiveTrackingScreen> with TickerProv
     final c = courier;
     final phone = c?['phone'] as String?;
     final target = s['target'] as Map?;
-    return SafeArea(
-      top: false,
-      child: Container(
-        key: const Key('track-panel'),
-        margin: const EdgeInsets.all(12),
-        padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-        decoration: BoxDecoration(
-          color: C.surface,
-          borderRadius: BorderRadius.circular(18),
-          boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 12)],
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(ended ? 'Suivi terminé' : _phaseText[phase] ?? 'Suivi de la livraison', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17)),
-            if (eta != null)
-              Text(
-                eta,
-                key: const Key('track-eta'),
-                style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 26, color: C.primary),
-              ),
-            if (etaNote != null && !ended) Text(etaNote, style: const TextStyle(color: C.muted, fontSize: 12.5)),
-            if (target != null && !ended)
-              Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: Text(
-                  '${s['leg'] == 'dropoff' ? 'Livraison' : 'Collecte'} : ${[target['label'], target['commune']].where((x) => '${x ?? ''}'.isNotEmpty).join(', ')}',
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(color: C.text),
+    final dropoff = s['leg'] == 'dropoff';
+    return Container(
+      key: const Key('track-panel'),
+      decoration: const BoxDecoration(
+        color: C.surface,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        boxShadow: [BoxShadow(color: Colors.black26, blurRadius: 14)],
+      ),
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(18, 10, 18, 14),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  margin: const EdgeInsets.only(bottom: 10),
+                  decoration: BoxDecoration(color: C.border, borderRadius: BorderRadius.circular(2)),
                 ),
               ),
-            if (gps != null && !ended)
-              Padding(
-                padding: const EdgeInsets.only(top: 6),
-                child: Row(
+              Text(
+                _headline(s, hasEta ? remS : null),
+                key: const Key('track-headline'),
+                style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 22, height: 1.15),
+              ),
+              if (eta != null && !ended)
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Text(
+                    eta,
+                    key: const Key('track-eta'),
+                    style: const TextStyle(color: C.muted, fontSize: 14),
+                  ),
+                ),
+              if (etaNote != null && !ended) Text(etaNote, style: const TextStyle(color: C.muted, fontSize: 12.5)),
+              if (gps != null && !ended)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Row(
+                    children: [
+                      Icon(Icons.circle, size: 9, color: gps.$2),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          gps.$1,
+                          key: const Key('track-gps'),
+                          style: TextStyle(color: gps.$2, fontWeight: FontWeight.w600, fontSize: 13),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              if (error != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text('$error', style: const TextStyle(color: C.error, fontSize: 12.5)),
+                ),
+              if (c != null) ...[
+                const Divider(height: 22),
+                Row(
                   children: [
-                    Icon(Icons.circle, size: 9, color: gps.$2),
-                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text.rich(
+                            TextSpan(
+                              children: [
+                                TextSpan(text: '${c['name'] ?? 'Votre livreur'}'),
+                                if (c['rating'] != null) TextSpan(text: '  ★ ${(c['rating'] as num).toStringAsFixed(2).replaceAll('.', ',')}'),
+                              ],
+                            ),
+                            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17),
+                          ),
+                          Text(_vehicle('${c['vehicle'] ?? ''}'), style: const TextStyle(color: C.muted, fontSize: 13.5)),
+                        ],
+                      ),
+                    ),
+                    Container(
+                      width: 56,
+                      height: 56,
+                      decoration: const BoxDecoration(color: C.bg, shape: BoxShape.circle),
+                      padding: const EdgeInsets.all(6),
+                      child: Image.asset('assets/maps/moto_top_3d.png', filterQuality: FilterQuality.medium),
+                    ),
+                  ],
+                ),
+                if (!ended && (phone != null || widget.onChat != null)) ...[
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      if (phone != null)
+                        Expanded(
+                          child: FilledButton.icon(
+                            key: const Key('track-call'),
+                            style: FilledButton.styleFrom(backgroundColor: callGreen, foregroundColor: Colors.white, minimumSize: const Size.fromHeight(48), shape: const StadiumBorder()),
+                            onPressed: () => launchUrl(Uri.parse('tel:$phone')),
+                            icon: const Icon(Icons.call, size: 20),
+                            label: const Text('Appeler', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+                          ),
+                        ),
+                      if (phone != null && widget.onChat != null) const SizedBox(width: 10),
+                      if (widget.onChat != null)
+                        Expanded(
+                          child: FilledButton.icon(
+                            key: const Key('track-chat'),
+                            style: FilledButton.styleFrom(backgroundColor: C.bg, foregroundColor: C.text, minimumSize: const Size.fromHeight(48), shape: const StadiumBorder()),
+                            onPressed: widget.onChat,
+                            icon: const Icon(Icons.chat_bubble, size: 18),
+                            label: const Text('Discussion', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
+              ],
+              if (target != null && !ended) ...[
+                const SizedBox(height: 12),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(dropoff ? Icons.flag : Icons.inventory_2, size: 20, color: dropoff ? C.primary : C.success),
+                    const SizedBox(width: 10),
                     Expanded(
                       child: Text(
-                        gps.$1,
-                        key: const Key('track-gps'),
-                        style: TextStyle(color: gps.$2, fontWeight: FontWeight.w600, fontSize: 13),
+                        '${dropoff ? 'Livraison' : 'Collecte'} : ${[target['label'], target['commune']].where((x) => '${x ?? ''}'.isNotEmpty).join(', ')}',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: C.text, fontSize: 14),
                       ),
                     ),
                   ],
                 ),
-              ),
-            if (error != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: Text('$error', style: const TextStyle(color: C.error, fontSize: 12.5)),
-              ),
-            if (c != null) ...[
-              const Divider(height: 20),
-              Row(
-                children: [
-                  const CircleAvatar(
-                    radius: 18,
-                    backgroundColor: C.bg,
-                    child: Icon(Icons.person_outline, color: C.muted),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      '${c['name'] ?? 'Votre livreur'}${c['rating'] != null ? ' · ★ ${(c['rating'] as num).toStringAsFixed(1).replaceAll('.', ',')}' : ''}',
-                      style: const TextStyle(fontWeight: FontWeight.w700),
-                    ),
-                  ),
-                  if (phone != null && !ended) IconButton.filledTonal(tooltip: 'Appeler le livreur', onPressed: () => launchUrl(Uri.parse('tel:$phone')), icon: const Icon(Icons.call)),
-                ],
-              ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
     );
   }
 }
+
+String _vehicle(String v) => switch (v.toLowerCase()) {
+  'moto' || 'motorbike' || 'motorcycle' => 'Moto',
+  'car' || 'voiture' => 'Voiture',
+  'bike' || 'velo' || 'vélo' => 'Vélo',
+  'tricycle' => 'Tricycle',
+  'van' || 'camionnette' => 'Camionnette',
+  '' => 'Livreur DoniGo',
+  _ => v[0].toUpperCase() + v.substring(1),
+};
+
+/// Couleurs de suivi (tracé et appel) indépendantes de la teinte de marque, pour la lisibilité sur la carte.
+const routeGreen = Color(0xFF22B455), routeGreenDark = Color(0xFF15803D), callGreen = Color(0xFF15803D);

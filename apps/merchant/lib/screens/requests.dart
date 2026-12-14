@@ -1572,7 +1572,12 @@ class _RequestScreenState extends State<RequestScreen> {
     if (!mounted) return;
     await Navigator.of(context).push(
       MaterialPageRoute(
-        builder: (_) => LiveTrackingScreen(id: widget.id, geo: g),
+        builder: (_) => LiveTrackingScreen(
+          id: widget.id,
+          geo: g,
+          // discussion avec le livreur depuis la fiche de suivi, quand la demande l'autorise
+          onChat: (d?['after_sale'] as Map?)?['chat']?['available'] == true ? () => context.push('/demandes/${widget.id}/messages') : null,
+        ),
       ),
     );
     if (mounted) await load();
