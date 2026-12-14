@@ -51,6 +51,20 @@ NavStep? stepFor(String status) => switch (status) {
   _ => null,
 };
 
+/// Bandeau des virages Google aux couleurs DoniGo (jour et nuit), textes et pictogrammes blancs.
+const navHeaderStyle = gn.NavigationHeaderStylingOptions(
+  primaryDayModeBackgroundColor: C.primary,
+  secondaryDayModeBackgroundColor: Color(0xFF35102E),
+  primaryNightModeBackgroundColor: C.primary,
+  secondaryNightModeBackgroundColor: Color(0xFF35102E),
+  largeManeuverIconColor: Colors.white,
+  smallManeuverIconColor: Colors.white,
+  nextStepTextColor: Colors.white,
+  distanceValueTextColor: Colors.white,
+  distanceUnitsTextColor: Colors.white,
+  instructionsTextColor: Colors.white,
+);
+
 String fmtDistance(num m) => m < 1000 ? '${m.round()} m' : '${(m / 1000).toStringAsFixed(m < 10000 ? 1 : 0).replaceAll('.', ',')} km';
 
 /// Durée arrondie à la minute supérieure, présentée comme estimation (« ~7 min »).
@@ -95,7 +109,12 @@ class _GuidanceScreenState extends State<GuidanceScreen> with WidgetsBindingObse
   NavLeg? routedLeg;
   bool? routedMoving;
   final subs = <StreamSubscription>[];
-  Timer? poll;
+  Timer? poll, _overlayTimer;
+
+  // tracé de guidage redessiné aux couleurs DoniGo (prune sur liseré blanc) par-dessus le tracé Google
+  List<LatLng> _routePts = const [];
+  gn.Polyline? _edge, _line;
+  bool _drawing = false;
 
   @override
   void initState() {
@@ -120,6 +139,7 @@ class _GuidanceScreenState extends State<GuidanceScreen> with WidgetsBindingObse
     WidgetsBinding.instance.removeObserver(this);
     MissionTracking.navGuard(false);
     poll?.cancel();
+    _overlayTimer?.cancel();
     for (final s in subs) {
       s.cancel();
     }
@@ -205,7 +225,8 @@ class _GuidanceScreenState extends State<GuidanceScreen> with WidgetsBindingObse
           ),
         )
         ..add(gn.GoogleMapsNavigator.setOnArrivalListener((_) => mounted ? setState(() => arrived = true) : null))
-        ..add(gn.GoogleMapsNavigator.setOnReroutingListener(() => mounted ? toast(context, 'Nouvel itinéraire calculé.') : null));
+        ..add(gn.GoogleMapsNavigator.setOnReroutingListener(() => mounted ? toast(context, 'Nouvel itinéraire calculé.') : null))
+        ..add(gn.GoogleMapsNavigator.setOnRouteChangedListener(_loadOverlay));
       return true;
     } on PlatformException catch (e) {
       MissionTracking.navGuard(false);
@@ -223,6 +244,7 @@ class _GuidanceScreenState extends State<GuidanceScreen> with WidgetsBindingObse
     routedMoving = movingStatus(status);
     if (t == null || !movingStatus(status)) {
       await gn.GoogleMapsNavigator.stopGuidance().catchError((_) {});
+      await _clearOverlay();
       routedLeg = leg;
       return;
     }
@@ -253,7 +275,63 @@ class _GuidanceScreenState extends State<GuidanceScreen> with WidgetsBindingObse
     await gn.GoogleMapsNavigator.setAudioGuidance(gn.NavigationAudioGuidanceSettings(guidanceType: muted ? gn.NavigationAudioGuidanceType.silent : gn.NavigationAudioGuidanceType.alertsAndGuidance));
     await gn.GoogleMapsNavigator.startGuidance();
     await view?.followMyLocation(gn.CameraPerspective.tilted);
+    await _loadOverlay();
+    _overlayTimer ??= Timer.periodic(const Duration(seconds: 3), (_) => _drawOverlay());
     if (mounted) setState(() {});
+  }
+
+  /// Tracé de l'itinéraire Google en cours (après calcul ou recalcul), redessiné en prune.
+  Future<void> _loadOverlay() async {
+    try {
+      final segs = await gn.GoogleMapsNavigator.getRouteSegments();
+      _routePts = [
+        for (final sg in segs)
+          for (final p in sg.latLngs ?? const <gn.LatLng?>[])
+            if (p != null) LatLng(p.latitude, p.longitude),
+      ];
+    } catch (_) {
+      _routePts = const [];
+    }
+    await _drawOverlay();
+  }
+
+  /// Partie restante du tracé (depuis la position du livreur) : liseré blanc + ligne prune au-dessus du tracé Google.
+  Future<void> _drawOverlay() async {
+    final v = view;
+    if (v == null || _drawing || !sessionReady || !movingStatus(status) || _routePts.length < 2) return;
+    _drawing = true;
+    try {
+      final me = await v.getMyLocation();
+      final pts = me == null ? _routePts : remainingRoute(LatLng(me.latitude, me.longitude), _routePts);
+      final g = [
+        for (final p in [if (me != null) LatLng(me.latitude, me.longitude), ...pts]) gn.LatLng(latitude: p.latitude, longitude: p.longitude),
+      ];
+      final edge = gn.PolylineOptions(points: g, strokeColor: Colors.white, strokeWidth: 22, zIndex: 50, strokeJointType: gn.StrokeJointType.round);
+      final line = gn.PolylineOptions(points: g, strokeColor: C.primary, strokeWidth: 14, zIndex: 51, strokeJointType: gn.StrokeJointType.round);
+      if (_edge == null || _line == null) {
+        final r = await v.addPolylines([edge, line]);
+        _edge = r.isNotEmpty ? r[0] : null;
+        _line = r.length > 1 ? r[1] : null;
+      } else {
+        final r = await v.updatePolylines([_edge!.copyWith(options: edge), _line!.copyWith(options: line)]);
+        if (r.length == 2) {
+          _edge = r[0];
+          _line = r[1];
+        }
+      }
+    } catch (_) {
+      // tracé Google seul (couleur d'origine) si la surcouche échoue
+    } finally {
+      _drawing = false;
+    }
+  }
+
+  Future<void> _clearOverlay() async {
+    _routePts = const [];
+    final v = view;
+    final l = [?_edge, ?_line];
+    _edge = _line = null;
+    if (v != null && l.isNotEmpty) await v.removePolylines(l).catchError((_) {});
   }
 
   Future<void> _toggleMute() async {
@@ -318,80 +396,91 @@ class _GuidanceScreenState extends State<GuidanceScreen> with WidgetsBindingObse
     null => 'Navigation',
   };
 
+  /// Panneau du bas : pleine largeur, collé aux bords et sous la barre système (aucune carte visible autour), compact en hauteur.
   Widget _panel() {
     final step = stepFor(status);
     final p = place;
     final phone = p['phone'] as String?;
     final eta = remainingS != null && remainingM != null && movingStatus(status) ? '${fmtDuration(remainingS!)} · ${fmtDistance(remainingM!)}' : null;
+    final address = [p['label'], p['commune']].where((x) => '${x ?? ''}'.isNotEmpty).join(', ');
+    final notes = '${p['notes'] ?? ''}';
+    Widget note(String t, Color c, [FontWeight w = FontWeight.w500]) => Padding(
+      padding: const EdgeInsets.only(top: 4),
+      child: Text(
+        t,
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(color: c, fontSize: 13, fontWeight: w),
+      ),
+    );
     return Container(
       key: const Key('nav-panel'),
-      margin: const EdgeInsets.all(12),
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-      decoration: BoxDecoration(
+      width: double.infinity,
+      decoration: const BoxDecoration(
         color: C.surface,
-        borderRadius: BorderRadius.circular(18),
-        boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 10)],
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        boxShadow: [BoxShadow(color: Colors.black26, blurRadius: 10)],
       ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: const TextStyle(color: C.muted, fontWeight: FontWeight.w600, fontSize: 13),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (eta != null)
+                          Text(
+                            eta,
+                            key: const Key('nav-eta'),
+                            maxLines: 1,
+                            style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 22, height: 1.1, color: C.primary),
+                          )
+                        else
+                          Text(
+                            title,
+                            style: const TextStyle(color: C.muted, fontWeight: FontWeight.w700, fontSize: 13),
+                          ),
+                        Text(
+                          eta != null ? '$title · $address' : address,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
+                        ),
+                      ],
                     ),
-                    Text(
-                      [p['label'], p['commune']].where((x) => '${x ?? ''}'.isNotEmpty).join(', '),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+                  ),
+                  if (phone != null)
+                    IconButton.filled(
+                      tooltip: 'Appeler ${p['contact'] ?? ''}',
+                      style: IconButton.styleFrom(backgroundColor: C.primary, foregroundColor: Colors.white),
+                      onPressed: () => launchUrl(Uri.parse('tel:$phone')),
+                      icon: const Icon(Icons.call),
                     ),
-                    if (eta != null)
-                      Text(
-                        eta,
-                        key: const Key('nav-eta'),
-                        style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 24, color: C.primary),
-                      ),
-                    if ('${p['notes'] ?? ''}'.isNotEmpty) Text('Repère : ${p['notes']}', style: const TextStyle(color: C.muted, fontSize: 13)),
-                  ],
-                ),
+                ],
               ),
-              if (phone != null) IconButton.filledTonal(tooltip: 'Appeler ${p['contact'] ?? ''}', onPressed: () => launchUrl(Uri.parse('tel:$phone')), icon: const Icon(Icons.call)),
+              if (notes.isNotEmpty) note('Repère : $notes', C.muted),
+              if (arrived && step?.arrival == true) note('Destination atteinte : confirmez votre arrivée.', C.success, FontWeight.w700),
+              if (sdkIssue != null) note(sdkIssue!, C.warn),
+              if (error != null) note(error!, C.error),
+              const SizedBox(height: 8),
+              if (step != null)
+                FilledButton(
+                  key: const Key('nav-primary'),
+                  style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48), backgroundColor: step.proof ? C.success : C.primary, foregroundColor: Colors.white),
+                  onPressed: busy ? null : _primary,
+                  child: busy ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)) : Text(step.label, style: const TextStyle(fontSize: 16)),
+                ),
             ],
           ),
-          if (arrived && step?.arrival == true)
-            const Padding(
-              padding: EdgeInsets.only(top: 6),
-              child: Text(
-                'Destination atteinte : confirmez votre arrivée.',
-                style: TextStyle(color: C.success, fontWeight: FontWeight.w700),
-              ),
-            ),
-          if (sdkIssue != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 6),
-              child: Text(sdkIssue!, style: const TextStyle(color: C.warn, fontSize: 13)),
-            ),
-          if (error != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 6),
-              child: Text(error!, style: const TextStyle(color: C.error, fontSize: 13)),
-            ),
-          const SizedBox(height: 10),
-          if (step != null)
-            FilledButton(
-              key: const Key('nav-primary'),
-              style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52), backgroundColor: step.proof ? C.success : C.primary, foregroundColor: Colors.white),
-              onPressed: busy ? null : _primary,
-              child: busy ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)) : Text(step.label, style: const TextStyle(fontSize: 16)),
-            ),
-        ],
+        ),
       ),
     );
   }
@@ -430,6 +519,7 @@ class _GuidanceScreenState extends State<GuidanceScreen> with WidgetsBindingObse
           Positioned.fill(
             child: gn.GoogleMapsNavigationView(
               initialNavigationUIEnabledPreference: gn.NavigationUIEnabledPreference.automatic,
+              initialNavigationHeaderStylingOptions: navHeaderStyle,
               initialCameraPosition: gn.CameraPosition(
                 target: gn.LatLng(latitude: t.latitude, longitude: t.longitude),
                 zoom: 15,
@@ -437,6 +527,9 @@ class _GuidanceScreenState extends State<GuidanceScreen> with WidgetsBindingObse
               onViewCreated: (c) async {
                 view = c;
                 await c.setMapStyle(donigoMapStyle).catchError((_) {}); // style DoniGo du fond de carte (affichage seul)
+                // bandeau des virages aux couleurs DoniGo ; barre Google du bas masquée (temps et distance dans le panneau)
+                await c.setNavigationHeaderStylingOptions(navHeaderStyle).catchError((_) {});
+                await c.setNavigationFooterEnabled(false).catchError((_) {});
                 await c.setMyLocationEnabled(true);
                 await _route();
               },
@@ -444,7 +537,7 @@ class _GuidanceScreenState extends State<GuidanceScreen> with WidgetsBindingObse
           ),
           Positioned(
             right: 12,
-            bottom: 260,
+            bottom: 200,
             child: Column(
               children: [
                 _fab(muted ? Icons.volume_off : Icons.volume_up, muted ? 'Activer le guidage vocal' : 'Couper le guidage vocal', _toggleMute),
@@ -455,8 +548,8 @@ class _GuidanceScreenState extends State<GuidanceScreen> with WidgetsBindingObse
               ],
             ),
           ),
-          Positioned(left: 8, bottom: 260, child: _fab(Icons.arrow_back, 'Retour à la mission (la mission continue)', () => Navigator.of(context).maybePop())),
-          Positioned(left: 0, right: 0, bottom: 0, child: SafeArea(top: false, child: _panel())),
+          Positioned(left: 8, bottom: 200, child: _fab(Icons.arrow_back, 'Retour à la mission (la mission continue)', () => Navigator.of(context).maybePop())),
+          Positioned(left: 0, right: 0, bottom: 0, child: _panel()),
         ],
       ),
     );

@@ -163,7 +163,7 @@ class _NavigateScreenState extends State<NavigateScreen> {
     final c = cfg;
     final color = widget.pickup ? C.success : C.primary;
     final rem = remaining;
-    final bottomH = widget.panel != null ? 250.0 : 170.0;
+    final bottomH = widget.panel != null ? 200.0 : 170.0;
     return Scaffold(
       body: Stack(
         children: [
@@ -204,7 +204,7 @@ class _NavigateScreenState extends State<NavigateScreen> {
                           pattern: StrokePattern.dashed(segments: const [8, 6]),
                         ),
                       // reste à parcourir : bleu « navigation » avec liseré foncé, comme Google Maps
-                      Polyline(points: ahead, color: navBlueDark, strokeWidth: 12),
+                      Polyline(points: ahead, color: navBlueDark, strokeWidth: 13),
                       Polyline(points: ahead, color: navBlue, strokeWidth: 8),
                     ],
                   )
@@ -316,10 +316,19 @@ class _NavigateScreenState extends State<NavigateScreen> {
             left: 0,
             right: 0,
             bottom: 0,
-            child: SafeArea(
-              top: false,
-              child: Column(mainAxisSize: MainAxisSize.min, children: [_etaBar(rem), widget.panel ?? _contact(color)]),
-            ),
+            child: widget.panel == null
+                ? SafeArea(
+                    top: false,
+                    child: Column(mainAxisSize: MainAxisSize.min, children: [_etaBar(rem), _contact(color)]),
+                  )
+                // panneau de mission pleine largeur collé aux bords (il gère lui-même la barre système)
+                : DecoratedBox(
+                    decoration: const BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+                    ),
+                    child: Column(mainAxisSize: MainAxisSize.min, children: [_etaBar(rem, flush: true), widget.panel!]),
+                  ),
           ),
         ],
       ),
@@ -403,15 +412,15 @@ class _NavigateScreenState extends State<NavigateScreen> {
     );
   }
 
-  Widget _etaBar((double, double)? rem) {
+  Widget _etaBar((double, double)? rem, {bool flush = false}) {
     final arrival = rem == null ? null : DateTime.now().add(Duration(seconds: rem.$2.round()));
     return Container(
       key: const Key('nav-eta-bar'),
-      margin: const EdgeInsets.fromLTRB(12, 0, 12, 0),
-      padding: const EdgeInsets.fromLTRB(4, 6, 4, 6),
+      margin: flush ? EdgeInsets.zero : const EdgeInsets.fromLTRB(12, 0, 12, 0),
+      padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: flush ? const BorderRadius.vertical(top: Radius.circular(20)) : BorderRadius.circular(18),
         boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 8)],
       ),
       child: Row(
@@ -499,8 +508,9 @@ class _NavigateScreenState extends State<NavigateScreen> {
 }
 
 /// Couleurs du guidage (lisibilité « GPS » : bandeau vert, tracé bleu), indépendantes de la teinte de marque.
-const navGreen = Color(0xFF0B6B53), navGreenDark = Color(0xFF07513F), navGreenText = Color(0xFF0B8043);
-const navBlue = Color(0xFF4A6CF7), navBlueDark = Color(0xFF2B45B8);
+// couleurs de guidage DoniGo, identiques au suivi côté client : bandeau prune, tracé prune sur liseré blanc
+const navGreen = C.primary, navGreenDark = Color(0xFF35102E), navGreenText = C.primary;
+const navBlue = C.primary, navBlueDark = Colors.white;
 
 String fmtMinutes(double s) {
   final m = (s / 60).ceil().clamp(1, 100000);
