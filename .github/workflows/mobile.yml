@@ -93,11 +93,11 @@ jobs:
       - name: APK
         env:
           MAPS_ANDROID_KEY: ${{ secrets.MAPS_ANDROID_KEY }}
-        run: flutter build apk --release --dart-define=API_BASE=$API_BASE $FB_DEFINES --dart-define=APP_VERSION=$((GITHUB_RUN_NUMBER + 100)) --build-number=$((GITHUB_RUN_NUMBER + 100))
+        run: NATIVE_MAPS=$([ -n "$MAPS_ANDROID_KEY" ] && echo true || echo false); flutter build apk --release --dart-define=NATIVE_MAPS=$NATIVE_MAPS --dart-define=API_BASE=$API_BASE $FB_DEFINES --dart-define=APP_VERSION=$((GITHUB_RUN_NUMBER + 100)) --build-number=$((GITHUB_RUN_NUMBER + 100))
       - name: AAB (Google Play)
         env:
           MAPS_ANDROID_KEY: ${{ secrets.MAPS_ANDROID_KEY }}
-        run: flutter build appbundle --release --dart-define=API_BASE=$API_BASE $FB_DEFINES --dart-define=APP_VERSION=$((GITHUB_RUN_NUMBER + 100)) --build-number=$((GITHUB_RUN_NUMBER + 100))
+        run: NATIVE_MAPS=$([ -n "$MAPS_ANDROID_KEY" ] && echo true || echo false); flutter build appbundle --release --dart-define=NATIVE_MAPS=$NATIVE_MAPS --dart-define=API_BASE=$API_BASE $FB_DEFINES --dart-define=APP_VERSION=$((GITHUB_RUN_NUMBER + 100)) --build-number=$((GITHUB_RUN_NUMBER + 100))
       - name: Vérifier les signatures
         run: |
           APKSIGNER=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner

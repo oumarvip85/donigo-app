@@ -9,6 +9,7 @@ import 'package:donigo_pro/screens/requests.dart';
 import 'package:donigo_pro/screens/tracking.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -18,6 +19,14 @@ const _json = {'content-type': 'application/json; charset=utf-8'};
 
 /// Suivi client C1–C3 : moto, itinéraire serveur, ETA estimée, fraîcheur GPS, bascule d'étape, fin de suivi.
 void main() {
+  test('tracé restant : part de la moto, la partie parcourue disparaît', () {
+    const r = [LatLng(5.300, -4.0), LatLng(5.301, -4.0), LatLng(5.302, -4.0), LatLng(5.303, -4.0)];
+    final a = routeAhead(const LatLng(5.3015, -4.0002), r);
+    expect(a.first, const LatLng(5.3015, -4.0002));
+    expect(a.sublist(1), const [LatLng(5.302, -4.0), LatLng(5.303, -4.0)]);
+    expect(routeAhead(null, r), r);
+  });
+
   group('outils', () {
     test('polyligne encodée du serveur', () {
       final p = decodePolyline('_p~iF~ps|U_ulLnnqC_mqNvxq`@');

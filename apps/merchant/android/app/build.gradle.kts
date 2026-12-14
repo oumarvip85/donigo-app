@@ -34,6 +34,8 @@ android {
         // flag during build.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        // clé Android Google (Maps SDK, suivi du livreur), fournie par le secret CI MAPS_ANDROID_KEY ; jamais dans Git
+        manifestPlaceholders["mapsApiKey"] = System.getenv("MAPS_ANDROID_KEY") ?: ""
     }
 
     signingConfigs {

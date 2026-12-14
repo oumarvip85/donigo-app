@@ -4,7 +4,9 @@ import 'dart:math' as math;
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_database/firebase_database.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_map/flutter_map.dart';
+import 'package:google_maps_flutter/google_maps_flutter.dart' as gm;
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -49,6 +51,27 @@ List<LatLng> decodePolyline(String s) {
     out.add(LatLng(lat / 1e5, lng / 1e5));
   }
   return out;
+}
+
+/// Carte Google native (même moteur que la navigation du livreur) : clé Android injectée par la CI (NATIVE_MAPS=1).
+/// Sans clé, ou hors Android : carte DoniGo (tuiles) avec les mêmes informations.
+const nativeMaps = bool.fromEnvironment('NATIVE_MAPS') && !kIsWeb;
+
+/// Tracé restant devant la moto : depuis le point du tracé le plus proche (la partie déjà parcourue disparaît),
+/// relié à la moto si elle s'en écarte un peu (bord de voie, précision GPS).
+List<LatLng> routeAhead(LatLng? moto, List<LatLng> route) {
+  if (moto == null || route.length < 2) return route;
+  const d = Distance();
+  var best = 0;
+  var bestD = double.infinity;
+  for (var i = 0; i < route.length; i++) {
+    final x = d.as(LengthUnit.Meter, moto, route[i]);
+    if (x < bestD) (bestD, best) = (x, i);
+  }
+  // déjà engagé sur le segment suivant : on part de son extrémité
+  if (best + 1 < route.length && d.as(LengthUnit.Meter, moto, route[best + 1]) < d.as(LengthUnit.Meter, route[best], route[best + 1])) best++;
+  final rest = route.sublist(best);
+  return [moto, ...rest];
 }
 
 /// Rotation par le plus court chemin (ex. 350° → 10° tourne de +20°, pas de −340°).
@@ -111,6 +134,9 @@ class _LiveTrackingScreenState extends State<LiveTrackingScreen> with TickerProv
 
   // caméra
   final map = MapController();
+  gm.GoogleMapController? _gmap;
+  gm.BitmapDescriptor? _motoIcon;
+  int _lastPaint = 0;
   bool _ready = false, _follow = true;
   String? _fittedLeg;
 
@@ -121,6 +147,17 @@ class _LiveTrackingScreenState extends State<LiveTrackingScreen> with TickerProv
     _load();
     _schedule();
     _clock = Timer.periodic(const Duration(seconds: 1), (_) => mounted && !ended ? setState(() {}) : null);
+    if (nativeMaps) {
+      // carte native : marqueurs redessinés ~12 fois par seconde pendant le glissement de la moto
+      _anim.addListener(() {
+        final now = DateTime.now().millisecondsSinceEpoch;
+        if (now - _lastPaint >= 80 || _anim.isCompleted) {
+          _lastPaint = now;
+          if (mounted) setState(() {});
+        }
+      });
+      gm.BitmapDescriptor.asset(const ImageConfiguration(), 'assets/maps/moto_top_3d.png', width: 52, height: 52).then((b) => mounted ? setState(() => _motoIcon = b) : null).catchError((_) => null);
+    }
   }
 
   @override
@@ -287,6 +324,10 @@ class _LiveTrackingScreenState extends State<LiveTrackingScreen> with TickerProv
 
   /// Cadrage : moto + destination de l'étape à chaque nouvelle étape ; ensuite la moto reste visible si l'utilisateur n'a pas déplacé la carte.
   void _frame() {
+    if (nativeMaps) {
+      _frameNative();
+      return;
+    }
     if (!_ready || !mounted) return;
     final target = _place('target') ?? _place(snap?['leg'] == 'dropoff' ? 'dropoff' : 'pickup');
     final moto = _to;
@@ -302,6 +343,117 @@ class _LiveTrackingScreenState extends State<LiveTrackingScreen> with TickerProv
         map.fitCamera(CameraFit.coordinates(coordinates: pts, padding: const EdgeInsets.fromLTRB(60, 120, 60, 380), maxZoom: 17));
       }
     }
+  }
+
+  Future<void> _frameNative() async {
+    final c = _gmap;
+    if (c == null || !mounted) return;
+    final target = _place('target') ?? _place(snap?['leg'] == 'dropoff' ? 'dropoff' : 'pickup');
+    final moto = _to;
+    final pts = [?moto, ?target];
+    if (pts.isEmpty) return;
+    final leg = '${snap?['leg']}';
+    var visible = true;
+    if (moto != null && _fittedLeg == leg) {
+      try {
+        visible = (await c.getVisibleRegion()).contains(gm.LatLng(moto.latitude, moto.longitude));
+      } catch (_) {}
+    }
+    if (_fittedLeg != leg || (_follow && !visible)) {
+      _fittedLeg = leg;
+      try {
+        if (pts.length == 1) {
+          await c.animateCamera(gm.CameraUpdate.newLatLngZoom(gm.LatLng(pts.first.latitude, pts.first.longitude), 16));
+        } else {
+          final la = pts.map((p) => p.latitude), ln = pts.map((p) => p.longitude);
+          final b = gm.LatLngBounds(southwest: gm.LatLng(la.reduce(math.min), ln.reduce(math.min)), northeast: gm.LatLng(la.reduce(math.max), ln.reduce(math.max)));
+          await c.animateCamera(gm.CameraUpdate.newLatLngBounds(b, 70));
+        }
+      } catch (_) {}
+    }
+  }
+
+  /// Carte Google native : moto orientée et animée, tracé restant vert, points de collecte et de livraison.
+  /// La fiche du bas est déclarée en marge : le logo Google et le cadrage restent au-dessus.
+  Widget _nativeMap(Map s) {
+    final pickup = _place('pickup'), dropoff = _place('dropoff');
+    final leg = s['leg'];
+    final fr = ageS == null ? null : freshnessOf(ageS!);
+    final p = _current;
+    final ahead = routeAhead(p, route);
+    gm.LatLng g(LatLng x) => gm.LatLng(x.latitude, x.longitude);
+    final bottom = math.min(420.0, MediaQuery.sizeOf(context).height * .5);
+    return Listener(
+      onPointerDown: (_) => _follow = false, // l'utilisateur explore la carte : pas de recadrage forcé
+      child: gm.GoogleMap(
+        key: const Key('native-map'),
+        initialCameraPosition: gm.CameraPosition(target: g(_to ?? pickup ?? abidjan), zoom: 15),
+        padding: EdgeInsets.only(top: MediaQuery.paddingOf(context).top + 64, bottom: bottom),
+        buildingsEnabled: true,
+        compassEnabled: false,
+        mapToolbarEnabled: false,
+        zoomControlsEnabled: false,
+        myLocationButtonEnabled: false,
+        rotateGesturesEnabled: false,
+        tiltGesturesEnabled: false,
+        trafficEnabled: false,
+        onMapCreated: (c) {
+          _gmap = c;
+          _frame();
+        },
+        polylines: {
+          if (ahead.length > 1) ...{
+            gm.Polyline(
+              polylineId: const gm.PolylineId('edge'),
+              points: [for (final x in ahead) g(x)],
+              color: routeGreenDark,
+              width: 10,
+              zIndex: 1,
+              jointType: gm.JointType.round,
+              startCap: gm.Cap.roundCap,
+              endCap: gm.Cap.roundCap,
+            ),
+            gm.Polyline(
+              polylineId: const gm.PolylineId('route'),
+              points: [for (final x in ahead) g(x)],
+              color: routeGreen,
+              width: 7,
+              zIndex: 2,
+              jointType: gm.JointType.round,
+              startCap: gm.Cap.roundCap,
+              endCap: gm.Cap.roundCap,
+            ),
+          },
+        },
+        markers: {
+          if (pickup != null && leg != 'dropoff')
+            gm.Marker(
+              markerId: const gm.MarkerId('pickup'),
+              position: g(pickup),
+              icon: gm.BitmapDescriptor.defaultMarkerWithHue(gm.BitmapDescriptor.hueGreen),
+              infoWindow: const gm.InfoWindow(title: 'Collecte'),
+            ),
+          if (dropoff != null)
+            gm.Marker(
+              markerId: const gm.MarkerId('dropoff'),
+              position: g(dropoff),
+              icon: gm.BitmapDescriptor.defaultMarkerWithHue(gm.BitmapDescriptor.hueRose),
+              infoWindow: const gm.InfoWindow(title: 'Livraison'),
+            ),
+          if (p != null)
+            gm.Marker(
+              markerId: const gm.MarkerId('moto'),
+              position: g(p),
+              icon: _motoIcon ?? gm.BitmapDescriptor.defaultMarkerWithHue(gm.BitmapDescriptor.hueViolet),
+              rotation: _motoIcon == null ? 0 : _bearing % 360,
+              flat: _motoIcon != null,
+              anchor: _motoIcon == null ? const Offset(.5, 1) : const Offset(.5, .5),
+              alpha: fr == Freshness.lastKnown || fr == Freshness.lost ? .45 : 1,
+              zIndexInt: 3,
+            ),
+        },
+      ),
+    );
   }
 
   @override
@@ -320,7 +472,7 @@ class _LiveTrackingScreenState extends State<LiveTrackingScreen> with TickerProv
           : Stack(
               fit: StackFit.expand, // carte plein écran (sinon la pile prend la hauteur de la barre du haut)
               children: [
-                Positioned.fill(child: _map(s)),
+                Positioned.fill(child: nativeMaps ? _nativeMap(s) : _map(s)),
                 Positioned(
                   top: 0,
                   left: 0,
@@ -347,7 +499,7 @@ class _LiveTrackingScreenState extends State<LiveTrackingScreen> with TickerProv
                   right: 0,
                   bottom: 0,
                   // mentions du fond de carte juste au-dessus de la fiche (jamais masquées)
-                  child: Column(mainAxisSize: MainAxisSize.min, children: [mapAttribution(widget.geo), _panel(s)]),
+                  child: Column(mainAxisSize: MainAxisSize.min, children: [if (!nativeMaps) mapAttribution(widget.geo), _panel(s)]),
                 ),
               ],
             ),
@@ -389,14 +541,20 @@ class _LiveTrackingScreenState extends State<LiveTrackingScreen> with TickerProv
         },
       ),
       children: [
-        MapTiles(widget.geo),
+        MapTiles(widget.geo, plain: true),
         if (route.length > 1)
-          PolylineLayer(
-            polylines: [
-              // tracé vert lisible (comme les applis de VTC), liseré foncé
-              Polyline(points: route, color: routeGreenDark, strokeWidth: 9),
-              Polyline(points: route, color: routeGreen, strokeWidth: 6),
-            ],
+          AnimatedBuilder(
+            animation: _anim,
+            builder: (_, _) {
+              final ahead = routeAhead(_current, route);
+              return PolylineLayer(
+                polylines: [
+                  // tracé restant vert lisible (comme les applis de VTC), liseré foncé, relié à la moto
+                  Polyline(points: ahead, color: routeGreenDark, strokeWidth: 9),
+                  Polyline(points: ahead, color: routeGreen, strokeWidth: 6),
+                ],
+              );
+            },
           ),
         AnimatedBuilder(
           animation: _anim,
@@ -587,7 +745,12 @@ class _LiveTrackingScreenState extends State<LiveTrackingScreen> with TickerProv
                         Expanded(
                           child: FilledButton.icon(
                             key: const Key('track-call'),
-                            style: FilledButton.styleFrom(backgroundColor: callGreen, foregroundColor: Colors.white, minimumSize: const Size.fromHeight(48), shape: const StadiumBorder()),
+                            style: FilledButton.styleFrom(
+                              backgroundColor: callGreen,
+                              foregroundColor: Colors.white,
+                              minimumSize: const Size.fromHeight(48),
+                              shape: const StadiumBorder(),
+                            ).copyWith(backgroundBuilder: _plainBg),
                             onPressed: () => launchUrl(Uri.parse('tel:$phone')),
                             icon: const Icon(Icons.call, size: 20),
                             label: const Text('Appeler', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
@@ -598,7 +761,12 @@ class _LiveTrackingScreenState extends State<LiveTrackingScreen> with TickerProv
                         Expanded(
                           child: FilledButton.icon(
                             key: const Key('track-chat'),
-                            style: FilledButton.styleFrom(backgroundColor: C.bg, foregroundColor: C.text, minimumSize: const Size.fromHeight(48), shape: const StadiumBorder()),
+                            style: FilledButton.styleFrom(
+                              backgroundColor: C.bg,
+                              foregroundColor: C.text,
+                              minimumSize: const Size.fromHeight(48),
+                              shape: const StadiumBorder(),
+                            ).copyWith(backgroundBuilder: _plainBg),
                             onPressed: widget.onChat,
                             icon: const Icon(Icons.chat_bubble, size: 18),
                             label: const Text('Discussion', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
@@ -646,3 +814,6 @@ String _vehicle(String v) => switch (v.toLowerCase()) {
 
 /// Couleurs de suivi (tracé et appel) indépendantes de la teinte de marque, pour la lisibilité sur la carte.
 const routeGreen = Color(0xFF22B455), routeGreenDark = Color(0xFF15803D), callGreen = Color(0xFF15803D);
+
+/// Fond uni (le thème peint un dégradé prune par défaut sur les boutons pleins).
+Widget _plainBg(BuildContext _, Set<WidgetState> _, Widget? child) => child ?? const SizedBox.shrink();

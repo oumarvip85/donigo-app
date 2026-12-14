@@ -50,6 +50,7 @@ dependencies:
   geolocator: ^14.0.1
   url_launcher: ^6.3.3
   flutter_map: ^8.4.0
+  google_maps_flutter: ^2.20.1
   latlong2: ^0.10.1
   flutter_native_contact_picker: ^0.0.13
   firebase_core: ^5.2.0

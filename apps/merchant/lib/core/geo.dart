@@ -122,8 +122,11 @@ Future<String?> _createGoogleSession(String key) async {
 
 /// Fond de carte selon le fournisseur configuré ; OpenStreetMap si les tuiles du fournisseur sont indisponibles.
 class MapTiles extends StatefulWidget {
-  const MapTiles(this.cfg, {super.key});
+  const MapTiles(this.cfg, {super.key, this.plain = false});
   final GeoConfig cfg;
+
+  /// Sans teinte de marque (suivi en direct : rues lisibles comme dans une appli de cartes).
+  final bool plain;
   @override
   State<MapTiles> createState() => _MapTilesState();
 }
@@ -156,7 +159,7 @@ class _MapTilesState extends State<MapTiles> {
         maxNativeZoom: 20,
         tileProvider: NetworkTileProvider(headers: _androidHeaders()),
         userAgentPackageName: _androidPackage,
-        tileBuilder: _tinted,
+        tileBuilder: widget.plain ? null : _tinted,
       );
     }
     if (!failed && c.provider == 'mapbox' && c.key != null) {
@@ -166,10 +169,10 @@ class _MapTilesState extends State<MapTiles> {
         tileDimension: 512,
         zoomOffset: -1,
         userAgentPackageName: _androidPackage,
-        tileBuilder: _tinted,
+        tileBuilder: widget.plain ? null : _tinted,
       );
     }
-    return TileLayer(urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', userAgentPackageName: _androidPackage, maxNativeZoom: 19, tileBuilder: _tinted);
+    return TileLayer(urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', userAgentPackageName: _androidPackage, maxNativeZoom: 19, tileBuilder: widget.plain ? null : _tinted);
   }
 }
 
