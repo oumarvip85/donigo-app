@@ -15,6 +15,7 @@
         <dl class="dl">
           <dt>Téléphone</dt><dd>{{ c.phone || '—' }}</dd><dt>E-mail</dt><dd>{{ c.email || '—' }} <span v-if="!c.email_verified" class="small muted">(non vérifié)</span></dd>
           <dt>Inscrit le</dt><dd>{{ fmt.dt(c.joined_at) }}</dd><dt>Approuvé le</dt><dd>{{ c.approved_at ? fmt.dt(c.approved_at) : '—' }}</dd>
+          <dt>Plaque d’immatriculation</dt><dd>{{ c.plate_number || '—' }}</dd>
           <dt>Entreprise</dt><dd>{{ c.company || 'Indépendant (aucune entreprise)' }}</dd>
           <dt>Colis des particuliers</dt><dd>{{ c.marketplace && c.marketplace_opt_in ? 'Reçoit' : c.marketplace ? 'Autorisé, non activé par le livreur' : 'Non autorisé par l’entreprise' }}</dd>
           <dt>Missions</dt><dd>{{ c.missions }} · note {{ c.rating ?? '—' }}</dd>

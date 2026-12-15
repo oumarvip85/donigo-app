@@ -201,6 +201,9 @@ class TenantGateTest extends TenantTestCase
         $this->courierCall($cp, 'POST', '/api/v1/courier/requests-preference', ['enabled' => true])->assertOk()->assertJsonPath('me.receives_requests', true);
         $this->asTenant($admin, $c)->postJson("/api/v1/tenant/couriers/{$cp->public_id}/marketplace", ['allowed' => false])->assertOk();
         $this->courierCall($cp, 'GET', '/api/v1/courier/me')->assertOk()->assertJsonPath('me.receives_requests', false);
+        $this->as($this->owner)->getJson("/api/v1/platform/couriers/{$cp->public_id}")->assertOk()->assertJsonPath('data.plate_number', null);
+        $cp->update(['plate_number' => '5678 CD 01']);
+        $this->as($this->owner)->getJson("/api/v1/platform/couriers/{$cp->public_id}")->assertOk()->assertJsonPath('data.plate_number', '5678 CD 01');
         // suspension par la plateforme : plus d'attribution, historique conservé
         $this->as($this->owner)->postJson("/api/v1/platform/couriers/{$cp->public_id}/suspension", ['action' => 'suspend', 'reason' => 'Contrôle qualité en cours'])->assertOk();
         $s2 = $this->shipment($c);
