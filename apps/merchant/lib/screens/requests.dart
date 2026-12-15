@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../core/api.dart';
@@ -478,6 +479,7 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
   bool fragile = false, later = false, busy = false, locating = false, code = false, remember = false;
   late bool gare = widget.station;
   String? stationPlace;
+  List<Map> favStations = const []; // gares déjà utilisées, proposées en premier
   int step = 0;
   String? vehicle;
   GeoConfig? geo;
@@ -565,6 +567,13 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
         home = a.cast<Map?>().firstWhere((x) => x?['is_default'] == true, orElse: () => null);
       }
       VehicleCatalog.load(api);
+      if (gare || prev?['station'] != null) {
+        try {
+          favStations = (((await api.get('/sender/stations')) as Map)['data'] as List).cast<Map>();
+        } catch (_) {
+          // favoris facultatifs : la recherche Google Maps reste disponible
+        }
+      }
       setState(() {
         cfg = r['data'] as Map;
         loadErr = null;
@@ -694,6 +703,19 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
     if (gare && c['station_company']!.text.trim().isEmpty && !p.gps) c['station_company']!.text = p.title;
   }
 
+  /// Gare favorite : lieu, compagnie et ville repris d'un envoi précédent.
+  void useStation(Map g) {
+    c['dropoff_label']!.text = '${g['label']}';
+    c['dropoff_commune']!.text = '${g['commune'] ?? ''}';
+    c['dropoff_notes']!.text = '${g['notes'] ?? ''}';
+    dLat = asCoord(g['lat']);
+    dLng = asCoord(g['lng']);
+    c['station_company']!.text = '${g['company']}';
+    c['station_city']!.text = '${g['city']}';
+    stationPlace = g['place_id'] as String?;
+    fields = {};
+  }
+
   Place? _current(String k, double? la, double? ln) =>
       c['${k}_label']!.text.isEmpty ? null : Place(title: c['${k}_label']!.text, commune: c['${k}_commune']!.text, lat: la ?? 0, lng: ln ?? 0, notes: c['${k}_notes']!.text);
 
@@ -761,7 +783,14 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
         'proposed_price_xof': int.tryParse(c['price']!.text.replaceAll(RegExp(r'\D'), '')),
         'payment_mode': pay,
         'scheduled_at': later ? when!.toUtc().toIso8601String() : null,
-        if (gare) ...{'kind': 'station', 'station_company': v('station_company'), 'station_city': v('station_city'), 'station_fare_xof': _fare, 'require_delivery_code': false},
+        if (gare) ...{
+          'kind': 'station',
+          'station_company': v('station_company'),
+          'station_city': v('station_city'),
+          'station_place_id': stationPlace,
+          'station_fare_xof': _fare,
+          'require_delivery_code': false,
+        },
       }) as Map;
       if (remember) {
         final parts = (v('recipient_name') ?? 'Destinataire').split(' ');
@@ -1223,6 +1252,25 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
         ],
       ),
     ),
+    if (gare && favStations.isNotEmpty) ...[
+      const Text('Gares déjà utilisées', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+      const SizedBox(height: 6),
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          for (final g in favStations)
+            ChoiceChip(
+              key: Key('fav-${g['company']}-${g['city']}'),
+              avatar: const Icon(Icons.directions_bus, size: 18),
+              label: Text('${g['company']} → ${g['city']}'),
+              selected: c['station_company']!.text == '${g['company']}' && c['dropoff_label']!.text == '${g['label']}' && c['station_city']!.text == '${g['city']}',
+              onSelected: (_) => setState(() => useStation(g)),
+            ),
+        ],
+      ),
+      const SizedBox(height: 10),
+    ],
     if (gare) ...[
       Field(
         'Nom de la compagnie de car',
@@ -1407,6 +1455,18 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
     );
   }
 }
+
+/// Partage du téléphone (WhatsApp, SMS de l'appareil…) ; remplaçable dans les tests.
+Future<void> Function(ShareParams) shareSheet = (p) => SharePlus.instance.share(p);
+
+/// Texte joint au reçu partagé avec le destinataire.
+String stationShareText(Map st, String ref) => [
+  'Colis $ref déposé en gare',
+  'Compagnie : ${st['company']}',
+  'Destination : ${st['city']}',
+  if (st['ticket'] != null) 'N° du reçu : ${st['ticket']}',
+  'Présentez ce numéro à la gare d’arrivée pour récupérer le colis.',
+].join('\n');
 
 /// Suivi d'une demande : recherche, contre-offres, livreur attribué, code de collecte, étapes.
 /// Motifs proposés à l'annulation d'une demande (un toucher remplit le champ ; motif facultatif).
@@ -2242,7 +2302,9 @@ class _RequestScreenState extends State<RequestScreen> {
             children: [
               Icon(rows[i].$1, size: 18, color: C.muted),
               const SizedBox(width: 10),
-              Text(rows[i].$2, style: const TextStyle(color: C.muted)),
+              Flexible(
+                child: Text(rows[i].$2, style: const TextStyle(color: C.muted)),
+              ),
               const SizedBox(width: 12),
               Expanded(
                 child: Align(
@@ -2354,7 +2416,21 @@ class _RequestScreenState extends State<RequestScreen> {
   }
 
   /// Envoi en gare : compagnie, frais de car, nouveau montant à confirmer, reçu de la compagnie après dépôt.
-  Widget _stationCard(Map st, String? ship, Map? after) {
+  Future<void> _shareReceipt(Map st, String ref, Map? proof) async {
+    try {
+      final files = <XFile>[];
+      if (proof != null) {
+        final f = await context.session.api.download('/sender/requests/${widget.id}/proofs/${proof['id']}');
+        files.add(XFile.fromData(f.bytes, mimeType: f.mime));
+      }
+      final name = (files.isNotEmpty && (files.first.mimeType ?? '').contains('png')) ? 'recu-$ref.png' : 'recu-$ref.jpg';
+      await shareSheet(ShareParams(text: stationShareText(st, ref), files: files.isEmpty ? null : files, fileNameOverrides: files.isEmpty ? null : [name], subject: 'Reçu $ref'));
+    } catch (_) {
+      if (mounted) toast(context, 'Partage impossible. Réessayez.', error: true);
+    }
+  }
+
+  Widget _stationCard(Map st, String? ship, Map? after, String ref) {
     final pending = st['pending'] as Map?;
     final receipt = ((after?['proofs'] as List?) ?? const []).cast<Map>().where((p) => p['type'] == 'station_receipt' && p['has_file'] == true).toList();
     final extra = (st['extra_due_xof'] as num?)?.toInt() ?? 0, change = (st['change_due_xof'] as num?)?.toInt() ?? 0;
@@ -2366,7 +2442,7 @@ class _RequestScreenState extends State<RequestScreen> {
           Expanded(
             child: Text(st['deposited_at'] != null ? 'Colis déposé en gare' : 'Envoi en gare', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
           ),
-          if (st['deposited_at'] != null) const Pill('Déposé', tone: Tone.success),
+          if (st['picked_up_at'] != null) const Pill('Récupéré', tone: Tone.success) else if (st['deposited_at'] != null) const Pill('Déposé', tone: Tone.success),
         ],
       ),
       const SizedBox(height: 8),
@@ -2409,6 +2485,33 @@ class _RequestScreenState extends State<RequestScreen> {
         AuthImage('/sender/requests/${widget.id}/proofs/${p['id']}', label: 'Reçu de la compagnie', height: 220),
       ],
       if (ship == 'DELIVERED' && receipt.isEmpty) const Text('Reçu en cours de chargement.', style: TextStyle(color: C.muted)),
+      if (st['deposited_at'] != null) ...[
+        const SizedBox(height: 12),
+        Btn('Partager le reçu', key: const Key('share-receipt'), icon: Icons.share_outlined, onPressed: () => _shareReceipt(st, ref, receipt.isEmpty ? null : receipt.first)),
+        const Padding(
+          padding: EdgeInsets.only(top: 4),
+          child: Text('Envoyez la photo et le numéro du reçu au destinataire (WhatsApp ou autre).', style: TextStyle(color: C.muted, fontSize: 12)),
+        ),
+        const SizedBox(height: 8),
+        if (st['picked_up_at'] == null)
+          Btn(
+            'Colis récupéré par le destinataire',
+            key: const Key('picked-up'),
+            kind: K.o,
+            icon: Icons.task_alt,
+            loading: busy,
+            onPressed: () async {
+              if (await ask(context, 'Colis récupéré ?', 'Confirmez que le destinataire a récupéré le colis à la gare de ${st['city']}.', ok: 'Confirmer')) {
+                if (mounted) await post('/station-picked-up', {}, 'Récupération enregistrée.');
+              }
+            },
+          )
+        else
+          Text(
+            'Récupéré par le destinataire le ${Fmt.dt(st['picked_up_at'])}.',
+            style: const TextStyle(color: C.success, fontWeight: FontWeight.w600),
+          ),
+      ],
     ]);
   }
 
@@ -2571,7 +2674,7 @@ class _RequestScreenState extends State<RequestScreen> {
         if (ship == 'RESCHEDULED') Alert('Nouvelle tentative prévue le ${Fmt.dt(s!['due_at'])}.', tone: Tone.info),
         if (['RETURN_PENDING', 'RETURNING'].contains(ship)) const Alert('Le livreur rapporte le colis à l’adresse de collecte. Préparez-vous à le récupérer.', tone: Tone.warn),
         if (ship == 'RETURNED') const Alert('Colis rapporté à l’adresse de collecte.', tone: Tone.neutral),
-        if (d['station'] != null) _stationCard(d['station'] as Map, ship, after),
+        if (d['station'] != null) _stationCard(d['station'] as Map, ship, after, '${s?['reference'] ?? d['reference']}'),
         if (after != null && ship == 'DELIVERED' && d['station'] == null) _proofCard(d, s!, after),
         if (after != null) ..._pickupPhoto(after),
         if (after != null && ship == 'RETURNED')

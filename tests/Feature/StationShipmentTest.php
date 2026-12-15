@@ -76,6 +76,13 @@ class StationShipmentTest extends TenantTestCase
         $this->bt($stok)->get("/api/v1/sender/requests/$id/proofs/{$receipt['id']}")->assertOk();
         $this->assertTrue(InboxNotification::where('title', 'like', '%déposé en gare (Compagnie test)%')->where('body', 'like', '%reçu n° B-1234%')->exists());
         $this->assertContains('fare_adjusted', array_column($d['shipment']['events'], 'type'));
+        // récupération signalée par l'expéditeur (sans SMS) ; une seule fois
+        $this->bt($stok)->postJson("/api/v1/sender/requests/$id/station-picked-up")->assertOk()->assertJsonPath('data.station.picked_up_at', fn ($v) => $v !== null);
+        $this->bt($stok)->postJson("/api/v1/sender/requests/$id/station-picked-up")->assertStatus(409)->assertJsonPath('error.code', 'already_picked_up');
+        // gares favorites : la gare utilisée est proposée, sans doublon
+        $this->bt($stok)->postJson('/api/v1/sender/requests', $this->station())->assertCreated();
+        $this->bt($stok)->getJson('/api/v1/sender/stations')->assertOk()->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.company', 'Compagnie test')->assertJsonPath('data.0.city', 'Bouaké')->assertJsonPath('data.0.label', 'Gare routière, Adjamé');
         // console super admin : liste filtrée et fiche avec reçu
         $this->bt(null);
         $this->as($this->owner)->getJson('/api/v1/platform/shipments?kind=station')->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.station_label', 'Compagnie test → Bouaké');
@@ -93,6 +100,8 @@ class StationShipmentTest extends TenantTestCase
         $id = $this->bt($stok)->postJson('/api/v1/sender/requests', $this->station())->assertCreated()->json('data.id');
         $this->bt($ctok)->postJson('/api/v1/courier/offers/'.$this->bt($ctok)->getJson('/api/v1/courier/offers')->json('data.0.id'), ['action' => 'accept'])->assertOk();
         $s = Shipment::firstOrFail();
+        // pas de récupération signalée avant le dépôt
+        $this->bt($stok)->postJson("/api/v1/sender/requests/$id/station-picked-up")->assertStatus(409)->assertJsonPath('error.code', 'not_deposited');
         // pas de changement de montant avant la collecte
         $this->bt($ctok)->postJson("/api/v1/courier/missions/{$s->public_id}/station-fare", ['amount_xof' => 2500])->assertStatus(409);
         $code = $this->bt($stok)->getJson("/api/v1/sender/requests/$id")->json('data.shipment.pickup_code');

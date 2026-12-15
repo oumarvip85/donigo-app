@@ -117,4 +117,57 @@ void main() {
     expect(sent!['require_delivery_code'], false);
     expect(find.text('ok R2'), findsOneWidget);
   });
+
+  testWidgets('gares déjà utilisées : un toucher remplit gare, compagnie et ville', (t) async {
+    t.view.physicalSize = const Size(1080, 2340);
+    t.view.devicePixelRatio = 2.75;
+    addTearDown(t.view.reset);
+    FlutterSecureStorage.setMockInitialValues({});
+    final api = Api(
+      base: 'http://api.test',
+      client: MockClient((r) async {
+        final p = r.url.path;
+        Object data = {};
+        if (p.endsWith('/sender/config')) {
+          data = {
+            'open': true,
+            'min_price_xof': 500,
+            'vehicles': [
+              {'value': 'moto', 'label': 'Moto', 'image_url': null},
+            ],
+            'categories': [],
+            'payment_modes': [
+              {'value': 'cash_pickup', 'available': true},
+            ],
+          };
+        }
+        if (p.endsWith('/sender/addresses')) data = [];
+        if (p.endsWith('/sender/stations')) {
+          data = [
+            {'company': 'UTB', 'city': 'Korhogo', 'place_id': 'pl1', 'label': 'Gare UTB, Adjamé', 'commune': 'Adjamé', 'lat': 5.36, 'lng': -4.02},
+          ];
+        }
+        if (p.endsWith('/geo/config')) data = {'available': false};
+        return http.Response(jsonEncode({'data': data}), 200, headers: {'content-type': 'application/json'});
+      }),
+    );
+    final s = Session(api, storage: SessionStore('fav'));
+    await t.pumpWidget(
+      SessionScope(
+        session: s,
+        child: const MaterialApp(home: NewRequestScreen(station: true)),
+      ),
+    );
+    for (var i = 0; i < 8; i++) {
+      await t.pump(const Duration(milliseconds: 50));
+    }
+    expect(find.text('Expédition à l’intérieur • 1/3'), findsOneWidget);
+    expect(find.text('Gares déjà utilisées'), findsOneWidget);
+    await t.tap(find.text('UTB → Korhogo'));
+    await t.pump();
+    expect(find.text('Gare UTB, Adjamé'), findsOneWidget);
+    expect(t.widget<Field>(find.byKey(const Key('station_company'))).controller!.text, 'UTB');
+    expect(t.widget<Field>(find.byKey(const Key('station_city'))).controller!.text, 'Korhogo');
+    expect(t.widget<ChoiceChip>(find.byType(ChoiceChip)).selected, isTrue);
+  });
 }

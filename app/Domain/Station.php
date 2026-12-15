@@ -29,7 +29,7 @@ class Station
 
         return ['company' => $x['company'], 'city' => $x['city'], 'place_id' => $x['place_id'] ?? null,
             'fare_initial_xof' => (int) $x['fare_xof'], 'fare_xof' => (int) $x['fare_xof'], 'fare_received_at' => null,
-            'pending' => null, 'extra_received' => false, 'paid_xof' => null, 'ticket' => null, 'deposited_at' => null];
+            'pending' => null, 'extra_received' => false, 'paid_xof' => null, 'ticket' => null, 'deposited_at' => null, 'picked_up_at' => null];
     }
 
     public static function of(Shipment $s): ?array
@@ -118,6 +118,39 @@ class Station
 
             return $s;
         });
+    }
+
+    /** L'expéditeur signale que le destinataire a récupéré le colis à la gare d'arrivée. */
+    public static function pickedUp(Shipment $s, User $by): Shipment
+    {
+        return DB::transaction(function () use ($s, $by) {
+            $s = ShipmentFlow::lock($s);
+            $x = self::of($s);
+            if (! $x || $s->status !== 'DELIVERED' || ! $x['deposited_at']) {
+                throw DomainError::conflict('not_deposited', 'Colis pas encore déposé en gare.');
+            }
+            if ($x['picked_up_at'] ?? null) {
+                throw DomainError::conflict('already_picked_up', 'Récupération déjà signalée.');
+            }
+            $x['picked_up_at'] = now()->toIso8601String();
+            self::put($s, $x);
+            ShipmentFlow::event($s, 'station_picked_up', null, null, 'sender', $by->id, 'Colis récupéré par le destinataire à '.$x['city']);
+            Platform::audit($by, 'station.picked_up', 'shipment', $s->public_id, role: '—');
+
+            return $s;
+        });
+    }
+
+    /** Gares déjà utilisées par l'expéditeur (ou son organisation), la plus récente d'abord, sans doublon. */
+    public static function favorites(string $ownerType, int $ownerId, int $limit = 8): array
+    {
+        return DeliveryRequest::where(['owner_type' => $ownerType, 'owner_id' => $ownerId])->whereNotNull('station')->latest('id')->limit(100)
+            ->get(['station', 'dropoff_label', 'dropoff_commune', 'dropoff_lat', 'dropoff_lng', 'dropoff_notes', 'created_at'])
+            ->unique(fn ($r) => mb_strtolower($r->station['company'].'|'.$r->dropoff_label))
+            ->take($limit)
+            ->map(fn ($r) => ['company' => $r->station['company'], 'city' => $r->station['city'], 'place_id' => $r->station['place_id'] ?? null,
+                'label' => $r->dropoff_label, 'commune' => $r->dropoff_commune, 'lat' => $r->dropoff_lat, 'lng' => $r->dropoff_lng, 'notes' => $r->dropoff_notes, 'last_used_at' => $r->created_at])
+            ->values()->all();
     }
 
     /** L'expéditeur accepte ou refuse le nouveau montant. */

@@ -80,6 +80,8 @@ Route::prefix('sender')->middleware('token:sender')->group(function () {
     Route::get('requests/{id}/messages', [Snd::class, 'messages'])->middleware('throttle:120,1,marketplace:s-messages');
     Route::post('requests/{id}/messages', [Snd::class, 'sendMessage'])->middleware('throttle:30,1,marketplace:s-messages-send');
     Route::get('requests/{id}/messages/{msg}/attachment', [Snd::class, 'messageAttachment']);
+    Route::post('requests/{id}/station-picked-up', [Snd::class, 'stationPickedUp'])->middleware('throttle:10,1,marketplace:s-station-picked');
+    Route::get('stations', [Snd::class, 'stations'])->middleware('throttle:60,1,marketplace:s-stations');
     Route::post('requests/{id}/station-fare/{decision}', [Snd::class, 'stationFare'])->whereIn('decision', ['accept', 'reject'])->middleware('throttle:20,1,marketplace:s-station-fare');
     Route::get('requests/{id}/proofs/{proof}', [Snd::class, 'proof']);
     Route::post('requests/{id}/review', [Snd::class, 'review'])->middleware('throttle:10,1,marketplace:s-review');

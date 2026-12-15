@@ -221,6 +221,22 @@ class SenderController extends Controller
         return response()->json(['data' => $this->detail($this->find($r, $id))]);
     }
 
+    /** Envoi en gare : le destinataire a récupéré le colis (signalé par l'expéditeur, sans SMS). */
+    public function stationPickedUp(Request $r, string $id)
+    {
+        Station::pickedUp($this->shipment($r, $id), $r->user());
+
+        return response()->json(['data' => $this->detail($this->find($r, $id))]);
+    }
+
+    /** Gares favorites : gares déjà utilisées, proposées en premier dans le formulaire. */
+    public function stations(Request $r)
+    {
+        [$t, $o] = $this->owner($r);
+
+        return response()->json(['data' => Station::favorites($t, $o)]);
+    }
+
     // ---------- C21 preuve ----------
     public function proof(Request $r, string $id, string $proof)
     {
@@ -350,12 +366,12 @@ class SenderController extends Controller
             'content' => ['category' => $q->content_category, 'category_label' => self::CATEGORIES[$q->content_category] ?? null, 'declared_value_xof' => $q->declared_value_xof],
             'delivery_code' => $q->delivery_code && (! $s || ! in_array($s->status, ['DELIVERED', 'CANCELLED', 'RETURNED'], true)) ? Crypt::decryptString($q->delivery_code) : null,
             'delivery_code_required' => (bool) $q->delivery_code,
-            'station' => $s && Station::of($s) ? Station::view(Station::of($s)) : ($q->station ? Station::view(['company' => $q->station['company'], 'city' => $q->station['city'], 'fare_initial_xof' => (int) $q->station['fare_xof'], 'fare_xof' => (int) $q->station['fare_xof'], 'pending' => null, 'paid_xof' => null, 'ticket' => null, 'deposited_at' => null, 'fare_received_at' => null]) : null),
+            'station' => $s && Station::of($s) ? Station::view(Station::of($s)) : ($q->station ? Station::view(['company' => $q->station['company'], 'city' => $q->station['city'], 'fare_initial_xof' => (int) $q->station['fare_xof'], 'fare_xof' => (int) $q->station['fare_xof'], 'pending' => null, 'paid_xof' => null, 'ticket' => null, 'deposited_at' => null, 'fare_received_at' => null, 'picked_up_at' => null]) : null),
             'after_sale' => $s ? $this->afterSale($s) : null,
             'shipment' => $s ? ['id' => $s->public_id, 'reference' => $s->reference, 'status' => $s->status, 'pickup_code' => in_array($s->status, ['ASSIGNED', 'EN_ROUTE_PICKUP', 'ARRIVED_PICKUP'], true) ? ($s->pickup_code ?: $s->reference) : null,
                 'payment_status' => $s->payment_status, 'delivered_at' => $s->delivered_at, 'due_at' => $s->due_at, 'attempts' => $s->attempts,
                 'events' => ShipmentEvent::where('shipment_id', $s->id)->orderBy('occurred_at')->get(['type', 'to_status', 'note', 'occurred_at'])->map(fn ($e) => ['type' => $e->type, 'to_status' => $e->to_status,
-                    'note' => in_array($e->type, ['fail_attempt', 'rescheduled', 'return_requested', 'cancelled', 'fare_requested', 'fare_adjusted', 'fare_refused'], true) ? $e->note : null, 'occurred_at' => $e->occurred_at])] : null,
+                    'note' => in_array($e->type, ['fail_attempt', 'rescheduled', 'return_requested', 'cancelled', 'fare_requested', 'fare_adjusted', 'fare_refused', 'station_picked_up'], true) ? $e->note : null, 'occurred_at' => $e->occurred_at])] : null,
             'created_at' => $q->created_at,
         ];
     }
