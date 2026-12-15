@@ -14,7 +14,7 @@ import '../router.dart';
 import 'requests.dart';
 import 'sender.dart';
 
-const payLabels = {'cash_pickup': 'Payer à la collecte', 'cash_delivery': 'Payer à la livraison'};
+const payLabels = {'cash_delivery': 'Payer à la livraison', 'cash_pickup': 'Payer à la collecte'};
 
 /// Colis d'un envoi groupé, saisi avant l'envoi : chaque colis garde son prix (depuis la collecte) et son mode de paiement.
 class GroupParcel {
@@ -23,7 +23,7 @@ class GroupParcel {
   String recipient = '', phone = '', description = '';
   bool code = false;
   int? price, min;
-  String payment = 'cash_pickup';
+  String payment = 'cash_delivery'; // par défaut : le destinataire paie à la livraison
 
   Map<String, dynamic> toJson() => {
     'dropoff_label': label,
@@ -210,7 +210,9 @@ class _GroupRequestScreenState extends State<GroupRequestScreen> {
         'vehicle_type': ?vehicle,
         'parcels': [for (final p in parcels) p.toJson()],
       }) as Map;
-      if (mounted) context.pushReplacement('/groupes/${(r['data'] as Map)['id']}');
+      // recherche affichée comme une livraison normale, sur la fiche du premier colis
+      final lead = (((r['data'] as Map)['parcels'] as List?) ?? const []).cast<Map>().where((p) => p['position'] == 1).firstOrNull;
+      if (mounted) context.pushReplacement(lead != null ? '/demandes/${lead['id']}' : '/groupes/${(r['data'] as Map)['id']}');
     } on ApiError catch (e) {
       if (mounted) {
         setState(() {
@@ -389,7 +391,6 @@ class _ParcelEditorState extends State<ParcelEditor> {
     if (!mounted) return;
     setState(() {
       p.min = m;
-      if (price.text.isEmpty && m != null) price.text = '$m';
     });
   }
 
@@ -458,7 +459,7 @@ class _ParcelEditorState extends State<ParcelEditor> {
           title: const Text('Code de remise'),
           subtitle: const Text('Le destinataire donne un code au livreur pour recevoir le colis.'),
         ),
-        const H('Prix de ce colis'),
+        const H('Proposez votre prix pour ce colis'),
         PriceBox(
           controller: price,
           error: e['price'],
@@ -543,6 +544,14 @@ class _GroupScreenState extends State<GroupScreen> {
   Future<void> load() async {
     try {
       final r = await context.session.api.get('/sender/groups/${widget.id}') as Map;
+      final data = r['data'] as Map;
+      // recherche en cours ou relance : même écran qu'une livraison normale (fiche du premier colis)
+      final lead = ((data['parcels'] as List?) ?? const []).cast<Map>().where((p) => p['position'] == 1).firstOrNull;
+      if (['searching', 'expired'].contains(data['status']) && lead != null && mounted) {
+        _poll?.cancel();
+        context.pushReplacement('/demandes/${lead['id']}');
+        return;
+      }
       if (mounted) {
         setState(() {
           d = r['data'] as Map;

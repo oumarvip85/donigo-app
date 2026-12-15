@@ -35,6 +35,8 @@ class StationShipmentTest extends TenantTestCase
 
         $this->bt($stok)->postJson('/api/v1/sender/requests', $this->station(['station_company' => '', 'station_fare_xof' => 50]))->assertStatus(422)
             ->assertJsonPath('error.fields.station_company.0', 'Nom de la compagnie de car obligatoire.')->assertJsonPath('error.fields.station_fare_xof.0', 'Montant minimum : 100 F CFA.');
+        $this->bt($stok)->postJson('/api/v1/sender/requests', $this->station(['recipient_name' => '']))->assertStatus(422)
+            ->assertJsonPath('error.fields.recipient_name.0', 'Nom du destinataire obligatoire pour une expédition en gare.');
         $id = $this->bt($stok)->postJson('/api/v1/sender/requests', $this->station())->assertCreated()
             ->assertJsonPath('data.payment_mode', 'cash_pickup')->assertJsonPath('data.delivery_code_required', false)
             ->assertJsonPath('data.station.company', 'Compagnie test')->assertJsonPath('data.station.fare_xof', 3000)->json('data.id');

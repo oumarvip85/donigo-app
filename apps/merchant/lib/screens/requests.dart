@@ -544,6 +544,7 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
     c['pickup_phone']!.text = '${u['phone'] ?? '+225'}';
     c['recipient_phone']!.addListener(_phoneChanged);
     c['parcel_description']!.addListener(_refresh);
+    c['recipient_name']!.addListener(_refresh);
     c['price']!.addListener(_refresh);
     c['station_fare']!.addListener(_refresh);
     load();
@@ -567,7 +568,7 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
   int get _price => int.tryParse(c['price']!.text.replaceAll(RegExp(r'\D'), '')) ?? 0;
 
   /// Étape 2 : téléphone (10 chiffres) et nature du colis renseignés.
-  bool get step1Ok => _phoneDigits == 10 && c['parcel_description']!.text.trim().isNotEmpty;
+  bool get step1Ok => _phoneDigits == 10 && c['parcel_description']!.text.trim().isNotEmpty && (!gare || c['recipient_name']!.text.trim().isNotEmpty);
 
   /// Étape 3 : prix au moins égal au minimum, paiement choisi, date si programmée.
   bool get step2Ok => _price > 0 && _price >= minPrice && pay.isNotEmpty && (!later || when != null) && (!gare || _fare >= 100);
@@ -892,6 +893,7 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
       }
     } else if (step == 1) {
       final e = <String, String>{};
+      if (gare && c['recipient_name']!.text.trim().isEmpty) e['recipient_name'] = 'Nom du destinataire obligatoire : il le donne à la gare pour retirer le colis.';
       if (c['recipient_phone']!.text.replaceAll(RegExp(r'\D'), '').length != 10) e['recipient_phone'] = 'Saisissez les 10 chiffres du numéro.';
       if (c['parcel_description']!.text.trim().isEmpty) e['parcel_description'] = 'Indiquez la nature du colis.';
       if (e.isNotEmpty) return setState(() => fields = e);
@@ -1009,7 +1011,7 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
                   ),
                 ),
                 const SizedBox(height: 12),
-                Field(sender ? 'Nom (remis au livreur par)' : 'Nom du destinataire (facultatif)', controller: n, required: sender),
+                Field(sender ? 'Nom (remis au livreur par)' : (gare ? 'Nom du destinataire' : 'Nom du destinataire (facultatif)'), controller: n, required: sender || gare),
                 Field(
                   sender ? 'Téléphone' : 'Téléphone du destinataire',
                   controller: t,
@@ -1033,7 +1035,7 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
               FilledButton(
                 onPressed: () {
                   final digits = t.text.replaceAll(RegExp(r'\D'), '');
-                  if (sender && n.text.trim().isEmpty) return setD(() => e = 'Indiquez le nom.');
+                  if ((sender || gare) && n.text.trim().isEmpty) return setD(() => e = 'Indiquez le nom.');
                   if (sender ? digits.length < 10 : digits.length != 10) return setD(() => e = 'Numéro à 10 chiffres.');
                   if (parcel && d.text.trim().isEmpty) return setD(() => e = 'Indiquez la nature du colis.');
                   Navigator.pop(x, true);
@@ -1342,7 +1344,14 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
   List<Widget> _step1() => [
     ..._recap(),
     _section(gare ? 'Destinataire dans la ville de ${c['station_city']!.text.trim()}' : 'Destinataire'),
-    Field('Nom du destinataire (facultatif)', controller: c['recipient_name'], hint: 'Ex. Konan Koffi', error: fields['recipient_name']),
+    Field(
+      gare ? 'Nom du destinataire' : 'Nom du destinataire (facultatif)',
+      key: const Key('recipient_name'),
+      controller: c['recipient_name'],
+      required: gare,
+      hint: 'Ex. Konan Koffi',
+      error: fields['recipient_name'],
+    ),
     Field(
       'Téléphone du destinataire',
       controller: c['recipient_phone'],
@@ -1679,6 +1688,13 @@ class _RequestScreenState extends State<RequestScreen> {
       final api = context.session.api;
       final r = await api.get('/sender/requests/${widget.id}') as Map;
       geo ??= await GeoConfig.load(api);
+      final was = d?['status'], now = (r['data'] as Map)['status'], grp = (r['data'] as Map)['group'] as Map?;
+      if (was == 'searching' && now == 'matched' && grp != null && mounted) {
+        // envoi groupé attribué : suivi de tous les colis
+        _poll?.cancel();
+        context.pushReplacement('/groupes/${grp['id']}');
+        return;
+      }
       if (mounted)
         setState(() {
           d = r['data'] as Map;
@@ -1810,6 +1826,7 @@ class _RequestScreenState extends State<RequestScreen> {
     final frac = start == null || end == null || !end.isAfter(start) ? null : (DateTime.now().difference(start).inSeconds / end.difference(start).inSeconds).clamp(0.03, 1.0);
     final dist = from != null && to != null ? crowMeters(from, to) : null;
     final n = (search?['couriers_contacted'] as num?)?.toInt() ?? 0;
+    final grp = d['group'] as Map?;
     return Scaffold(
       body: Stack(
         children: [
@@ -1953,19 +1970,39 @@ class _RequestScreenState extends State<RequestScreen> {
                               ],
                             ),
                             const SizedBox(height: 10),
-                            Row(
-                              children: [
-                                const Icon(Icons.person_pin_outlined, size: 20, color: C.muted),
-                                const SizedBox(width: 10),
-                                Expanded(child: Text('Livraison : ${d['dropoff']['label']}', maxLines: 1, overflow: TextOverflow.ellipsis)),
-                              ],
-                            ),
+                            if (grp?['searching'] == true)
+                              for (final x in ((grp!['dropoffs'] as List?) ?? const []).cast<Map>())
+                                Padding(
+                                  padding: const EdgeInsets.only(bottom: 6),
+                                  child: Row(
+                                    children: [
+                                      const Icon(Icons.person_pin_outlined, size: 20, color: C.muted),
+                                      const SizedBox(width: 10),
+                                      Expanded(child: Text('${x['label']}', maxLines: 1, overflow: TextOverflow.ellipsis)),
+                                      Text(' · ${Fmt.xof(x['price_xof'])}', style: const TextStyle(color: C.muted, fontSize: 13)),
+                                    ],
+                                  ),
+                                )
+                            else
+                              Row(
+                                children: [
+                                  const Icon(Icons.person_pin_outlined, size: 20, color: C.muted),
+                                  const SizedBox(width: 10),
+                                  Expanded(child: Text('Livraison : ${d['dropoff']['label']}', maxLines: 1, overflow: TextOverflow.ellipsis)),
+                                ],
+                              ),
                           ],
                         ),
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        [if (dist != null) 'Distance : ~${_dist(dist)} à vol d’oiseau', if (end != null) 'fin de la recherche à ${Fmt.time(search?['expires_at'])}'].join(' · '),
+                        [
+                          if (grp?['searching'] == true) 'Envoi groupé : ${grp!['parcels']} colis, un seul livreur',
+                          if (((grp?['cash_pickup_xof'] ?? 0) as num) > 0) 'à la collecte ${Fmt.xof(grp!['cash_pickup_xof'])}',
+                          if (((grp?['cash_delivery_xof'] ?? 0) as num) > 0) 'à la livraison ${Fmt.xof(grp!['cash_delivery_xof'])}',
+                          if (dist != null && grp?['searching'] != true) 'Distance : ~${_dist(dist)} à vol d’oiseau',
+                          if (end != null) 'fin de la recherche à ${Fmt.time(search?['expires_at'])}',
+                        ].join(' · '),
                         style: const TextStyle(color: C.muted, fontSize: 13),
                       ),
                       if (d['mode'] == 'scheduled')

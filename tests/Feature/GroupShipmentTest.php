@@ -168,4 +168,23 @@ class GroupShipmentTest extends TenantTestCase
         $this->bt(null);
         $this->as($this->owner)->getJson('/api/v1/platform/settings')->assertJsonPath('sections.marketplace.value.group_max_stops', 2);
     }
+
+    /** Recherche d'un envoi groupé affichée comme une demande normale : la fiche du premier colis porte le total, la hausse et l'annulation. */
+    public function test_group_search_through_lead_request(): void
+    {
+        [$stok] = $this->sender();
+        $this->network();
+        $this->settings();
+        [, $ctok] = $this->independent('Kouadio', 5.3610, -3.9905);
+        $g = $this->bt($stok)->postJson('/api/v1/sender/groups', $this->group())->assertCreated()->json('data');
+        $lead = collect($g['parcels'])->firstWhere('position', 1)['id'];
+        $this->bt($stok)->getJson("/api/v1/sender/requests/$lead")->assertOk()->assertJsonPath('data.status', 'searching')
+            ->assertJsonPath('data.proposed_price_xof', 5000)->assertJsonPath('data.group.searching', true)->assertJsonPath('data.group.parcels', 3)
+            ->assertJsonPath('data.group.cash_pickup_xof', 2000)->assertJsonPath('data.group.cash_delivery_xof', 3000)->assertJsonCount(3, 'data.group.dropoffs');
+        $this->bt($ctok)->getJson('/api/v1/courier/offers')->assertJsonPath('data.0.price_xof', 5000);
+        $this->bt($stok)->postJson("/api/v1/sender/requests/$lead/raise", ['price_xof' => 6000])->assertOk()->assertJsonPath('data.proposed_price_xof', 6000);
+        $this->bt($stok)->getJson("/api/v1/sender/groups/{$g['id']}")->assertJsonPath('data.total_xof', 6000);
+        $this->bt($stok)->postJson("/api/v1/sender/requests/$lead/cancel", ['reason' => 'Test'])->assertOk()->assertJsonPath('data.status', 'cancelled');
+        $this->bt($stok)->getJson("/api/v1/sender/groups/{$g['id']}")->assertJsonPath('data.status', 'cancelled');
+    }
 }

@@ -89,7 +89,7 @@ class SenderController extends Controller
             'pickup_label' => 'required|string|max:255', 'pickup_commune' => 'required|string|max:80', 'pickup_lat' => 'nullable|numeric|between:4.2,10.8', 'pickup_lng' => 'nullable|numeric|between:-8.7,-2.4|required_with:pickup_lat',
             'pickup_contact' => 'required|string|max:120', 'pickup_phone' => ['required', self::PHONE], 'pickup_notes' => 'nullable|string|max:500',
             'dropoff_label' => 'required|string|max:255', 'dropoff_commune' => 'required|string|max:80', 'dropoff_lat' => 'nullable|numeric|between:4.2,10.8', 'dropoff_lng' => 'nullable|numeric|between:-8.7,-2.4|required_with:dropoff_lat',
-            'recipient_name' => 'nullable|string|max:120', 'vehicle_type' => ['nullable', Rule::in(Vehicles::codes(true))], 'recipient_phone' => ['required', self::PHONE], 'dropoff_notes' => 'nullable|string|max:500',
+            'recipient_name' => 'required_if:kind,station|nullable|string|max:120', 'vehicle_type' => ['nullable', Rule::in(Vehicles::codes(true))], 'recipient_phone' => ['required', self::PHONE], 'dropoff_notes' => 'nullable|string|max:500',
             'parcel_size' => 'nullable|in:small,medium,large', 'parcel_description' => 'required|string|max:200', 'weight_g' => 'nullable|integer|min:1|max:200000', 'fragile' => 'boolean',
             'content_category' => 'nullable|in:'.implode(',', array_keys(self::CATEGORIES)), 'declared_value_xof' => 'nullable|integer|min:0|max:100000000', 'require_delivery_code' => 'boolean',
             'proposed_price_xof' => 'required|integer|min:1|max:10000000', 'payment_mode' => 'required|in:cash_pickup,cash_delivery,prepaid',
@@ -97,7 +97,7 @@ class SenderController extends Controller
             // envoi en gare routière : compagnie (recherche Google Maps ou saisie), ville de destination, frais de car remis au livreur
             'kind' => 'nullable|in:standard,station', 'station_company' => 'required_if:kind,station|nullable|string|min:2|max:120', 'station_city' => 'required_if:kind,station|nullable|string|min:2|max:80',
             'station_place_id' => 'nullable|string|max:300', 'station_fare_xof' => 'required_if:kind,station|nullable|integer|min:100|max:1000000',
-        ], ['station_company.required_if' => 'Nom de la compagnie de car obligatoire.', 'station_city.required_if' => 'Ville de destination obligatoire.',
+        ], ['recipient_name.required_if' => 'Nom du destinataire obligatoire pour une expédition en gare.', 'station_company.required_if' => 'Nom de la compagnie de car obligatoire.', 'station_city.required_if' => 'Ville de destination obligatoire.',
             'station_fare_xof.required_if' => 'Montant à remettre pour la compagnie obligatoire.', 'station_fare_xof.min' => 'Montant minimum : 100 F CFA.','pickup_phone.regex' => 'Format attendu : +225 suivi de 10 chiffres.', 'recipient_phone.regex' => 'Format attendu : +225 suivi de 10 chiffres.']
             + array_fill_keys(['pickup_lat.between', 'pickup_lng.between', 'dropoff_lat.between', 'dropoff_lng.between'], 'Adresse hors de Côte d\'Ivoire : le service n\'est disponible qu\'en Côte d\'Ivoire.'));
         foreach (['pickup_phone', 'recipient_phone'] as $k) {
@@ -267,9 +267,21 @@ class SenderController extends Controller
         return response()->json(['data' => $this->detail($req)]);
     }
 
+    /** Premier colis d'un envoi groupé encore en recherche (ou expiré) : il porte la recherche de tout le groupe. */
+    private function searchingGroup(DeliveryRequest $q): ?RequestGroup
+    {
+        return $q->group_id && (int) $q->group_position === 1 && in_array($q->status, ['searching', 'expired'], true) ? RequestGroup::find($q->group_id) : null;
+    }
+
     public function raise(Request $r, string $id)
     {
         $d = $r->validate(['price_xof' => 'required|integer|min:1|max:10000000']);
+        $q = $this->find($r, $id);
+        if ($g = $this->searchingGroup($q)) { // envoi groupé : nouveau total réparti sur les colis
+            Groups::raise($g, $d['price_xof'], $r->user());
+
+            return response()->json(['data' => $this->detail($q->fresh())]);
+        }
 
         return response()->json(['data' => $this->detail(Marketplace::raise($this->find($r, $id), $d['price_xof'], $r->user()))]);
     }
@@ -295,8 +307,14 @@ class SenderController extends Controller
         // motif facultatif : sans motif, la raison enregistrée l'indique simplement
         $d = $r->validate(['reason' => 'nullable|string|max:500']);
         $reason = trim((string) ($d['reason'] ?? '')) ?: 'Annulée par l\'expéditeur (sans motif)';
+        $q = $this->find($r, $id);
+        if ($g = $this->searchingGroup($q)) { // envoi groupé en recherche : tous les colis sont annulés
+            Groups::cancel($g, $r->user(), $reason);
 
-        return response()->json(['data' => $this->detail(Marketplace::cancel($this->find($r, $id), $r->user(), $reason))]);
+            return response()->json(['data' => $this->detail($q->fresh())]);
+        }
+
+        return response()->json(['data' => $this->detail(Marketplace::cancel($q, $r->user(), $reason))]);
     }
 
     private function shipment(Request $r, string $id): Shipment
@@ -484,6 +502,9 @@ class SenderController extends Controller
                 'distance_to_pickup_m' => $pos && $q->pickup_lat !== null && in_array($s->status, ['ASSIGNED', 'EN_ROUTE_PICKUP'], true) ? Dispatch::haversine((float) $pos->lat, (float) $pos->lng, (float) $q->pickup_lat, (float) $q->pickup_lng) : null];
         }
 
+        $grp = $this->searchingGroup($q);
+        $grpMembers = $grp ? DeliveryRequest::where('group_id', $q->group_id)->where('status', $q->status)->get() : collect();
+
         return [
             'id' => $q->public_id, 'reference' => $q->reference, 'status' => $q->status, 'mode' => $q->mode, 'scheduled_at' => $q->scheduled_at, 'version' => $q->version,
             'pickup' => ['label' => $q->pickup_label, 'commune' => $q->pickup_commune, 'contact' => $q->pickup_contact, 'phone' => $q->pickup_phone, 'notes' => $q->pickup_notes, 'lat' => $q->pickup_lat, 'lng' => $q->pickup_lng],
@@ -491,22 +512,34 @@ class SenderController extends Controller
                 'lat' => $q->dropoff_lat !== null ? (float) $q->dropoff_lat : null, 'lng' => $q->dropoff_lng !== null ? (float) $q->dropoff_lng : null],
             'vehicle_type' => $q->vehicle_type, 'vehicle_label' => Vehicles::label($q->vehicle_type),
             'parcel' => ['size' => $q->parcel_size, 'description' => $q->parcel_description, 'weight_g' => $q->weight_g, 'fragile' => $q->fragile],
-            'proposed_price_xof' => $q->proposed_price_xof, 'agreed_price_xof' => $q->agreed_price_xof, 'payment_mode' => $q->payment_mode,
+            'proposed_price_xof' => $grp ? (int) $grpMembers->sum('proposed_price_xof') : $q->proposed_price_xof, 'agreed_price_xof' => $q->agreed_price_xof, 'payment_mode' => $q->payment_mode,
             'search' => $q->status === 'searching' ? ['wave' => $q->wave, 'couriers_contacted' => $offers->count(), 'declined' => $offers->where('status', 'declined')->count(), 'expires_at' => $q->expires_at, 'started_at' => $q->created_at] : null,
-            'counters' => $counters, 'price_locked' => count($counters) > 0, 'price_step_xof' => 100, 'min_price_xof' => Marketplace::currentMin($q) ?: null,
+            'counters' => $counters, 'price_locked' => count($counters) > 0, 'price_step_xof' => 100, 'min_price_xof' => ($grp ? (int) $grpMembers->sum(fn ($x) => Marketplace::currentMin($x)) : Marketplace::currentMin($q)) ?: null,
             'trip_distance_m' => $q->trip_distance_m, 'trip_distance_source' => $q->trip_distance_source, 'courier' => $courier, 'cancel_reason' => $q->cancel_reason,
             'content' => ['category' => $q->content_category, 'category_label' => self::CATEGORIES[$q->content_category] ?? null, 'declared_value_xof' => $q->declared_value_xof],
             'delivery_code' => $q->delivery_code && (! $s || ! in_array($s->status, ['DELIVERED', 'CANCELLED', 'RETURNED'], true)) ? Crypt::decryptString($q->delivery_code) : null,
             'delivery_code_required' => (bool) $q->delivery_code,
             'station' => $s && Station::of($s) ? Station::view(Station::of($s)) : ($q->station ? Station::view(['company' => $q->station['company'], 'city' => $q->station['city'], 'fare_initial_xof' => (int) $q->station['fare_xof'], 'fare_xof' => (int) $q->station['fare_xof'], 'pending' => null, 'paid_xof' => null, 'ticket' => null, 'deposited_at' => null, 'fare_received_at' => null, 'picked_up_at' => null]) : null),
             'after_sale' => $s ? $this->afterSale($s) : null,
-            'group' => $q->group_id ? (fn ($g) => ['id' => $g->public_id, 'reference' => $g->reference, 'position' => $q->group_position, 'count' => DeliveryRequest::where('group_id', $g->id)->count()])(RequestGroup::find($q->group_id)) : null,
+            'group' => $q->group_id ? (fn ($g) => ['id' => $g->public_id, 'reference' => $g->reference, 'position' => $q->group_position, 'count' => DeliveryRequest::where('group_id', $g->id)->count()] + $this->groupSearch($q))(RequestGroup::find($q->group_id)) : null,
             'shipment' => $s ? ['id' => $s->public_id, 'reference' => $s->reference, 'status' => $s->status, 'pickup_code' => in_array($s->status, ['ASSIGNED', 'EN_ROUTE_PICKUP', 'ARRIVED_PICKUP'], true) ? ($s->pickup_code ?: $s->reference) : null,
                 'payment_status' => $s->payment_status, 'delivered_at' => $s->delivered_at, 'due_at' => $s->due_at, 'attempts' => $s->attempts,
                 'events' => ShipmentEvent::where('shipment_id', $s->id)->orderBy('occurred_at')->get(['type', 'to_status', 'note', 'occurred_at'])->map(fn ($e) => ['type' => $e->type, 'to_status' => $e->to_status,
                     'note' => in_array($e->type, ['fail_attempt', 'rescheduled', 'return_requested', 'cancelled', 'fare_requested', 'fare_adjusted', 'fare_refused', 'station_picked_up', 'return_price_proposed', 'return_price_accepted', 'return_price_refused'], true) ? $e->note : null, 'occurred_at' => $e->occurred_at])] : null,
             'created_at' => $q->created_at,
         ];
+    }
+
+    /** Recherche d'un envoi groupé affichée sur son premier colis : colis concernés, adresses et montants par mode de paiement. */
+    private function groupSearch(DeliveryRequest $q): array
+    {
+        if (! $this->searchingGroup($q)) {
+            return [];
+        }
+        $m = DeliveryRequest::where('group_id', $q->group_id)->where('status', $q->status)->orderBy('group_position')->get();
+
+        return ['searching' => true, 'parcels' => $m->count(), 'dropoffs' => $m->map(fn ($x) => ['label' => $x->dropoff_label, 'commune' => $x->dropoff_commune, 'price_xof' => (int) $x->proposed_price_xof, 'payment_mode' => $x->payment_mode])->values(),
+            'cash_pickup_xof' => (int) $m->where('payment_mode', 'cash_pickup')->sum('proposed_price_xof'), 'cash_delivery_xof' => (int) $m->where('payment_mode', 'cash_delivery')->sum('proposed_price_xof')];
     }
 
     /** Preuves, évaluation, reçu, messagerie, réclamation et décision après échec : tout ce que l'expéditeur peut voir ou faire une fois la course attribuée. */

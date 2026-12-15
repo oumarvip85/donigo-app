@@ -9,6 +9,7 @@ import 'package:donigo_pro/screens/groups.dart';
 import 'package:donigo_pro/screens/requests.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
@@ -119,17 +120,19 @@ void main() {
     await t.pump();
     expect(find.textContaining('Minimum pour ce trajet :'), findsNWidgets(2));
     await t.enterText(find.descendant(of: find.byType(PriceBox), matching: find.byType(EditableText)), '1200');
-    await t.scrollUntilVisible(find.byKey(const Key('pay-cash_delivery')), 200, scrollable: find.byType(Scrollable).first);
-    t.widget<Choice>(find.byKey(const Key('pay-cash_delivery'))).onTap();
+    expect(find.text('Proposez votre prix pour ce colis'), findsOneWidget);
+    await t.scrollUntilVisible(find.byKey(const Key('pay-cash_pickup')), 200, scrollable: find.byType(Scrollable).first);
+    expect(t.widget<Choice>(find.byKey(const Key('pay-cash_delivery'))).selected, isTrue); // par défaut : paiement à la livraison
+    t.widget<Choice>(find.byKey(const Key('pay-cash_pickup'))).onTap();
     await t.pump();
     await t.tap(find.byKey(const Key('parcel-save')));
     await t.pumpAndSettle();
     expect(out!.price, 1200);
-    expect(out!.payment, 'cash_delivery');
+    expect(out!.payment, 'cash_pickup');
     expect(out!.phone, '0700000000');
   });
 
-  testWidgets('suivi du groupe : contre-offre sur le total, code de collecte, ordre des arrêts, annulation', (t) async {
+  testWidgets('suivi du groupe : code de collecte, ordre des arrêts, annulation', (t) async {
     final posts = <String>[];
     Map g(String status) => {
       'id': 'G1',
@@ -183,7 +186,7 @@ void main() {
         },
       ],
     };
-    var status = 'searching';
+    var status = 'matched';
     await boot(t, const GroupScreen(id: 'G1'), (r) async {
       if (r.method == 'POST') {
         posts.add(r.url.path.split('/groups/G1').last);
@@ -192,12 +195,6 @@ void main() {
       }
       return g(status);
     }, 'g3');
-    expect(find.text('Recherche d’un livreur'), findsNWidgets(3));
-    expect(find.textContaining('4 livreur(s) contacté(s)'), findsOneWidget);
-    expect(find.textContaining(RegExp(r'^3.500 F CFA$')), findsOneWidget);
-    await t.tap(find.textContaining('Accepter').first);
-    await t.pump(const Duration(milliseconds: 300));
-    expect(posts, ['/counters/9/accept']);
     expect(find.text('482913'), findsOneWidget);
     expect(find.text('Colis dans l’ordre de livraison'), findsOneWidget);
     expect(find.text('Code de remise : 111222'), findsOneWidget);
@@ -232,5 +229,88 @@ void main() {
     await t.tap(find.byKey(const Key('return-later')));
     await t.pumpAndSettle();
     expect(mode, 'later');
+  });
+
+  testWidgets('recherche d’un envoi groupé : même écran qu’une livraison normale, adresses et total', (t) async {
+    t.view.physicalSize = const Size(1080, 2340);
+    t.view.devicePixelRatio = 2.75;
+    addTearDown(t.view.reset);
+    FlutterSecureStorage.setMockInitialValues({});
+    final api = Api(
+      base: 'http://api.test',
+      client: MockClient((r) async {
+        final p = r.url.path;
+        Object data = {};
+        if (p.endsWith('/sender/groups/G1')) {
+          data = {
+            'id': 'G1',
+            'status': 'searching',
+            'parcels': [
+              {'id': 'R2', 'position': 2},
+              {'id': 'R1', 'position': 1},
+            ],
+          };
+        }
+        if (p.endsWith('/sender/requests/R1')) {
+          data = {
+            'id': 'R1',
+            'reference': 'DEM-1',
+            'status': 'searching',
+            'mode': 'now',
+            'pickup': {'label': 'Riviera', 'lat': 5.36, 'lng': -3.99},
+            'dropoff': {'label': 'Yopougon', 'lat': 5.33, 'lng': -4.07},
+            'proposed_price_xof': 2500,
+            'min_price_xof': 2000,
+            'price_step_xof': 100,
+            'search': {'couriers_contacted': 2, 'declined': 0, 'started_at': '2026-12-15T10:00:00Z', 'expires_at': '2026-12-15T10:10:00Z'},
+            'counters': [],
+            'group': {
+              'id': 'G1',
+              'reference': 'GRP-1',
+              'position': 1,
+              'count': 2,
+              'searching': true,
+              'parcels': 2,
+              'cash_pickup_xof': 0,
+              'cash_delivery_xof': 2500,
+              'dropoffs': [
+                {'label': 'Yopougon Maroc', 'price_xof': 1500},
+                {'label': 'Adjamé Roxy', 'price_xof': 1000},
+              ],
+            },
+          };
+        }
+        if (p.endsWith('/geo/config')) data = {'available': false};
+        return http.Response(jsonEncode({'data': data}), 200, headers: {'content-type': 'application/json'});
+      }),
+    );
+    final router = GoRouter(
+      initialLocation: '/groupes/G1',
+      routes: [
+        GoRoute(
+          path: '/groupes/:id',
+          builder: (c, st) => GroupScreen(id: st.pathParameters['id']!),
+        ),
+        GoRoute(
+          path: '/demandes/:id',
+          builder: (c, st) => RequestScreen(id: st.pathParameters['id']!),
+        ),
+      ],
+    );
+    await t.pumpWidget(
+      SessionScope(
+        session: Session(api, storage: SessionStore('g5')),
+        child: MaterialApp.router(routerConfig: router),
+      ),
+    );
+    for (var i = 0; i < 10; i++) {
+      await t.pump(const Duration(milliseconds: 50));
+    }
+    expect(find.text('Recherche en cours…'), findsOneWidget);
+    expect(find.text('Yopougon Maroc'), findsOneWidget);
+    expect(find.text('Adjamé Roxy'), findsOneWidget);
+    expect(find.textContaining('Envoi groupé : 2 colis, un seul livreur'), findsOneWidget);
+    expect(find.text('Votre offre'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
   });
 }
