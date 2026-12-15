@@ -161,6 +161,18 @@ void main() {
     expect(find.text('Expédition du colis en gare'), findsOneWidget);
     expect(find.text('Dépôt à la gare UTB · vers Bouaké'), findsOneWidget);
     expect(find.textContaining('frais de car'), findsOneWidget);
+    // carte de détails entière, au-dessus du bouton, même sur un petit écran (l'animation se réduit)
+    for (final size in const [Size(1080, 2340), Size(720, 1280)]) {
+      t.view.physicalSize = size;
+      t.view.devicePixelRatio = size.width / 360;
+      await t.pump(const Duration(milliseconds: 100));
+      final note = t.getRect(find.textContaining('frais de car'));
+      expect(t.getRect(find.textContaining('Collecte')).top, greaterThan(t.getRect(find.textContaining('Vous recevez')).bottom));
+      expect(note.bottom, lessThan(t.getRect(find.text('Proposer un autre prix')).top));
+      expect(t.takeException(), isNull);
+      // écran courant (360 × 780) : tout tient sans défiler, boutons compris
+      if (size.height == 2340) expect(t.getRect(find.text('Accepter')).bottom, lessThanOrEqualTo(780));
+    }
     await t.pumpWidget(const SizedBox());
   });
 }

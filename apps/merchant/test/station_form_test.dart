@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:donigo_pro/core/api.dart';
+import 'package:donigo_pro/core/geo.dart';
 import 'package:donigo_pro/core/session.dart';
 import 'package:donigo_pro/core/session_store.dart';
 import 'package:donigo_pro/core/ui.dart';
@@ -81,6 +82,14 @@ void main() {
     expect(find.text('Gare de la compagnie de car'), findsOneWidget);
     expect(find.text('Destinataire enregistré'), findsNothing);
     expect(t.widget<Field>(find.byKey(const Key('station_company'))).controller!.text, 'Compagnie test');
+    // nouvelle gare recherchée : la compagnie suit la nouvelle gare
+    final st = t.state(find.byType(NewRequestScreen)) as dynamic;
+    st.setState(() => st.setDropoff(Place(title: 'Gare CA-Transt', subtitle: 'Yopougon', commune: 'Yopougon', lat: 5.33, lng: -4.07)));
+    await t.pump();
+    expect(t.widget<Field>(find.byKey(const Key('station_company'))).controller!.text, 'Gare CA-Transt');
+    st.setState(() => st.setDropoff(Place(title: 'Gare SBTA', subtitle: 'Adjamé', commune: 'Adjamé', lat: 5.35, lng: -4.02)));
+    await t.pump();
+    expect(t.widget<Field>(find.byKey(const Key('station_company'))).controller!.text, 'Gare SBTA');
 
     // compagnie vidée : blocage page 1
     await t.enterText(find.descendant(of: find.byKey(const Key('station_company')), matching: find.byType(TextFormField)), '');

@@ -738,8 +738,12 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
     if ((p.notes ?? '').isNotEmpty) c['dropoff_notes']!.text = p.notes!;
     dLat = p.hasPoint ? p.lat : null;
     dLng = p.hasPoint ? p.lng : null;
-    // gare trouvée sur Google Maps : nom de la compagnie prérempli (modifiable)
-    if (gare && c['station_company']!.text.trim().isEmpty && !p.gps) c['station_company']!.text = p.title;
+    // gare trouvée sur Google Maps : nom de la compagnie rempli (modifiable), remplacé à chaque nouvelle gare choisie
+    if (gare && !p.gps && p.title.trim().isNotEmpty) {
+      c['station_company']!.text = p.title;
+      stationPlace = null;
+      fields = {...fields}..remove('station_company');
+    }
   }
 
   /// Gare favorite : lieu, compagnie et ville repris d'un envoi précédent.

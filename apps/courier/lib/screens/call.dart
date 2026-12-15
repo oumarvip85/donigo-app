@@ -174,40 +174,48 @@ class _IncomingOfferScreenState extends State<IncomingOfferScreen> with SingleTi
                   ? const Center(child: CircularProgressIndicator(color: Colors.white))
                   : o == null
                   ? _gone()
-                  : Column(
-                      children: [
-                        Align(
-                          alignment: Alignment.topRight,
-                          child: IconButton(
-                            tooltip: 'Fermer',
-                            onPressed: _close,
-                            icon: const Icon(Icons.close, color: Colors.white),
-                          ),
-                        ),
-                        Text(
-                          o['group'] != null
-                              ? 'Envoi groupé : ${(o['group'] as Map)['count']} livraisons'
-                              : isStation(o)
-                              ? '$stationTitle${o['mode'] == 'scheduled' ? ' (réservation)' : ''}'
-                              : (o['mode'] == 'scheduled' ? 'Réservation proposée' : 'Nouvelle demande'),
-                          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
-                        ),
-                        if (isStation(o))
-                          Text(
-                            stationDest(o),
-                            key: const Key('call-station'),
-                            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
-                          ),
-                        const SizedBox(height: 4),
-                        Text(Fmt.xof(o['price_xof']), style: const TextStyle(fontSize: 38, fontWeight: FontWeight.w800)),
-                        Text('Vous recevez ${Fmt.xof(o['net_xof'])}', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
-                        const SizedBox(height: 22),
-                        _ripple(),
-                        const SizedBox(height: 22),
-                        // détails : défilables si l'écran est petit (expédition en gare, envoi groupé)
-                        Flexible(
-                          child: SingleChildScrollView(
-                            child: Padding(
+                  // carte de détails toujours entière : l'animation se réduit d'abord ; sur un très petit écran, tout l'écran défile
+                  : LayoutBuilder(
+                      builder: (context, box) {
+                        final small = box.maxHeight < 720; // très petit écran : défilement plutôt qu'une carte coupée
+                        final col = Column(
+                          children: [
+                            Align(
+                              alignment: Alignment.topRight,
+                              child: IconButton(
+                                tooltip: 'Fermer',
+                                onPressed: _close,
+                                icon: const Icon(Icons.close, color: Colors.white),
+                              ),
+                            ),
+                            Text(
+                              o['group'] != null
+                                  ? 'Envoi groupé : ${(o['group'] as Map)['count']} livraisons'
+                                  : isStation(o)
+                                  ? '$stationTitle${o['mode'] == 'scheduled' ? ' (réservation)' : ''}'
+                                  : (o['mode'] == 'scheduled' ? 'Réservation proposée' : 'Nouvelle demande'),
+                              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+                            ),
+                            if (isStation(o))
+                              Text(
+                                stationDest(o),
+                                key: const Key('call-station'),
+                                style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+                              ),
+                            const SizedBox(height: 4),
+                            Text(Fmt.xof(o['price_xof']), style: const TextStyle(fontSize: 38, fontWeight: FontWeight.w800)),
+                            Text('Vous recevez ${Fmt.xof(o['net_xof'])}', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+                            // animation masquée sur petit écran : la carte de détails reste entière
+                            if (small)
+                              const SizedBox(height: 16)
+                            else
+                              Flexible(
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Padding(padding: const EdgeInsets.symmetric(vertical: 22), child: _ripple()),
+                                ),
+                              ),
+                            Padding(
                               padding: const EdgeInsets.symmetric(horizontal: 20),
                               child: Container(
                                 padding: const EdgeInsets.all(16),
@@ -235,22 +243,30 @@ class _IncomingOfferScreenState extends State<IncomingOfferScreen> with SingleTi
                                 ),
                               ),
                             ),
-                          ),
-                        ),
-                        const SizedBox(height: 18),
-                        _counterButton(),
-                        const Spacer(),
-                        Text('Répondez dans ${left ~/ 60}:${(left % 60).toString().padLeft(2, '0')}', style: const TextStyle(fontSize: 15)),
-                        const SizedBox(height: 18),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                          children: [
-                            _round(Icons.call_end, 'Refuser', C.error, busy ? null : () => _answer('decline')),
-                            _round(Icons.check, 'Accepter', C.success, busy ? null : () => _answer('accept')),
+                            const SizedBox(height: 12),
+                            _counterButton(),
+                            const Spacer(),
+                            Text('Répondez dans ${left ~/ 60}:${(left % 60).toString().padLeft(2, '0')}', style: const TextStyle(fontSize: 15)),
+                            const SizedBox(height: 18),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                              children: [
+                                _round(Icons.call_end, 'Refuser', C.error, busy ? null : () => _answer('decline')),
+                                _round(Icons.check, 'Accepter', C.success, busy ? null : () => _answer('accept')),
+                              ],
+                            ),
+                            const SizedBox(height: 28),
                           ],
-                        ),
-                        const SizedBox(height: 28),
-                      ],
+                        );
+                        return small
+                            ? SingleChildScrollView(
+                                child: ConstrainedBox(
+                                  constraints: BoxConstraints(minHeight: box.maxHeight),
+                                  child: IntrinsicHeight(child: col),
+                                ),
+                              )
+                            : col;
+                      },
                     ),
             ),
           ),
