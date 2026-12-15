@@ -19,7 +19,7 @@
       <div v-if="can('settings.update')" class="row" style="gap:8px;flex-wrap:wrap">
         <Btn v-if="!i.server" kind="p" sm @click="edit(i)">Configurer</Btn>
         <Btn v-if="i.status !== 'not_configured' || i.server" kind="o" sm :loading="busy && testing === i.key" :disabled="!i.testable && !i.server" @click="test(i)">{{ i.testable || i.server ? 'Tester la connexion' : 'Test indisponible (connecteur à intégrer)' }}</Btn>
-        <Btn v-if="i.send_test && i.status === 'active'" kind="o" sm @click="sms = { phone: '' }; errors = {}">Envoyer un SMS test</Btn>
+        <Btn v-if="i.send_test && i.status === 'active'" kind="o" sm @click="openSms">SMS test et journal</Btn>
         <Btn v-if="i.status === 'active'" kind="r" sm @click="disable(i)">Désactiver</Btn>
       </div>
     </section>
@@ -39,12 +39,26 @@
     </form>
     <template #foot><Btn kind="o" @click="f = null">Annuler</Btn><Btn kind="p" :loading="busy" @click="save">Enregistrer</Btn></template>
   </Modal>
-  <Modal v-if="sms" title="Envoyer un SMS test" @close="sms = null">
+  <Modal v-if="sms" title="SMS test et journal" wide @close="sms = null">
     <form class="stack" autocomplete="off" @submit.prevent="sendSms">
       <p class="small muted" style="margin:0">Un SMS est décompté du forfait Orange. Le numéro est masqué dans le journal.</p>
       <Field v-model="sms.phone" label="Numéro du destinataire" type="tel" required help="Côte d’Ivoire, ex. 07 00 00 00 00" :error="errors.phone" />
       <p v-if="sms.result" :class="['alert', sms.result.ok ? 'alert-success' : 'alert-error']" style="margin:0">{{ sms.result.message }}</p>
     </form>
+    <div class="stack" style="margin-top:16px">
+      <div class="row between"><h3 style="margin:0;font-size:15px">Derniers SMS</h3><Btn kind="t" sm @click="loadSmsLog">Actualiser</Btn></div>
+      <p v-if="!sms.log.length" class="small muted" style="margin:0">Aucun SMS.</p>
+      <table v-else class="small" style="width:100%">
+        <thead><tr><th align="left">Date</th><th align="left">Numéro</th><th align="left">Usage</th><th align="left">Envoi</th><th align="left">Réception (accusé Orange)</th></tr></thead>
+        <tbody><tr v-for="m in sms.log" :key="m.id">
+          <td>{{ fmt.dt(m.created_at) }}</td><td>{{ m.to_masked }}</td><td>{{ m.purpose }}</td>
+          <td>{{ m.status === 'sent' ? 'Accepté' : 'Refusé' }}<div v-if="m.error" class="muted">{{ m.error }}</div></td>
+          <td>{{ m.status !== 'sent' ? '—' : (DR[m.delivery_status] || 'En attente d’accusé') }}</td>
+        </tr></tbody>
+      </table>
+      <p class="small muted" style="margin:0">Accusés de réception : sur developer.orange.com › My apps › DoniGo › Configure (API SMS) › « Configure Callback », coller cette URL dans l’e-mail pré-rempli et l’envoyer. Ne pas la publier.</p>
+      <div class="row" style="gap:8px"><code class="small" style="word-break:break-all;flex:1">{{ sms.dr_url || '…' }}</code><Btn kind="o" sm :disabled="!sms.dr_url" @click="copyDr">Copier</Btn></div>
+    </div>
     <template #foot><Btn kind="o" @click="sms = null">Fermer</Btn><Btn kind="p" :loading="busy" @click="sendSms">Envoyer</Btn></template>
   </Modal>
   <Confirm v-if="off" title="Désactiver le service ?" confirm-label="Désactiver" :busy="busy" @close="off = null" @confirm="doDisable">
@@ -76,8 +90,12 @@ async function test(i) {
   try { const r = await run(() => post('/platform/integrations/' + i.key, { action: 'test' })); ints.value = r.integrations; const row = r.integrations.find((x) => x.key === i.key);
     notify(row.status === 'active' ? 'Test réussi : service actif.' : 'Test en échec : ' + (row.last_test_result || ''), row.status !== 'active'); } catch {} finally { testing.value = ''; }
 }
+const DR = { DeliveredToTerminal: 'Reçu par le téléphone', DeliveredToNetwork: 'Remis au réseau', MessageWaiting: 'En file d’attente', DeliveryUncertain: 'Incertain (autre réseau)', DeliveryImpossible: 'Non délivré' };
+function openSms() { errors.value = {}; sms.value = { phone: '', result: null, log: [], dr_url: '' }; loadSmsLog(); }
+async function loadSmsLog() { try { const r = await get('/platform/integrations/sms/log'); if (sms.value) { sms.value.log = r.data; sms.value.dr_url = r.dr_url; } } catch (e) { notify(e.message, true); } }
+async function copyDr() { try { await navigator.clipboard.writeText(sms.value.dr_url); notify('URL copiée.'); } catch { notify('Copie impossible : sélectionnez le texte.', true); } }
 async function sendSms() {
-  try { const r = await run(() => post('/platform/integrations/sms/send-test', { phone: sms.value.phone })); sms.value.result = r; notify(r.ok ? 'SMS de test envoyé.' : 'Échec : ' + r.message, !r.ok); } catch {}
+  try { const r = await run(() => post('/platform/integrations/sms/send-test', { phone: sms.value.phone })); sms.value.result = r; notify(r.ok ? 'SMS de test envoyé.' : 'Échec : ' + r.message, !r.ok); loadSmsLog(); } catch {}
 }
 function disable(i) { off.value = i; }
 async function doDisable() { try { const r = await run(() => post('/platform/integrations/' + off.value.key, { action: 'disable' }), { success: 'Service désactivé.' }); ints.value = r.integrations; } catch {} finally { off.value = null; } }

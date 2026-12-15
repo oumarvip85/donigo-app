@@ -106,4 +106,28 @@ class SmsOrangeTest extends PlatformTestCase
             return Sms::send('0101010101', 'Bonjour', 'unit');
         })());
     }
+
+    public function test_delivery_receipt_updates_log_and_console_shows_it(): void
+    {
+        Cache::flush();
+        $o = $this->platformUser();
+        $this->configure($o);
+        IntegrationConfig::where('key', 'sms')->update(['status' => 'active']);
+        $this->fakeOrange([]);
+        $this->assertTrue(Sms::send('0707070707', 'Bonjour', 'unit')[0]);
+
+        $body = ['deliveryInfoNotification' => ['callbackData' => 'abc-123', 'deliveryInfo' => ['address' => 'tel:+2250707070707', 'deliveryStatus' => 'DeliveryImpossible']]];
+        $this->postJson('/api/v1/webhooks/orange/sms-dr/mauvais-jeton', $body)->assertNotFound();
+        $this->postJson('/api/v1/webhooks/orange/sms-dr/'.Sms::drToken(), $body)->assertOk();
+        $this->assertSame('DeliveryImpossible', DB::table('sms_messages')->where('provider_id', 'abc-123')->value('delivery_status'));
+        $body['deliveryInfoNotification']['deliveryInfo']['deliveryStatus'] = 'Inconnu';
+        $this->postJson('/api/v1/webhooks/orange/sms-dr/'.Sms::drToken(), $body)->assertOk();
+        $this->assertSame('DeliveryImpossible', DB::table('sms_messages')->where('provider_id', 'abc-123')->value('delivery_status'));
+
+        $r = $this->as($o)->getJson('/api/v1/platform/integrations/sms/log')->assertOk();
+        $this->assertSame(Sms::drUrl(), $r->json('dr_url'));
+        $this->assertSame('+22507••••••07', $r->json('data.0.to_masked'));
+        $this->assertStringNotContainsString('Bonjour', $r->getContent());
+        $this->as($this->platformUser('auditor'))->getJson('/api/v1/platform/integrations/sms/log')->assertForbidden();
+    }
 }

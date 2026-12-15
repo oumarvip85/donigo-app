@@ -326,6 +326,14 @@ class ConfigController extends Controller
         return response()->json(['ok' => $ok, 'message' => $ok ? 'SMS accepté par Orange (réf. '.$res.'). Réception sous quelques secondes.' : $res]);
     }
 
+    /** Derniers SMS (numéros masqués) + URL d'accusés de réception à déclarer chez Orange. */
+    public function smsLog()
+    {
+        $rows = DB::table('sms_messages')->latest('id')->limit(20)->get(['id', 'purpose', 'to_masked', 'provider', 'status', 'provider_id', 'delivery_status', 'delivery_at', 'error', 'created_at']);
+
+        return response()->json(['dr_url' => Sms::drUrl(), 'data' => $rows]);
+    }
+
     private function integrations(): array
     {
         $order = array_keys(Integrations::CATALOG);

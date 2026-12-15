@@ -57,6 +57,17 @@ class Sms
         return null;
     }
 
+    /** Jeton secret de l'URL des accusés de réception (dérivé de la clé de l'application, jamais stocké). */
+    public static function drToken(): string
+    {
+        return substr(hash_hmac('sha256', 'orange-sms-dr', (string) config('app.key')), 0, 40);
+    }
+
+    public static function drUrl(): string
+    {
+        return url('/api/v1/webhooks/orange/sms-dr/'.self::drToken());
+    }
+
     public static function mask(string $p): string
     {
         return mb_strlen($p) > 8 ? mb_substr($p, 0, 6).str_repeat('•', mb_strlen($p) - 8).mb_substr($p, -2) : '••••';
