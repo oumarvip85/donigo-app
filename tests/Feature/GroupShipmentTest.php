@@ -210,4 +210,32 @@ class GroupShipmentTest extends TenantTestCase
         $d = $this->bt($stok)->getJson("/api/v1/sender/groups/{$g['id']}")->assertJsonPath('data.total_xof', 6000)->json('data.parcels');
         $this->assertSame([2000, 2500, 1500], collect($d)->sortBy('position')->pluck('price_xof')->values()->all());
     }
+
+    /** L'expéditeur fixe un nouveau prix colis par colis ; titre de notification « Envoi groupé : 3 livraisons ». */
+    public function test_group_raise_per_parcel(): void
+    {
+        [$stok] = $this->sender();
+        $this->network();
+        $this->settings();
+        [, $ctok] = $this->independent('Kouadio', 5.3610, -3.9905);
+        $g = $this->bt($stok)->postJson('/api/v1/sender/groups', $this->group())->assertCreated()->json('data');
+        $lead = collect($g['parcels'])->firstWhere('position', 1)['id'];
+        $drops = $this->bt($stok)->getJson("/api/v1/sender/requests/$lead")->json('data.group.dropoffs');
+        $ids = array_column($drops, 'id');
+        $this->assertCount(3, $ids);
+        $this->assertGreaterThan(0, $drops[0]['min_xof']);
+        $this->bt($stok)->postJson("/api/v1/sender/requests/$lead/raise", ['prices' => [$ids[0] => 2000]])->assertStatus(422)->assertJsonPath('error.code', 'bad_prices');
+        $this->bt($stok)->postJson("/api/v1/sender/requests/$lead/raise", ['prices' => [$ids[0] => 2000, $ids[1] => 1, $ids[2] => 1500]])->assertStatus(422)->assertJsonPath('error.code', 'price_too_low');
+        $this->bt($stok)->postJson("/api/v1/sender/requests/$lead/raise", ['prices' => array_combine($ids, array_column($drops, 'price_xof'))])->assertStatus(422)->assertJsonPath('error.code', 'price_unchanged');
+        $new = [$ids[0] => $drops[0]['price_xof'], $ids[1] => $drops[1]['price_xof'] + 700, $ids[2] => $drops[2]['price_xof']];
+        $this->bt($stok)->postJson("/api/v1/sender/requests/$lead/raise", ['prices' => $new])->assertOk()->assertJsonPath('data.proposed_price_xof', 5700)
+            ->assertJsonPath('data.group.dropoffs.1.price_xof', $drops[1]['price_xof'] + 700)->assertJsonPath('data.group.dropoffs.0.price_xof', $drops[0]['price_xof']);
+        $this->bt($ctok)->getJson('/api/v1/courier/offers')->assertJsonPath('data.0.price_xof', 5700);
+        $offer = \App\Models\RequestOffer::whereIn('status', \App\Domain\Marketplace::OPEN_OFFER)->latest('id')->firstOrFail();
+        $a = new \App\Models\PushAttempt;
+        $a->forceFill(['request_offer_id' => $offer->id, 'user_id' => $offer->courier->user_id])->save();
+        $m = \App\Support\OfferPush::offerMessage($a, new \App\Models\DeviceToken(['token' => 'x', 'ring' => 'native']));
+        $this->assertSame('Envoi groupé : 3 livraisons', $m['data']['title']);
+        $this->assertSame('3 livraisons', explode(',', \App\Domain\Marketplace::offerSummary(\App\Models\DeliveryRequest::where('public_id', $lead)->first())[0])[0]);
+    }
 }

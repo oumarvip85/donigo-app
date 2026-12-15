@@ -54,7 +54,7 @@ void main() {
     };
     expect(dropoffCaption(o), 'Envoi groupé · 2 adresses de livraison');
     final n = groupNote(o)!;
-    expect(n, contains('Envoi groupé 2 colis'));
+    expect(n, contains('Envoi groupé 2 livraisons'));
     expect(n, contains('Plateau'));
     expect(n, contains('à encaisser à la collecte'));
     expect(groupNote({}), isNull);

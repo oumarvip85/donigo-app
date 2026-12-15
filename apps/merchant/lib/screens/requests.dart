@@ -1623,6 +1623,8 @@ class _RequestScreenState extends State<RequestScreen> {
   Timer? _poll, _tick;
   bool busy = false;
   int? draft; // prix en cours de réglage (− / +) avant « Mettre à jour l'offre »
+  final _counterScroll = ScrollController();
+  Map<String, int>? drafts; // envoi groupé : prix de chaque colis en cours de réglage
   final Set<String> _gone = {};
   final Map<String, int> _leftMs = {}; // temps d'affichage restant de chaque contre-offre (durée donnée par le serveur, décomptée ici)
 
@@ -1659,6 +1661,7 @@ class _RequestScreenState extends State<RequestScreen> {
   void dispose() {
     _poll?.cancel();
     _tick?.cancel();
+    _counterScroll.dispose();
     super.dispose();
   }
 
@@ -1835,74 +1838,6 @@ class _RequestScreenState extends State<RequestScreen> {
                 ? RouteMap(cfg: geo!, from: from, to: to, radius: 0, controls: false, pulse: true, padding: const EdgeInsets.fromLTRB(60, 110, 60, 420))
                 : Container(color: C.primarySoft),
           ),
-          // haut de l'écran, sur la carte : retour + contre-propositions l'une sous l'autre (D49)
-          Positioned(
-            top: 0,
-            left: 0,
-            right: 0,
-            child: SafeArea(
-              bottom: false,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
-                      children: [
-                        Material(
-                          color: Colors.white,
-                          shape: const CircleBorder(),
-                          elevation: 3,
-                          child: IconButton(tooltip: 'Retour', icon: const Icon(Icons.arrow_back), onPressed: () => back(context, '/expedier')),
-                        ),
-                        if (counters.isNotEmpty) ...[
-                          const SizedBox(width: 8),
-                          Flexible(
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                              decoration: BoxDecoration(
-                                color: Colors.white,
-                                borderRadius: BorderRadius.circular(20),
-                                boxShadow: const [BoxShadow(color: Color(0x1A000000), blurRadius: 8)],
-                              ),
-                              child: Text(
-                                'Contre-propositions des livreurs (${counters.length})',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(fontWeight: FontWeight.w800),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                    if (counters.isNotEmpty) ...[
-                      const SizedBox(height: 8),
-                      ConstrainedBox(
-                        constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .42),
-                        child: SingleChildScrollView(
-                          child: Column(
-                            children: [
-                              for (final o in counters)
-                                CounterCard(
-                                  key: ValueKey(o['id']),
-                                  offer: o,
-                                  leftMs: _leftMs['${o['id']}'] ?? 0,
-                                  busy: busy,
-                                  onAccept: () => post('/counters/${o['id']}/accept', {}, 'Proposition acceptée : le livreur arrive.'),
-                                  onReject: () => post('/counters/${o['id']}/reject', {}, 'Proposition refusée.'),
-                                ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ),
-          ),
           Align(
             alignment: Alignment.bottomCenter,
             child: Container(
@@ -2011,7 +1946,7 @@ class _RequestScreenState extends State<RequestScreen> {
                           child: Text('Collecte programmée le ${Fmt.dt(d['scheduled_at'])}.', style: const TextStyle(fontWeight: FontWeight.w700)),
                         ),
                       const SizedBox(height: 14),
-                      _offerPanel(d, locked: counters.isNotEmpty),
+                      grp?['searching'] == true ? _groupOfferPanel(d, grp!, locked: counters.isNotEmpty) : _offerPanel(d, locked: counters.isNotEmpty),
                       const SizedBox(height: 8),
                       Btn('Annuler la recherche', kind: K.o, onPressed: busy ? null : cancel),
                     ],
@@ -2020,6 +1955,184 @@ class _RequestScreenState extends State<RequestScreen> {
               ),
             ),
           ),
+          // haut de l'écran, au-dessus de la fiche de recherche : retour + contre-propositions défilables (D49)
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: SafeArea(
+              bottom: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Material(
+                          color: Colors.white,
+                          shape: const CircleBorder(),
+                          elevation: 3,
+                          child: IconButton(tooltip: 'Retour', icon: const Icon(Icons.arrow_back), onPressed: () => back(context, '/expedier')),
+                        ),
+                        if (counters.isNotEmpty) ...[
+                          const SizedBox(width: 8),
+                          Flexible(
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(20),
+                                boxShadow: const [BoxShadow(color: Color(0x1A000000), blurRadius: 8)],
+                              ),
+                              child: Text(
+                                'Contre-propositions des livreurs (${counters.length})',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontWeight: FontWeight.w800),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                    if (counters.isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      ConstrainedBox(
+                        constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .6),
+                        child: Scrollbar(
+                          controller: _counterScroll,
+                          thumbVisibility: counters.length > 1,
+                          child: SingleChildScrollView(
+                            key: const Key('counter-list'),
+                            controller: _counterScroll,
+                            child: Column(
+                              children: [
+                                for (final o in counters)
+                                  CounterCard(
+                                    key: ValueKey(o['id']),
+                                    offer: o,
+                                    leftMs: _leftMs['${o['id']}'] ?? 0,
+                                    busy: busy,
+                                    onAccept: () => post('/counters/${o['id']}/accept', {}, 'Proposition acceptée : le livreur arrive.'),
+                                    onReject: () => post('/counters/${o['id']}/reject', {}, 'Proposition refusée.'),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Envoi groupé : « Votre offre » colis par colis (− / + par pas de 100 F CFA, jamais sous le minimum du colis), envoyée en une fois.
+  Widget _groupOfferPanel(Map d, Map grp, {required bool locked}) {
+    final rows = ((grp['dropoffs'] as List?) ?? const []).cast<Map>();
+    final step = (d['price_step_xof'] as num?)?.toInt() ?? priceStep;
+    final cur = {for (final x in rows) '${x['id']}': (x['price_xof'] as num).toInt()};
+    final v = {...cur, ...?drafts};
+    final total = v.values.fold<int>(0, (a, b) => a + b);
+    final changed = rows.any((x) => v['${x['id']}'] != cur['${x['id']}']);
+    final canEdit = !locked && !busy;
+    return Container(
+      key: const Key('group-offer'),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(color: C.primarySoft.withValues(alpha: .45), borderRadius: BorderRadius.circular(16)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              const Expanded(
+                child: Text('Votre offre par livraison', style: TextStyle(fontWeight: FontWeight.w800)),
+              ),
+              if (locked) const Icon(Icons.lock_outline, size: 16, color: C.muted),
+            ],
+          ),
+          const SizedBox(height: 6),
+          for (final (i, x) in rows.indexed)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '${x['commune'] ?? x['label']}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                        Text(
+                          Fmt.xof(v['${x['id']}']),
+                          key: Key('gprice-$i'),
+                          style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16, color: v['${x['id']}'] != cur['${x['id']}'] ? C.primary : C.text),
+                        ),
+                      ],
+                    ),
+                  ),
+                  PriceStepButton(
+                    key: Key('gminus-$i'),
+                    add: false,
+                    onPressed: () {
+                      final p = v['${x['id']}']!, n = stepPrice(p, -step, (x['min_xof'] as num?)?.toInt() ?? 0);
+                      return canEdit && n != p ? () => setState(() => drafts = {...v, '${x['id']}': n}) : null;
+                    }(),
+                  ),
+                  const SizedBox(width: 8),
+                  PriceStepButton(
+                    key: Key('gplus-$i'),
+                    add: true,
+                    onPressed: canEdit ? () => setState(() => drafts = {...v, '${x['id']}': stepPrice(v['${x['id']}']!, step, (x['min_xof'] as num?)?.toInt() ?? 0)}) : null,
+                  ),
+                ],
+              ),
+            ),
+          const Divider(),
+          Row(
+            children: [
+              const Expanded(
+                child: Text('Total', style: TextStyle(fontWeight: FontWeight.w800)),
+              ),
+              Text(
+                Fmt.xof(total),
+                key: const Key('group-offer-total'),
+                style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 20),
+              ),
+            ],
+          ),
+          if (locked)
+            const Padding(
+              padding: EdgeInsets.only(top: 6),
+              child: Text(
+                'Répondez aux propositions ou attendez leur fin pour modifier vos prix.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: C.muted, fontSize: 12),
+              ),
+            ),
+          if (!locked && changed) ...[
+            const SizedBox(height: 10),
+            Btn(
+              'Mettre à jour l’offre (${Fmt.xof(total)})',
+              key: const Key('group-offer-send'),
+              loading: busy,
+              onPressed: () async {
+                await post('/raise', {'prices': v}, 'Nouveaux prix envoyés aux livreurs.');
+                if (mounted) setState(() => drafts = null);
+              },
+            ),
+          ],
         ],
       ),
     );

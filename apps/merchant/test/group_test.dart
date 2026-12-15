@@ -236,11 +236,14 @@ void main() {
     t.view.devicePixelRatio = 2.75;
     addTearDown(t.view.reset);
     FlutterSecureStorage.setMockInitialValues({});
+    final posts = <String, Map>{};
+    var counters = <Map>[];
     final api = Api(
       base: 'http://api.test',
       client: MockClient((r) async {
         final p = r.url.path;
         Object data = {};
+        if (r.method == 'POST') posts[p] = jsonDecode(r.body) as Map;
         if (p.endsWith('/sender/groups/G1')) {
           data = {
             'id': 'G1',
@@ -263,7 +266,7 @@ void main() {
             'min_price_xof': 2000,
             'price_step_xof': 100,
             'search': {'couriers_contacted': 2, 'declined': 0, 'started_at': '2026-12-15T10:00:00Z', 'expires_at': '2026-12-15T10:10:00Z'},
-            'counters': [],
+            'counters': counters,
             'group': {
               'id': 'G1',
               'reference': 'GRP-1',
@@ -274,8 +277,8 @@ void main() {
               'cash_pickup_xof': 0,
               'cash_delivery_xof': 2500,
               'dropoffs': [
-                {'label': 'Yopougon Maroc', 'price_xof': 1500},
-                {'label': 'Adjamé Roxy', 'price_xof': 1000},
+                {'id': 'R1', 'label': 'Yopougon Maroc', 'commune': 'Yopougon', 'price_xof': 1500, 'min_xof': 1500},
+                {'id': 'R2', 'label': 'Adjamé Roxy', 'commune': 'Adjamé', 'price_xof': 1000, 'min_xof': 900},
               ],
             },
           };
@@ -310,7 +313,57 @@ void main() {
     expect(find.text('Yopougon Maroc'), findsOneWidget);
     expect(find.text('Adjamé Roxy'), findsOneWidget);
     expect(find.textContaining('Envoi groupé : 2 colis, un seul livreur'), findsOneWidget);
-    expect(find.text('Votre offre'), findsOneWidget);
+    // offre colis par colis : chaque livraison a ses − / + ; jamais sous le minimum du colis
+    expect(find.text('Votre offre par livraison'), findsOneWidget);
+    expect(find.text('Votre offre'), findsNothing);
+    final minus0 = t.widget<PriceStepButton>(find.byKey(const Key('gminus-0')));
+    expect(minus0.onPressed, isNull); // déjà au minimum
+    await t.ensureVisible(find.byKey(const Key('gplus-1')));
+    await t.tap(find.byKey(const Key('gplus-1')));
+    await t.pump();
+    await t.tap(find.byKey(const Key('gplus-1')));
+    await t.pump();
+    expect(t.widget<Text>(find.byKey(const Key('gprice-1'))).data, matches(RegExp(r'1.200 F CFA')));
+    expect(t.widget<Text>(find.byKey(const Key('group-offer-total'))).data, matches(RegExp(r'2.700 F CFA')));
+    await t.ensureVisible(find.byKey(const Key('group-offer-send')));
+    await t.tap(find.byKey(const Key('group-offer-send')));
+    for (var i = 0; i < 6; i++) {
+      await t.pump(const Duration(milliseconds: 50));
+    }
+    expect(posts['/api/v1/sender/requests/R1/raise'], {
+      'prices': {'R1': 1500, 'R2': 1200},
+    });
+    await t.pump(const Duration(seconds: 6));
+    // plusieurs contre-propositions : au-dessus de la fiche de recherche, liste défilable
+    counters = [
+      for (var i = 1; i <= 3; i++)
+        {
+          'id': 'O$i',
+          'price_xof': 2600 + i * 100,
+          'seconds_left': 20,
+          'courier': {'name': 'Livreur $i', 'vehicle': 'moto'},
+        },
+    ];
+    final st = t.state<State>(find.byType(RequestScreen));
+    await (st as dynamic).load();
+    await t.pump();
+    expect(find.byKey(const Key('counter-list')), findsOneWidget);
+    expect(find.byType(CounterCard), findsNWidgets(3));
+    // la carte du haut reçoit le toucher (rien par-dessus)
+    final list = t.getRect(find.byKey(const Key('counter-list')));
+    final sheetTop = t.getTopLeft(find.text('Recherche en cours…')).dy;
+    expect(list.top, lessThan(sheetTop));
+    await t.drag(find.byKey(const Key('counter-list')), const Offset(0, -400));
+    await t.pump();
+    expect(t.getRect(find.text('Livreur 3')).bottom, lessThanOrEqualTo(list.bottom + 1));
+    // le dernier livreur, atteint par défilement, reste cliquable au-dessus de la fiche
+    await t.tap(find.text('Refuser').last);
+    for (var i = 0; i < 4; i++) {
+      await t.pump(const Duration(milliseconds: 50));
+    }
+    expect(posts.keys, contains('/api/v1/sender/requests/R1/counters/O3/reject'));
+    expect(find.text('Votre offre par livraison'), findsOneWidget);
+    expect(find.text('Répondez aux propositions ou attendez leur fin pour modifier vos prix.'), findsOneWidget);
     await t.pumpWidget(const SizedBox());
   });
 

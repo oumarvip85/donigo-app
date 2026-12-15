@@ -68,10 +68,13 @@ class Groups
         return DeliveryRequest::where(['group_id' => $g->id, 'group_position' => 1])->firstOrFail();
     }
 
-    /** Nouveau prix total (réparti au prorata des prix des colis) ou relance d'un envoi expiré. */
-    public static function raise(RequestGroup $g, int $total, User $by): RequestGroup
+    /**
+     * Nouveau prix (total réparti au prorata des prix des colis, ou prix colis par colis : clé = identifiant public de la demande)
+     * ou relance d'un envoi expiré.
+     */
+    public static function raise(RequestGroup $g, ?int $total, User $by, ?array $per = null): RequestGroup
     {
-        DB::transaction(function () use ($g, $total, $by) {
+        DB::transaction(function () use ($g, $total, $by, $per) {
             $g = RequestGroup::lockForUpdate()->find($g->id);
             if (! in_array($g->status, ['searching', 'expired'], true)) {
                 throw DomainError::conflict('request_closed', 'Envoi groupé déjà attribué ou annulé.');
@@ -85,6 +88,20 @@ class Groups
                 throw DomainError::conflict('counters_pending', 'Des propositions de livreurs sont affichées : acceptez-les, refusez-les ou attendez leur fin avant de changer votre prix.');
             }
             $before = (int) $members->sum('proposed_price_xof');
+            if ($per !== null) { // prix fixé colis par colis : chacun au moins à son minimum
+                if (count($per) !== $members->count() || array_diff($members->pluck('public_id')->all(), array_keys($per))) {
+                    throw DomainError::rule('bad_prices', 'Indiquez un prix pour chaque colis de l\'envoi groupé.');
+                }
+                foreach ($members as $m) {
+                    if ((int) $per[$m->public_id] < Marketplace::currentMin($m)) {
+                        throw DomainError::rule('price_too_low', 'Prix minimum pour la livraison à '.($m->dropoff_commune ?: $m->dropoff_label).' : '.number_format(Marketplace::currentMin($m), 0, ',', ' ').' F CFA.');
+                    }
+                }
+                if ($g->status === 'searching' && $members->every(fn ($m) => (int) $per[$m->public_id] === (int) $m->proposed_price_xof)) {
+                    throw DomainError::rule('price_unchanged', 'Choisissez un prix différent du prix actuel.');
+                }
+                $total = (int) array_sum(array_map('intval', $per));
+            }
             if ($total === $before && $g->status === 'searching') {
                 throw DomainError::rule('price_unchanged', 'Choisissez un prix différent du prix actuel.');
             }
@@ -92,15 +109,19 @@ class Groups
             if ($total < $min) {
                 throw DomainError::rule('price_too_low', 'Prix minimum pour ces colis : '.number_format($min, 0, ',', ' ').' F CFA.');
             }
-            $prices = Marketplace::split($members->pluck('proposed_price_xof', 'id')->map(fn ($p) => (int) $p)->all(), $total);
-            foreach ($members as $m) { // un colis ne descend jamais sous son minimum : l'écart est pris sur les autres
-                $prices[$m->id] = max($prices[$m->id], Marketplace::currentMin($m));
-            }
-            $over = array_sum($prices) - $total;
-            foreach ($members->sortByDesc(fn ($m) => $prices[$m->id] - Marketplace::currentMin($m)) as $m) {
-                $take = min($over, $prices[$m->id] - Marketplace::currentMin($m));
-                $prices[$m->id] -= $take;
-                $over -= $take;
+            if ($per !== null) {
+                $prices = $members->mapWithKeys(fn ($m) => [$m->id => (int) $per[$m->public_id]])->all();
+            } else {
+                $prices = Marketplace::split($members->pluck('proposed_price_xof', 'id')->map(fn ($p) => (int) $p)->all(), $total);
+                foreach ($members as $m) { // un colis ne descend jamais sous son minimum : l'écart est pris sur les autres
+                    $prices[$m->id] = max($prices[$m->id], Marketplace::currentMin($m));
+                }
+                $over = array_sum($prices) - $total;
+                foreach ($members->sortByDesc(fn ($m) => $prices[$m->id] - Marketplace::currentMin($m)) as $m) {
+                    $take = min($over, $prices[$m->id] - Marketplace::currentMin($m));
+                    $prices[$m->id] -= $take;
+                    $over -= $take;
+                }
             }
             $cfg = Marketplace::cfg();
             if ($g->status === 'expired') {

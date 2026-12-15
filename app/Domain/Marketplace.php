@@ -559,7 +559,7 @@ class Marketplace
         }
         $m = DeliveryRequest::where('group_id', $r->group_id)->where('status', 'searching')->get(['dropoff_commune', 'proposed_price_xof']);
 
-        return [$m->count().' colis, '.$r->pickup_commune.' → '.$m->pluck('dropoff_commune')->unique()->implode(', '), (int) $m->sum('proposed_price_xof')];
+        return [$m->count().' livraisons, '.$r->pickup_commune.' → '.$m->pluck('dropoff_commune')->unique()->implode(', '), (int) $m->sum('proposed_price_xof')];
     }
 
     /** Missions en cours par livreur ; un envoi groupé compte pour une seule mission. */

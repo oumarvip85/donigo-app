@@ -35,7 +35,7 @@ String? groupNote(Map o) {
   if (g == null) return null;
   final stops = ((g['stops'] as List?) ?? const []).cast<Map>();
   return [
-    'Envoi groupé ${g['count']} colis : ${stops.map((x) => '${x['commune'] ?? '—'} ${Fmt.xof(x['price_xof'])}').join(', ')}',
+    'Envoi groupé ${g['count']} livraisons : ${stops.map((x) => '${x['commune'] ?? '—'} ${Fmt.xof(x['price_xof'])}').join(', ')}',
     if (((g['cash_pickup_xof'] ?? 0) as num) > 0) 'à encaisser à la collecte ${Fmt.xof(g['cash_pickup_xof'])}',
     if (((g['cash_delivery_xof'] ?? 0) as num) > 0) 'à la livraison ${Fmt.xof(g['cash_delivery_xof'])}',
   ].join(' · ');

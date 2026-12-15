@@ -178,9 +178,9 @@ class SenderController extends Controller
 
     public function raiseGroup(Request $r, string $id)
     {
-        $d = $r->validate(['price_xof' => 'required|integer|min:1|max:100000000']);
+        $d = $r->validate(['price_xof' => 'required_without:prices|integer|min:1|max:100000000', 'prices' => 'required_without:price_xof|array|max:50', 'prices.*' => 'integer|min:1|max:10000000']);
 
-        return response()->json(['data' => $this->groupDetail(Groups::raise($this->findGroup($r, $id), $d['price_xof'], $r->user()))]);
+        return response()->json(['data' => $this->groupDetail(Groups::raise($this->findGroup($r, $id), isset($d['prices']) ? null : $d['price_xof'], $r->user(), $d['prices'] ?? null))]);
     }
 
     public function groupCounter(Request $r, string $id, string $offer, string $decision)
@@ -275,15 +275,16 @@ class SenderController extends Controller
 
     public function raise(Request $r, string $id)
     {
-        $d = $r->validate(['price_xof' => 'required|integer|min:1|max:10000000']);
         $q = $this->find($r, $id);
-        if ($g = $this->searchingGroup($q)) { // envoi groupé : nouveau total réparti sur les colis
-            Groups::raise($g, $d['price_xof'], $r->user());
+        if ($g = $this->searchingGroup($q)) { // envoi groupé : nouveau total réparti sur les colis, ou prix colis par colis
+            $d = $r->validate(['price_xof' => 'required_without:prices|integer|min:1|max:10000000', 'prices' => 'required_without:price_xof|array|max:50', 'prices.*' => 'integer|min:1|max:10000000']);
+            Groups::raise($g, isset($d['prices']) ? null : $d['price_xof'], $r->user(), $d['prices'] ?? null);
 
             return response()->json(['data' => $this->detail($q->fresh())]);
         }
+        $d = $r->validate(['price_xof' => 'required|integer|min:1|max:10000000']);
 
-        return response()->json(['data' => $this->detail(Marketplace::raise($this->find($r, $id), $d['price_xof'], $r->user()))]);
+        return response()->json(['data' => $this->detail(Marketplace::raise($q, $d['price_xof'], $r->user()))]);
     }
 
     public function acceptCounter(Request $r, string $id, string $offer)
@@ -550,7 +551,7 @@ class SenderController extends Controller
         }
         $m = DeliveryRequest::where('group_id', $q->group_id)->where('status', $q->status)->orderBy('group_position')->get();
 
-        return ['searching' => true, 'parcels' => $m->count(), 'dropoffs' => $m->map(fn ($x) => ['label' => $x->dropoff_label, 'commune' => $x->dropoff_commune, 'price_xof' => (int) $x->proposed_price_xof, 'payment_mode' => $x->payment_mode])->values(),
+        return ['searching' => true, 'parcels' => $m->count(), 'dropoffs' => $m->map(fn ($x) => ['id' => $x->public_id, 'min_xof' => Marketplace::currentMin($x), 'label' => $x->dropoff_label, 'commune' => $x->dropoff_commune, 'price_xof' => (int) $x->proposed_price_xof, 'payment_mode' => $x->payment_mode])->values(),
             'cash_pickup_xof' => (int) $m->where('payment_mode', 'cash_pickup')->sum('proposed_price_xof'), 'cash_delivery_xof' => (int) $m->where('payment_mode', 'cash_delivery')->sum('proposed_price_xof')];
     }
 

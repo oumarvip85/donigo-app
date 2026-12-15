@@ -185,7 +185,7 @@ class _IncomingOfferScreenState extends State<IncomingOfferScreen> with SingleTi
                           ),
                         ),
                         Text(
-                          o['group'] != null ? 'Envoi groupé : ${(o['group'] as Map)['count']} colis' : (o['mode'] == 'scheduled' ? 'Réservation proposée' : 'Nouvelle demande'),
+                          o['group'] != null ? 'Envoi groupé : ${(o['group'] as Map)['count']} livraisons' : (o['mode'] == 'scheduled' ? 'Réservation proposée' : 'Nouvelle demande'),
                           style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
                         ),
                         const SizedBox(height: 4),

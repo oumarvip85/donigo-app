@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Domain\Marketplace;
 use App\Jobs\SendOfferPushes;
+use App\Models\DeliveryRequest;
 use App\Models\DeviceToken;
 use App\Models\PushAttempt;
 use App\Models\RequestOffer;
@@ -217,7 +218,9 @@ class OfferPush
         $ttl = max(1, (int) now()->diffInSeconds($o->expires_at, true));
         $title = $q->mode === 'scheduled' ? 'Réservation de livraison proposée' : 'Nouvelle demande de livraison';
         [$route, $total] = Marketplace::offerSummary($q);
-        $title = $q->group_id ? 'Envoi groupé proposé' : $title;
+        if ($q->group_id) { // envoi groupé : « Envoi groupé : 3 livraisons »
+            $title = 'Envoi groupé : '.DeliveryRequest::where('group_id', $q->group_id)->where('status', 'searching')->count().' livraisons';
+        }
         $body = $route.' · '.number_format($total, 0, ',', ' ').' F CFA'
             .($o->match_basis === 'zone' ? ' · dans votre zone' : '');
 
