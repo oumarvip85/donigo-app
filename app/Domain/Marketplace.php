@@ -284,13 +284,13 @@ class Marketplace
 
     // ---------- livreur ----------
 
-    public static function respond(RequestOffer $offer, CourierProfile $c, string $action, ?int $price = null): DeliveryRequest
+    public static function respond(RequestOffer $offer, CourierProfile $c, string $action, ?int $price = null, ?array $prices = null): DeliveryRequest
     {
         if ($offer->courier_id !== $c->id) {
             throw DomainError::forbidden('not_your_offer', 'Offre non destinée à ce livreur.');
         }
 
-        return DB::transaction(function () use ($offer, $c, $action, $price) {
+        return DB::transaction(function () use ($offer, $c, $action, $price, $prices) {
             $r = DeliveryRequest::lockForUpdate()->find($offer->request_id);
             $o = RequestOffer::lockForUpdate()->find($offer->id);
             if ($action === 'accept' && $o->status === 'accepted') {
@@ -309,10 +309,25 @@ class Marketplace
             }
             self::assertCourierCanTake($c, $r);
             if ($action === 'counter') {
+                $perParcel = null;
+                if ($r->group_id && $prices) {
+                    // envoi groupé : prix colis par colis ; un colis peut rester au prix de l'expéditeur, aucun en dessous
+                    $members = DeliveryRequest::where('group_id', $r->group_id)->where('status', 'searching')->get();
+                    if (array_diff(array_keys($prices), $members->pluck('public_id')->all()) || count($prices) !== $members->count()) {
+                        throw DomainError::rule('bad_prices', 'Indiquez un prix pour chaque colis de l\'envoi groupé.');
+                    }
+                    foreach ($members as $m) {
+                        if ((int) $prices[$m->public_id] < (int) $m->proposed_price_xof) {
+                            throw DomainError::rule('counter_too_low', 'Le prix d\'un colis ne peut pas être inférieur au prix de l\'expéditeur ('.number_format((int) $m->proposed_price_xof, 0, ',', ' ').' F CFA).');
+                        }
+                    }
+                    $perParcel = array_map('intval', $prices);
+                    $price = array_sum($perParcel);
+                }
                 if (! $price || $price <= self::groupTotal($r)) {
                     throw DomainError::rule('counter_too_low', 'La contre-offre doit être supérieure au prix proposé.');
                 }
-                $o->update(['status' => 'countered', 'counter_price_xof' => $price, 'responded_at' => now(), 'expires_at' => now()->addSeconds(self::COUNTER_TTL)]);
+                $o->update(['status' => 'countered', 'counter_price_xof' => $price, 'counter_prices' => $perParcel, 'responded_at' => now(), 'expires_at' => now()->addSeconds(self::COUNTER_TTL)]);
                 Tenant::notifyUser($r->sender, 'request', 'Contre-offre pour '.$r->reference, 's:/demandes/'.$r->public_id, number_format($price, 0, ',', ' ').' F CFA proposés par un livreur');
                 Platform::emit('request.countered', 'delivery_request', $r->public_id);
 
@@ -494,7 +509,10 @@ class Marketplace
     {
         $g = RequestGroup::lockForUpdate()->findOrFail($lead->group_id);
         $members = DeliveryRequest::where('group_id', $g->id)->where('status', 'searching')->orderBy('group_position')->lockForUpdate()->get();
-        $prices = self::split($members->pluck('proposed_price_xof', 'id')->map(fn ($p) => (int) $p)->all(), $total);
+        $per = (array) ($o->counter_prices ?? []);
+        $prices = $per && (int) $o->counter_price_xof === $total && $members->every(fn ($m) => isset($per[$m->public_id]))
+            ? $members->mapWithKeys(fn ($m) => [$m->id => (int) $per[$m->public_id]])->all() // contre-offre colis par colis du livreur
+            : self::split($members->pluck('proposed_price_xof', 'id')->map(fn ($p) => (int) $p)->all(), $total);
         $code = (string) random_int(100000, 999999);
         $n = $members->count();
         $order = [];
@@ -551,6 +569,8 @@ class Marketplace
             ->join('shipments', 'shipments.id', '=', 'assignments.active_shipment_id')
             // colis à rendre « au prochain passage » : le livreur reste libre de prendre d'autres courses
             ->whereRaw("not (shipments.status = 'RETURN_PENDING' and json_extract(shipments.snapshot, '$.return.mode') = 'later')")
+            // course programmée pas encore commencée : le livreur reste libre jusqu'à son départ vers la collecte
+            ->whereRaw("not (shipments.status = 'ASSIGNED' and shipments.service = 'scheduled')")
             ->selectRaw('assignments.courier_id, count(distinct case when shipments.request_group_id is null then shipments.id else -shipments.request_group_id end) n')
             ->groupBy('assignments.courier_id')->pluck('n', 'courier_id')->map(fn ($n) => (int) $n)->all();
     }

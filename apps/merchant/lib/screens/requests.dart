@@ -3065,120 +3065,150 @@ class CounterCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(14),
         boxShadow: const [BoxShadow(color: Color(0x26000000), blurRadius: 10, offset: Offset(0, 2))],
       ),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          CircleAvatar(
-            radius: 18,
-            backgroundColor: C.primarySoft,
-            child: Text(
-              name.isEmpty ? '?' : name.characters.first.toUpperCase(),
-              style: const TextStyle(color: C.primary, fontWeight: FontWeight.w800),
-            ),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
+          Row(
+            children: [
+              CircleAvatar(
+                radius: 18,
+                backgroundColor: C.primarySoft,
+                child: Text(
+                  name.isEmpty ? '?' : name.characters.first.toUpperCase(),
+                  style: const TextStyle(color: C.primary, fontWeight: FontWeight.w800),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Flexible(
-                      child: Text(
-                        name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontWeight: FontWeight.w800),
-                      ),
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontWeight: FontWeight.w800),
+                          ),
+                        ),
+                        if (c['rating'] != null) ...[
+                          const SizedBox(width: 3),
+                          const Icon(Icons.star_rounded, size: 15, color: Color(0xFFF5A623)),
+                          Text('${c['rating']}', style: const TextStyle(fontSize: 12)),
+                        ],
+                      ],
                     ),
-                    if (c['rating'] != null) ...[
-                      const SizedBox(width: 3),
-                      const Icon(Icons.star_rounded, size: 15, color: Color(0xFFF5A623)),
-                      Text('${c['rating']}', style: const TextStyle(fontSize: 12)),
-                    ],
+                    Text(
+                      [_veh[c['vehicle']] ?? '${c['vehicle'] ?? ''}', if (offer['distance_m'] != null) _dist(offer['distance_m'] as num)].where((x) => x.isNotEmpty).join(' • '),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: C.muted, fontSize: 12),
+                    ),
                   ],
                 ),
-                Text(
-                  [_veh[c['vehicle']] ?? '${c['vehicle'] ?? ''}', if (offer['distance_m'] != null) _dist(offer['distance_m'] as num)].where((x) => x.isNotEmpty).join(' • '),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(color: C.muted, fontSize: 12),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 6),
-          SizedBox(
-            width: 176,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(Fmt.xof(offer['price_xof']), style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900)),
-                ),
-                const SizedBox(height: 6),
-                Row(
+              ),
+              const SizedBox(width: 6),
+              SizedBox(
+                width: 176,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
-                    SizedBox(
-                      width: 66,
-                      height: 30,
-                      child: TextButton(
-                        style: TextButton.styleFrom(
-                          backgroundColor: C.border.withValues(alpha: .6),
-                          foregroundColor: C.text,
-                          padding: EdgeInsets.zero,
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(7)),
-                        ),
-                        onPressed: busy ? null : onReject,
-                        child: const FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Text('Refuser', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
-                        ),
-                      ),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(Fmt.xof(offer['price_xof']), style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900)),
                     ),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Semantics(
-                        button: true,
-                        label: 'Accepter ${Fmt.xof(offer['price_xof'])}, encore $left secondes',
-                        excludeSemantics: true,
-                        child: SizedBox(
+                    const SizedBox(height: 6),
+                    Row(
+                      children: [
+                        SizedBox(
+                          width: 66,
                           height: 30,
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(7),
-                            child: Material(
-                              color: C.primary.withValues(alpha: .35),
-                              child: InkWell(
-                                onTap: busy ? null : onAccept,
-                                child: Stack(
-                                  children: [
-                                    // temps restant : la barre se vide en 20 s
-                                    FractionallySizedBox(
-                                      widthFactor: ms / (ttl * 1000),
-                                      child: const ColoredBox(color: C.primary, child: SizedBox.expand()),
-                                    ),
-                                    Center(
-                                      child: FittedBox(
-                                        fit: BoxFit.scaleDown,
-                                        child: Text(
-                                          'Accepter · ${left}s',
-                                          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 12),
+                          child: TextButton(
+                            style: TextButton.styleFrom(
+                              backgroundColor: C.border.withValues(alpha: .6),
+                              foregroundColor: C.text,
+                              padding: EdgeInsets.zero,
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(7)),
+                            ),
+                            onPressed: busy ? null : onReject,
+                            child: const FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text('Refuser', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Semantics(
+                            button: true,
+                            label: 'Accepter ${Fmt.xof(offer['price_xof'])}, encore $left secondes',
+                            excludeSemantics: true,
+                            child: SizedBox(
+                              height: 30,
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(7),
+                                child: Material(
+                                  color: C.primary.withValues(alpha: .35),
+                                  child: InkWell(
+                                    onTap: busy ? null : onAccept,
+                                    child: Stack(
+                                      children: [
+                                        // temps restant : la barre se vide en 20 s
+                                        FractionallySizedBox(
+                                          widthFactor: ms / (ttl * 1000),
+                                          child: const ColoredBox(color: C.primary, child: SizedBox.expand()),
                                         ),
-                                      ),
+                                        Center(
+                                          child: FittedBox(
+                                            fit: BoxFit.scaleDown,
+                                            child: Text(
+                                              'Accepter · ${left}s',
+                                              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 12),
+                                            ),
+                                          ),
+                                        ),
+                                      ],
                                     ),
-                                  ],
+                                  ),
                                 ),
                               ),
                             ),
                           ),
                         ),
-                      ),
+                      ],
                     ),
                   ],
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
+          // envoi groupé : prix demandé par le livreur pour chaque colis
+          for (final x in ((offer['prices'] as List?) ?? const []).cast<Map>())
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Row(
+                children: [
+                  const Icon(Icons.place_outlined, size: 15, color: C.muted),
+                  const SizedBox(width: 4),
+                  Expanded(
+                    child: Text('${x['label'] ?? x['commune'] ?? ''}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5)),
+                  ),
+                  if (x['price_xof'] != x['proposed_xof']) ...[
+                    Text(
+                      Fmt.xof(x['proposed_xof']),
+                      style: const TextStyle(color: C.muted, fontSize: 12.5, decoration: TextDecoration.lineThrough),
+                    ),
+                    const Text(' → ', style: TextStyle(color: C.muted, fontSize: 12.5)),
+                  ],
+                  Text(
+                    Fmt.xof(x['price_xof']),
+                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: x['price_xof'] != x['proposed_xof'] ? C.primary : C.text),
+                  ),
+                ],
+              ),
+            ),
         ],
       ),
     );

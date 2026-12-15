@@ -118,12 +118,18 @@ class _IncomingOfferScreenState extends State<IncomingOfferScreen> with SingleTi
     if (o == null) return;
     await OfferCall.stop();
     if (!mounted) return;
+    if (o['group'] != null) {
+      // envoi groupé : prix colis par colis
+      final prices = await askGroupCounter(context, o);
+      if (prices == null || !mounted) return;
+      return _answer('counter', null, prices);
+    }
     final price = await askCounterPrice(context, o);
     if (price == null || !mounted) return;
     await _answer('counter', price);
   }
 
-  Future<void> _answer(String action, [int? price]) async {
+  Future<void> _answer(String action, [int? price, Map<String, int>? prices]) async {
     final o = offer;
     if (o == null) return;
     final api = context.session.api;
@@ -131,7 +137,7 @@ class _IncomingOfferScreenState extends State<IncomingOfferScreen> with SingleTi
     await OfferCall.stop();
     OfferCall.clearOffer('${o['id']}');
     try {
-      final r = await api.post('/courier/offers/${o['id']}', {'action': action, 'price_xof': ?price}) as Map;
+      final r = await api.post('/courier/offers/${o['id']}', {'action': action, 'price_xof': ?price, 'prices': ?prices}) as Map;
       if (!mounted) return;
       if (action == 'accept') {
         toast(context, 'Course acceptée : rendez-vous au point de collecte.');

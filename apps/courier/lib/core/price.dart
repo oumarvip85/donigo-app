@@ -200,3 +200,132 @@ class PriceStepButton extends StatelessWidget {
     );
   }
 }
+
+/// Envoi groupé : contre-offre colis par colis. Chaque colis part du prix de l'expéditeur ; le livreur augmente ceux qu'il veut.
+/// Renvoie les prix par colis (identifiant de la demande → prix), ou null si annulé.
+Future<Map<String, int>?> askGroupCounter(BuildContext context, Map offer) => showModalBottomSheet<Map<String, int>>(
+  context: context,
+  isScrollControlled: true,
+  backgroundColor: Colors.white,
+  shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
+  builder: (_) => GroupCounterSheet(offer: offer),
+);
+
+class GroupCounterSheet extends StatefulWidget {
+  const GroupCounterSheet({super.key, required this.offer});
+  final Map offer;
+  @override
+  State<GroupCounterSheet> createState() => _GroupCounterSheetState();
+}
+
+class _GroupCounterSheetState extends State<GroupCounterSheet> {
+  late final List<Map> stops = (((widget.offer['group'] as Map?)?['stops'] as List?) ?? const []).cast<Map>();
+  late final Map<String, int> base = {for (final s in stops) '${s['id']}': (s['price_xof'] as num).toInt()};
+  late final Map<String, int> prices = Map.of(base);
+
+  int get total => prices.values.fold(0, (a, b) => a + b);
+  int get baseTotal => base.values.fold(0, (a, b) => a + b);
+  bool get ok => total > baseTotal;
+
+  @override
+  Widget build(BuildContext context) => SafeArea(
+    top: false,
+    child: ConstrainedBox(
+      constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .88),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const SizedBox(height: 12),
+          Container(
+            width: 44,
+            height: 5,
+            decoration: BoxDecoration(color: C.border, borderRadius: BorderRadius.circular(3)),
+          ),
+          const SizedBox(height: 16),
+          const Text(
+            'Proposer vos prix colis par colis',
+            style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: C.text),
+          ),
+          const Padding(
+            padding: EdgeInsets.fromLTRB(20, 6, 20, 8),
+            child: Text(
+              'Augmentez les colis de votre choix ; les autres restent au prix de l’expéditeur. Il voit le prix de chaque colis.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: C.muted, fontSize: 13.5),
+            ),
+          ),
+          Flexible(
+            child: ListView(shrinkWrap: true, padding: const EdgeInsets.symmetric(horizontal: 20), children: [for (var i = 0; i < stops.length; i++) _row(i)]),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 10, 20, 16),
+            child: Column(
+              children: [
+                Text(
+                  'Total : ${Fmt.xof(total)}',
+                  key: const Key('group-counter-total'),
+                  style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900),
+                ),
+                Text(
+                  ok
+                      ? 'Vous recevrez ${Fmt.xof(netOf(total, widget.offer['commission_pct'] as num?))} après commission.'
+                      : 'Augmentez au moins un colis (total de l’expéditeur : ${Fmt.xof(baseTotal)}).',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: ok ? C.success : C.muted, fontWeight: FontWeight.w700, fontSize: 13.5),
+                ),
+                const SizedBox(height: 12),
+                Btn('Envoyer ma proposition', key: const Key('group-counter-send'), icon: Icons.send, onPressed: ok ? () => Navigator.pop(context, Map.of(prices)) : null),
+                Btn('Annuler', kind: K.t, onPressed: () => Navigator.pop(context)),
+              ],
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+
+  Widget _row(int i) {
+    final s = stops[i], id = '${s['id']}';
+    final v = prices[id]!, b = base[id]!;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
+      decoration: BoxDecoration(
+        color: v > b ? C.primarySoft : C.surface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: v > b ? C.primary : C.border),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Colis ${i + 1} · ${s['commune'] ?? '—'}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+                Text('Expéditeur : ${Fmt.xof(b)}', style: const TextStyle(color: C.muted, fontSize: 12.5)),
+              ],
+            ),
+          ),
+          PriceStepButton(add: false, key: Key('minus-$i'), onPressed: v > b ? () => setState(() => prices[id] = v - priceStep < b ? b : v - priceStep) : null),
+          SizedBox(
+            width: 92,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                Fmt.xof(v),
+                key: Key('price-$i'),
+                style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16),
+              ),
+            ),
+          ),
+          PriceStepButton(add: true, key: Key('plus-$i'), onPressed: () => setState(() => prices[id] = v + priceStep)),
+        ],
+      ),
+    );
+  }
+}

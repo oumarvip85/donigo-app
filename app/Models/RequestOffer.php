@@ -18,7 +18,7 @@ class RequestOffer extends Model
 
     protected function casts(): array
     {
-        return ['expires_at' => 'datetime', 'responded_at' => 'datetime'];
+        return ['expires_at' => 'datetime', 'responded_at' => 'datetime', 'counter_prices' => 'array'];
     }
 
     public function request(): BelongsTo

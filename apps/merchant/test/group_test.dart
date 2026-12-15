@@ -313,4 +313,31 @@ void main() {
     expect(find.text('Votre offre'), findsOneWidget);
     await t.pumpWidget(const SizedBox());
   });
+
+  testWidgets('contre-offre groupée : prix du livreur colis par colis', (t) async {
+    await t.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: CounterCard(
+            offer: const {
+              'id': 'O1',
+              'price_xof': 3000,
+              'ttl_seconds': 20,
+              'courier': {'name': 'Ali', 'vehicle': 'moto'},
+              'prices': [
+                {'id': 'R1', 'label': 'Yopougon Maroc', 'proposed_xof': 1500, 'price_xof': 1500},
+                {'id': 'R2', 'label': 'Adjamé Roxy', 'proposed_xof': 1300, 'price_xof': 1500},
+              ],
+            },
+            leftMs: 15000,
+            onAccept: () {},
+            onReject: () {},
+          ),
+        ),
+      ),
+    );
+    expect(find.text('Yopougon Maroc'), findsOneWidget);
+    expect(find.text('Adjamé Roxy'), findsOneWidget);
+    expect(find.text(' → '), findsOneWidget); // seul le colis augmenté affiche l'ancien prix
+  });
 }

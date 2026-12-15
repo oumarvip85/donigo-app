@@ -395,7 +395,7 @@ class CourierController extends Controller
             $price = (int) $m->sum('proposed_price_xof');
             $group = ['count' => $m->count(), 'reference' => RequestGroup::whereKey($q->group_id)->value('reference'),
                 'cash_pickup_xof' => (int) $m->where('payment_mode', 'cash_pickup')->sum('proposed_price_xof'), 'cash_delivery_xof' => (int) $m->where('payment_mode', 'cash_delivery')->sum('proposed_price_xof'),
-                'stops' => $m->map(fn ($x) => ['commune' => $x->dropoff_commune, 'price_xof' => (int) $x->proposed_price_xof, 'payment_mode' => $x->payment_mode,
+                'stops' => $m->map(fn ($x) => ['id' => $x->public_id, 'commune' => $x->dropoff_commune, 'price_xof' => (int) $x->proposed_price_xof, 'payment_mode' => $x->payment_mode,
                     'parcel' => ['size' => $x->parcel_size, 'description' => $x->parcel_description, 'fragile' => $x->fragile],
                     'trip_distance_m' => ($x->pickup_lat !== null && $x->dropoff_lat !== null) ? Dispatch::haversine((float) $x->pickup_lat, (float) $x->pickup_lng, (float) $x->dropoff_lat, (float) $x->dropoff_lng) : null])->values()];
         }
@@ -420,9 +420,12 @@ class CourierController extends Controller
     public function respond(Request $r, string $id)
     {
         $c = $this->c($r);
-        $d = $r->validate(['action' => 'required|in:accept,decline,counter', 'price_xof' => 'required_if:action,counter|nullable|integer|min:1|max:10000000']);
+        $d = $r->validate(['action' => 'required|in:accept,decline,counter', 'price_xof' => 'nullable|integer|min:1|max:10000000', 'prices' => 'nullable|array|max:30', 'prices.*' => 'integer|min:1|max:10000000']);
+        if ($d['action'] === 'counter' && empty($d['price_xof']) && empty($d['prices'])) {
+            throw DomainError::rule('counter_too_low', 'Indiquez votre prix.');
+        }
         $o = RequestOffer::where(['public_id' => $id, 'courier_id' => $c->id])->firstOrFail();
-        $req = Marketplace::respond($o, $c, $d['action'], $d['price_xof'] ?? null);
+        $req = Marketplace::respond($o, $c, $d['action'], $d['price_xof'] ?? null, $d['prices'] ?? null);
         Platform::audit($r->user(), 'offer.'.$d['action'], 'request_offer', $o->public_id, after: ['price' => $d['price_xof'] ?? null], companyId: $c->company_id, role: '—');
         $out = ['status' => $req->status];
         if ($d['action'] === 'accept') {
@@ -597,7 +600,7 @@ class CourierController extends Controller
     {
         // envoi groupé : l'arrêt en cours d'abord, sinon le premier colis actif
         $a = Assignment::where('assignments.courier_id', $this->c($r)->id)->whereNotNull('assignments.active_shipment_id')->join('shipments', 'shipments.id', '=', 'assignments.active_shipment_id')
-            ->orderByRaw("case when shipments.status in ('EN_ROUTE_DROPOFF','ARRIVED_DROPOFF','RETURNING') then 0 else 1 end")->orderBy('assignments.id')->select('assignments.*')->first();
+            ->orderByRaw("case when shipments.status in ('EN_ROUTE_DROPOFF','ARRIVED_DROPOFF','RETURNING') then 0 when shipments.status = 'ASSIGNED' and shipments.service = 'scheduled' then 2 else 1 end")->orderBy('assignments.id')->select('assignments.*')->first();
         $s = $a ? Shipment::find($a->active_shipment_id) : null;
 
         return response()->json(['data' => $s ? ['id' => $s->public_id, 'status' => $s->status, 'tracking' => Tracking::snapshot($s, Tracking::state($s))] : null]);

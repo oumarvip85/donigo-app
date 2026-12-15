@@ -487,7 +487,7 @@ class SenderController extends Controller
             $pos = Dispatch::lastPosition($c->id);
             $dist = $pos && $q->pickup_lat !== null ? Dispatch::haversine((float) $pos->lat, (float) $pos->lng, (float) $q->pickup_lat, (float) $q->pickup_lng) : $o->distance_m;
 
-            return ['id' => $o->public_id, 'price_xof' => $o->counter_price_xof, 'expires_at' => $o->expires_at, 'sent_at' => $o->responded_at, 'distance_m' => $dist,
+            return ['id' => $o->public_id, 'price_xof' => $o->counter_price_xof, 'prices' => $this->counterPrices($o), 'expires_at' => $o->expires_at, 'sent_at' => $o->responded_at, 'distance_m' => $dist,
                 'seconds_left' => max(0, (int) ceil(now()->diffInMilliseconds($o->expires_at, false) / 1000)), 'ttl_seconds' => Marketplace::COUNTER_TTL,
                 'courier' => ['name' => $c->user->first_name ?: explode(' ', $c->user->name)[0], 'vehicle' => $c->vehicle, 'rating' => $c->rating_x100 ? round($c->rating_x100 / 100, 2) : null, 'missions' => $c->missions_count]];
         })->sortBy('sent_at')->values() : [];
@@ -528,6 +528,18 @@ class SenderController extends Controller
                     'note' => in_array($e->type, ['fail_attempt', 'rescheduled', 'return_requested', 'cancelled', 'fare_requested', 'fare_adjusted', 'fare_refused', 'station_picked_up', 'return_price_proposed', 'return_price_accepted', 'return_price_refused'], true) ? $e->note : null, 'occurred_at' => $e->occurred_at])] : null,
             'created_at' => $q->created_at,
         ];
+    }
+
+    /** Contre-offre colis par colis (envoi groupé) : prix de l'expéditeur et prix demandé par le livreur pour chaque adresse. */
+    private function counterPrices(RequestOffer $o): ?array
+    {
+        $per = (array) ($o->counter_prices ?? []);
+        if (! $per) {
+            return null;
+        }
+
+        return DeliveryRequest::whereIn('public_id', array_keys($per))->orderBy('group_position')->get()->map(fn ($m) => ['id' => $m->public_id, 'label' => $m->dropoff_label,
+            'commune' => $m->dropoff_commune, 'proposed_xof' => (int) $m->proposed_price_xof, 'price_xof' => (int) $per[$m->public_id]])->values()->all();
     }
 
     /** Recherche d'un envoi groupé affichée sur son premier colis : colis concernés, adresses et montants par mode de paiement. */

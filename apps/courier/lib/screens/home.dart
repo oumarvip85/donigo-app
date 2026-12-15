@@ -193,11 +193,11 @@ class _HomeScreenState extends State<HomeScreen> {
     return exp.difference(DateTime.now().toUtc().add(skew)).inSeconds.clamp(0, 99999);
   }
 
-  Future<void> respond(Map o, String action, [int? price]) async {
+  Future<void> respond(Map o, String action, [int? price, Map<String, int>? prices]) async {
     final s = context.session;
     final r = await act(
       context,
-      () => s.api.post('/courier/offers/${o['id']}', {'action': action, 'price_xof': ?price}),
+      () => s.api.post('/courier/offers/${o['id']}', {'action': action, 'price_xof': ?price, 'prices': ?prices}),
       success: switch (action) {
         'accept' => 'Course acceptée : rendez-vous au point de collecte.',
         'counter' => 'Contre-offre envoyée à l’expéditeur.',
@@ -223,6 +223,11 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> counter(Map o) async {
+    if (o['group'] != null) {
+      final prices = await askGroupCounter(context, o);
+      if (prices != null && mounted) await respond(o, 'counter', null, prices);
+      return;
+    }
     final price = await askCounterPrice(context, o);
     if (price != null && mounted) await respond(o, 'counter', price);
   }

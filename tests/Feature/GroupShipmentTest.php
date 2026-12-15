@@ -187,4 +187,27 @@ class GroupShipmentTest extends TenantTestCase
         $this->bt($stok)->postJson("/api/v1/sender/requests/$lead/cancel", ['reason' => 'Test'])->assertOk()->assertJsonPath('data.status', 'cancelled');
         $this->bt($stok)->getJson("/api/v1/sender/groups/{$g['id']}")->assertJsonPath('data.status', 'cancelled');
     }
+
+    /** Contre-offre colis par colis : certains colis augmentés, d'autres laissés au prix de l'expéditeur ; l'expéditeur voit chaque prix. */
+    public function test_group_counter_per_parcel(): void
+    {
+        [$stok] = $this->sender();
+        $this->network();
+        $this->settings();
+        [, $ctok] = $this->independent('Kouadio', 5.3610, -3.9905);
+        $g = $this->bt($stok)->postJson('/api/v1/sender/groups', $this->group())->assertCreated()->json('data');
+        $lead = collect($g['parcels'])->firstWhere('position', 1)['id'];
+        $o = $this->bt($ctok)->getJson('/api/v1/courier/offers')->json('data.0');
+        $ids = array_column($o['group']['stops'], 'id');
+        $this->assertCount(3, $ids);
+        // un colis sous le prix de l'expéditeur : refusé ; liste incomplète : refusée
+        $this->bt($ctok)->postJson("/api/v1/courier/offers/{$o['id']}", ['action' => 'counter', 'prices' => [$ids[0] => 1500, $ids[1] => 2000, $ids[2] => 1500]])->assertStatus(422)->assertJsonPath('error.code', 'counter_too_low');
+        $this->bt($ctok)->postJson("/api/v1/courier/offers/{$o['id']}", ['action' => 'counter', 'prices' => [$ids[0] => 2500]])->assertStatus(422)->assertJsonPath('error.code', 'bad_prices');
+        $this->bt($ctok)->postJson("/api/v1/courier/offers/{$o['id']}", ['action' => 'counter', 'prices' => [$ids[0] => 2000, $ids[1] => 2500, $ids[2] => 1500]])->assertOk();
+        $c = $this->bt($stok)->getJson("/api/v1/sender/requests/$lead")->assertJsonPath('data.counters.0.price_xof', 6000)
+            ->assertJsonPath('data.counters.0.prices.1.proposed_xof', 1500)->assertJsonPath('data.counters.0.prices.1.price_xof', 2500)->assertJsonPath('data.counters.0.prices.0.price_xof', 2000)->json('data.counters.0.id');
+        $this->bt($stok)->postJson("/api/v1/sender/requests/$lead/counters/$c/accept")->assertOk()->assertJsonPath('data.status', 'matched');
+        $d = $this->bt($stok)->getJson("/api/v1/sender/groups/{$g['id']}")->assertJsonPath('data.total_xof', 6000)->json('data.parcels');
+        $this->assertSame([2000, 2500, 1500], collect($d)->sortBy('position')->pluck('price_xof')->values()->all());
+    }
 }

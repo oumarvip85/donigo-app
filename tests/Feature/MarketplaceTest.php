@@ -211,4 +211,25 @@ class MarketplaceTest extends TenantTestCase
         $this->assertSame(2, InboxNotification::where('user_id', $su->id)->where('title', 'like', 'Rappel%')->count());
         $this->assertSame([60, 15], DeliveryRequest::firstOrFail()->reminders_sent);
     }
+
+    /** Course programmée attribuée mais pas commencée : le livreur reçoit encore des demandes ; plus aucune dès son départ vers la collecte. */
+    public function test_scheduled_mission_keeps_courier_free_until_started(): void
+    {
+        $this->network();
+        $this->settings();
+        [$stok] = $this->sender();
+        [, $tok] = $this->independent('Fatou', 5.3602, -3.9903);
+        $at = now()->addHours(3)->startOfMinute();
+        $this->bt($stok)->postJson('/api/v1/sender/requests', $this->payload(['scheduled_at' => $at->toIso8601String()]))->assertCreated();
+        $o = $this->bt($tok)->getJson('/api/v1/courier/offers')->json('data.0.id');
+        $m = $this->bt($tok)->postJson("/api/v1/courier/offers/$o", ['action' => 'accept'])->assertOk()->json('mission');
+        // demande immédiate : proposée au livreur malgré la réservation à venir
+        $this->bt($stok)->postJson('/api/v1/sender/requests', $this->payload())->assertCreated();
+        $o2 = $this->bt($tok)->getJson('/api/v1/courier/offers')->assertJsonCount(1, 'data')->assertJsonPath('data.0.mode', 'now')->json('data.0.id');
+        $this->bt($tok)->postJson("/api/v1/courier/offers/$o2", ['action' => 'decline'])->assertOk();
+        // départ vers la collecte de la course programmée : plus de nouvelle demande
+        $this->bt($tok)->postJson("/api/v1/courier/missions/$m/actions", ['action' => 'start_pickup'])->assertOk();
+        $this->bt($stok)->postJson('/api/v1/sender/requests', $this->payload())->assertCreated();
+        $this->bt($tok)->getJson('/api/v1/courier/offers')->assertJsonCount(0, 'data');
+    }
 }
