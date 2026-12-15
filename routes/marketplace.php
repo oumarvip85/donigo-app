@@ -1,24 +1,28 @@
 <?php
 
+use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\Courier\CourierController as Cou;
 use App\Http\Controllers\Api\Courier\SenderAccountController as Acc;
 use App\Http\Controllers\Api\Courier\SenderController as Snd;
+use App\Http\Controllers\Api\DeviceController;
 use App\Http\Controllers\Api\GeoController as Geo;
+use App\Http\Controllers\Api\PushAckController;
+use App\Http\Controllers\Api\VehicleTypeController;
 use Illuminate\Support\Facades\Route;
 
 // Préfixe /api/v1 — place de marché (D25–D30). Jetons porteurs ; livreur et expéditeur dérivés du compte.
 
 // D51 : catalogue public des véhicules (libellés, images) défini par le super administrateur
-Route::get('vehicle-types', [\App\Http\Controllers\Api\VehicleTypeController::class, 'index'])->middleware('throttle:120,1,marketplace:vehicle-types');
-Route::get('vehicle-types/{code}/image', [\App\Http\Controllers\Api\VehicleTypeController::class, 'image'])->where('code', '[a-z][a-z0-9_]{0,29}')->middleware('throttle:300,1,marketplace:vehicle-image');
+Route::get('vehicle-types', [VehicleTypeController::class, 'index'])->middleware('throttle:120,1,marketplace:vehicle-types');
+Route::get('vehicle-types/{code}/image', [VehicleTypeController::class, 'image'])->where('code', '[a-z][a-z0-9_]{0,29}')->middleware('throttle:300,1,marketplace:vehicle-image');
 
 // accusé de sonnerie du téléphone livreur (application fermée : pas de session, clé signée propre à chaque envoi)
-Route::post('push/ack', [\App\Http\Controllers\Api\PushAckController::class, 'store'])->middleware('throttle:240,1,marketplace:push-ack');
+Route::post('push/ack', [PushAckController::class, 'store'])->middleware('throttle:240,1,marketplace:push-ack');
 
 Route::prefix('courier')->group(function () {
     Route::post('register', [Cou::class, 'register'])->middleware('throttle:5,1,marketplace:register');
     Route::post('auth/login', [Cou::class, 'login'])->middleware('throttle:20,1,marketplace:auth-login');
-    Route::post('auth/forgot', [\App\Http\Controllers\Api\AuthController::class, 'forgot'])->middleware('throttle:5,1,marketplace:auth-forgot');
+    Route::post('auth/forgot', [AuthController::class, 'forgot'])->middleware('throttle:5,1,marketplace:auth-forgot');
     Route::middleware('token:courier')->group(function () {
         Route::get('me', [Cou::class, 'show']);
         Route::get('geo/config', [Geo::class, 'config']);
@@ -49,12 +53,16 @@ Route::prefix('courier')->group(function () {
         Route::post('missions/{id}/tracking', [Cou::class, 'trackingPosition'])->middleware('throttle:240,1,marketplace:c-tracking-pos');
         Route::post('missions/{id}/tracking/route', [Cou::class, 'trackingRoute'])->middleware('throttle:60,1,marketplace:c-tracking-route');
         Route::post('missions/{id}/station-fare', [Cou::class, 'stationFare'])->middleware('throttle:10,1,marketplace:c-station-fare');
+        Route::post('missions/{id}/return-price', [Cou::class, 'returnPrice'])->middleware('throttle:10,1,marketplace:c-return-price');
+        Route::get('groups/{id}', [Cou::class, 'group'])->middleware('throttle:120,1,marketplace:c-group');
+        Route::post('groups/{id}/order', [Cou::class, 'groupOrder'])->middleware('throttle:30,1,marketplace:c-group-order');
+        Route::post('groups/{id}/actions', [Cou::class, 'groupAction'])->middleware('throttle:30,1,marketplace:c-group-actions');
         Route::get('active-mission', [Cou::class, 'activeMission'])->middleware('throttle:120,1,marketplace:c-active');
         Route::get('earnings', [Cou::class, 'earnings']);
         Route::get('notifications', [Cou::class, 'notifications']);
         Route::post('notifications/read', [Cou::class, 'readNotifications']);
-        Route::post('devices', [\App\Http\Controllers\Api\DeviceController::class, 'store'])->defaults('app', 'courier')->middleware('throttle:20,1,marketplace:c-devices');
-        Route::delete('devices', [\App\Http\Controllers\Api\DeviceController::class, 'destroy'])->defaults('app', 'courier');
+        Route::post('devices', [DeviceController::class, 'store'])->defaults('app', 'courier')->middleware('throttle:20,1,marketplace:c-devices');
+        Route::delete('devices', [DeviceController::class, 'destroy'])->defaults('app', 'courier');
         Route::get('missions/{id}/messages', [Cou::class, 'messages'])->middleware('throttle:120,1,marketplace:c-messages');
         Route::post('missions/{id}/messages', [Cou::class, 'sendMessage'])->middleware('throttle:30,1,marketplace:c-messages-send');
         Route::get('missions/{id}/messages/{msg}/attachment', [Cou::class, 'messageAttachment']);
@@ -70,6 +78,11 @@ Route::prefix('sender')->middleware('token:sender')->group(function () {
     Route::get('geo/route', [Geo::class, 'route'])->middleware('throttle:30,1,marketplace:s-geo-route');
     Route::get('quote', [Snd::class, 'quote'])->middleware('throttle:60,1,marketplace:s-quote');
     Route::get('requests', [Snd::class, 'index'])->middleware('throttle:120,1,marketplace:requests');
+    Route::post('groups', [Snd::class, 'storeGroup'])->middleware('throttle:10,1,marketplace:groups');
+    Route::get('groups/{id}', [Snd::class, 'showGroup'])->middleware('throttle:120,1,marketplace:groups-id');
+    Route::post('groups/{id}/raise', [Snd::class, 'raiseGroup'])->middleware('throttle:20,1,marketplace:groups-raise');
+    Route::post('groups/{id}/cancel', [Snd::class, 'cancelGroup'])->middleware('throttle:10,1,marketplace:groups-cancel');
+    Route::post('groups/{id}/counters/{offer}/{decision}', [Snd::class, 'groupCounter'])->whereIn('decision', ['accept', 'reject'])->middleware('throttle:20,1,marketplace:groups-counter');
     Route::post('requests', [Snd::class, 'store'])->middleware('throttle:20,1,marketplace:requests');
     Route::get('requests/{id}', [Snd::class, 'show'])->middleware('throttle:120,1,marketplace:requests-id');
     Route::get('requests/{id}/tracking', [Snd::class, 'tracking'])->middleware('throttle:240,1,marketplace:s-tracking');
@@ -87,6 +100,7 @@ Route::prefix('sender')->middleware('token:sender')->group(function () {
     Route::post('requests/{id}/review', [Snd::class, 'review'])->middleware('throttle:10,1,marketplace:s-review');
     Route::get('requests/{id}/receipt', [Snd::class, 'receipt'])->middleware('throttle:20,1,marketplace:s-receipt');
     Route::post('requests/{id}/attempt', [Snd::class, 'attempt'])->middleware('throttle:10,1,marketplace:s-attempt');
+    Route::post('requests/{id}/return-price/{decision}', [Snd::class, 'returnPrice'])->whereIn('decision', ['accept', 'reject'])->middleware('throttle:10,1,marketplace:s-return-price');
 
     Route::get('addresses', [Acc::class, 'addresses']);
     Route::post('addresses', [Acc::class, 'saveAddress'])->middleware('throttle:30,1,marketplace:s-addr');
@@ -108,8 +122,8 @@ Route::prefix('sender')->middleware('token:sender')->group(function () {
     Route::get('files/{kind}/{id}/{index}', [Acc::class, 'attachment'])->whereIn('kind', ['claim', 'ticket'])->whereNumber('index');
     Route::get('notifications', [Acc::class, 'notifications']);
     Route::post('notifications/read', [Acc::class, 'readNotifications']);
-    Route::post('devices', [\App\Http\Controllers\Api\DeviceController::class, 'store'])->defaults('app', 'sender')->middleware('throttle:20,1,marketplace:s-devices');
-    Route::delete('devices', [\App\Http\Controllers\Api\DeviceController::class, 'destroy'])->defaults('app', 'sender');
+    Route::post('devices', [DeviceController::class, 'store'])->defaults('app', 'sender')->middleware('throttle:20,1,marketplace:s-devices');
+    Route::delete('devices', [DeviceController::class, 'destroy'])->defaults('app', 'sender');
     Route::delete('notifications/{id}', [Acc::class, 'deleteNotification'])->whereNumber('id');
     Route::get('profile', [Acc::class, 'profile']);
     Route::put('profile', [Acc::class, 'updateProfile'])->middleware('throttle:10,1,marketplace:s-profile');

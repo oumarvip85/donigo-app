@@ -19,10 +19,10 @@
       <Field v-model="filters.to" label="Au" type="date" />
     </div>
     <Chips v-model="filters.status" multi label="États" :options="statusOpts" />
-    <Chips v-model="filters.kind" label="Type" :options="[{ value: '', label: 'Toutes' }, { value: 'station', label: 'Envois en gare' }]" />
+    <Chips v-model="filters.kind" label="Type" :options="[{ value: '', label: 'Toutes' }, { value: 'station', label: 'Envois en gare' }, { value: 'group', label: 'Envois groupés' }]" />
     <div v-if="filters.owner" class="alert alert-info row between">Filtré sur un expéditeur.<Btn kind="t" sm @click="filters.owner = ''; filters.owner_type = ''">Retirer</Btn></div>
     <DataTable :cols="cols" :rows="res?.data || []" :loading="loading" :error="error" :filtered="filtered" clickable empty-text="Aucune livraison enregistrée. Elles apparaîtront dès les premières commandes réelles." @retry="load" @reset="reset" @row="open">
-      <template #c-route="{ row }">{{ row.origin || '—' }} → {{ row.destination || '—' }}<div v-if="row.station_label" class="small muted">Gare : {{ row.station_label }}</div></template>
+      <template #c-route="{ row }">{{ row.origin || '—' }} → {{ row.destination || '—' }}<div v-if="row.station_label" class="small muted">Gare : {{ row.station_label }}</div><div v-if="row.group_label" class="small muted">Envoi groupé : {{ row.group_label }}</div></template>
       <template #c-status="{ row }"><Badge :s="row.status" /></template>
     </DataTable>
     <Pager :meta="res?.meta" @page="go" />

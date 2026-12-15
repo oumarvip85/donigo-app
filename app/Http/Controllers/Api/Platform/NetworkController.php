@@ -184,6 +184,7 @@ class NetworkController extends Controller
             ->when($r->status, fn ($q, $s) => $q->whereIn('status', (array) $s))
             ->when($r->owner_type, fn ($q, $t) => $q->where('owner_type', $t))
             ->when($r->kind === 'station', fn ($q) => $q->whereNotNull('snapshot->station'))
+            ->when($r->kind === 'group', fn ($q) => $q->whereNotNull('request_group_id'))
             ->when($r->owner, fn ($q, $o) => $q->where('owner_type', $r->owner_type)->where('owner_id', $r->owner_type === 'customer' ? CustomerProfile::whereHas('user', fn ($w) => $w->where('public_id', $o))->value('id') : MerchantOrganization::where('public_id', $o)->value('id')))
             ->when($r->from, fn ($q, $f) => $q->where('created_at', '>=', $f))
             ->when($r->to, fn ($q, $t) => $q->where('created_at', '<=', Carbon::parse($t)->endOfDay()));
@@ -223,7 +224,8 @@ class NetworkController extends Controller
         return ['id' => $s->public_id, 'reference' => $s->reference, 'company' => $s->company?->trade_name, 'company_id' => $s->company?->public_id, 'owner_type' => $s->owner_type,
             'courier' => $s->courier?->user?->name, 'origin' => $s->origin_label, 'destination' => $s->destination_label, 'service' => $s->service, 'price_xof' => $s->price_xof,
             'status' => $s->status, 'status_label' => self::STATUS_LABELS[$s->status] ?? $s->status, 'created_at' => $s->created_at, 'updated_at' => $s->updated_at,
-            'station_label' => isset($s->snapshot['station']) ? $s->snapshot['station']['company'].' → '.$s->snapshot['station']['city'] : null];
+            'station_label' => isset($s->snapshot['station']) ? $s->snapshot['station']['company'].' → '.$s->snapshot['station']['city'] : null,
+            'group_label' => isset($s->snapshot['group']) ? $s->snapshot['group']['reference'].' · colis '.$s->snapshot['group']['position'].'/'.$s->snapshot['group']['count'] : null];
     }
 
     // ---------------- Notifications (cloche) ----------------

@@ -54,7 +54,7 @@ class MarketplaceController extends Controller
         $counts = DeliveryRequest::where('created_at', '>=', now()->startOfDay())->selectRaw('status, count(*) n')->groupBy('status')->pluck('n', 'status');
 
         return response()->json(['data' => [
-            'settings' => Settings::get('marketplace'), 'version' => Settings::version('marketplace'),
+            'settings' => Settings::get('marketplace'), 'version' => Settings::version('marketplace'), 'vehicles' => \App\Support\Vehicles::labels(true),
             'network' => $net ? ['id' => $net->public_id, 'name' => $net->trade_name, 'status' => $net->status,
                 'couriers' => CourierProfile::where('company_id', $net->id)->selectRaw('status, count(*) n')->groupBy('status')->pluck('n', 'status')] : null,
             'online' => CourierProfile::where('marketplace', true)->where('marketplace_opt_in', true)->where('available', true)->count(),

@@ -234,7 +234,8 @@ class ConfigController extends Controller
             'marketplace' => ['enabled' => 'required|boolean', 'commission_bps' => 'required_if:enabled,true|nullable|integer|min:0|max:5000', 'min_price_xof' => 'nullable|integer|min:0|max:1000000',
                 'wave_seconds' => 'required|integer|min:10|max:600', 'max_radius_km' => 'required|numeric|min:1|max:200', 'offer_ttl_seconds' => 'required|integer|min:15|max:900',
                 'gps_stale_minutes' => 'required|integer|min:1|max:60', 'search_minutes' => 'required|integer|min:2|max:240', 'booking_min_minutes' => 'required|integer|min:15|max:10080',
-                'reminder_minutes' => 'array|max:5', 'reminder_minutes.*' => 'integer|min:5|max:1440', 'max_active_missions' => 'required|integer|min:1|max:10'],
+                'reminder_minutes' => 'array|max:5', 'reminder_minutes.*' => 'integer|min:5|max:1440', 'max_active_missions' => 'required|integer|min:1|max:10',
+                'group_max_stops' => 'sometimes|integer|min:2|max:30', 'group_vehicles' => 'sometimes|array|max:20', 'group_vehicles.*' => ['string', Rule::in(\App\Support\Vehicles::codes())]],
             'partners' => ['checklist' => 'required|array|min:1', 'checklist.*' => 'string|max:120', 'document_types' => 'required|array|min:1', 'document_types.*.label' => 'required|string|max:120', 'document_types.*.required' => 'boolean'],
         ][$section];
         $d = $r->validate($rules + ['version' => 'required|integer', 'confirm_sensitive' => 'nullable|boolean']);

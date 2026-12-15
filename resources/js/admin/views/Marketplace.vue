@@ -38,6 +38,17 @@
           <Field v-model="v.booking_min_minutes" label="Délai minimum d’une réservation (min)" type="number" min="15" max="10080" :error="errors.booking_min_minutes" />
           <Field v-model="remindersText" label="Rappels avant réservation (min, séparés par des virgules)" placeholder="60, 15" :error="errors.reminder_minutes || errors['reminder_minutes.0']" />
         </div>
+        <h3 style="margin:8px 0 0;font-size:15px">Envoi groupé (plusieurs colis, un seul livreur)</h3>
+        <div class="grid g3">
+          <Field v-model="v.group_max_stops" label="Nombre maximum de colis par envoi" type="number" min="2" max="30" :error="errors.group_max_stops" />
+        </div>
+        <div class="stack" style="gap:4px">
+          <span class="small"><strong>Véhicules autorisés</strong> <span class="muted">(aucun coché = tous)</span></span>
+          <div class="row" style="gap:16px;flex-wrap:wrap">
+            <label v-for="(label, code) in d.vehicles || {}" :key="code" class="check small"><input v-model="v.group_vehicles" type="checkbox" :value="code" />{{ label }}</label>
+          </div>
+          <p v-if="errors.group_vehicles" class="small" style="color:var(--error);margin:0">{{ errors.group_vehicles }}</p>
+        </div>
         <div v-if="can('settings.update')"><Btn kind="p" @click="confirmSave = true">Enregistrer…</Btn></div>
       </fieldset>
     </section>
@@ -115,6 +126,7 @@ const todayTotal = computed(() => Object.values(d.value?.today || {}).reduce((a,
 function apply(x) {
   d.value = x;
   Object.assign(v, JSON.parse(JSON.stringify(x.settings)));
+  if (!Array.isArray(v.group_vehicles)) v.group_vehicles = [];
   commissionPct.value = x.settings.commission_bps === null ? null : x.settings.commission_bps / 100;
   remindersText.value = (x.settings.reminder_minutes || []).join(', ');
 }

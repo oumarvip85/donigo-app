@@ -205,6 +205,11 @@ class ShipmentFlow
             }
             $extra = [];
             $note = $d['note'] ?? null;
+            // envoi groupé : un seul déplacement à la fois (arrêt ou retour en cours)
+            if (in_array($action, ['start_dropoff', 'start_return'], true) && $s->request_group_id
+                && Shipment::where('request_group_id', $s->request_group_id)->where('id', '!=', $s->id)->whereIn('status', ['EN_ROUTE_DROPOFF', 'ARRIVED_DROPOFF', 'RETURNING'])->exists()) {
+                throw DomainError::conflict('stop_in_progress', 'Terminez l\'arrêt en cours avant de partir vers le suivant.');
+            }
             if ($action === 'collect') {
                 if (! hash_equals((string) ($s->pickup_code ?: $s->reference), trim((string) ($d['code'] ?? '')))) {
                     throw DomainError::rule('bad_pickup_code', 'Code de collecte incorrect.');
@@ -257,7 +262,19 @@ class ShipmentFlow
                 $c->increment('missions_count');
                 self::postCourierEarning($s, $c);
             }
+            if ($action === 'start_return') {
+                $ret = $s->snapshot['return'] ?? null;
+                if (($ret['mode'] ?? 'later') === 'now' && empty($ret['accepted_at'])) {
+                    throw DomainError::rule('return_price_pending', 'Retour immédiat : fixez votre prix et attendez l\'accord de l\'expéditeur.');
+                }
+            }
             if ($action === 'complete_return') {
+                $ret = $s->snapshot['return'] ?? null;
+                if (($ret['mode'] ?? null) === 'now' && ($ret['price_xof'] ?? 0) > 0) {
+                    // frais de retour payés en espèces par l'expéditeur à la remise du colis, sans commission
+                    $extra['snapshot'] = ['return' => $ret + ['paid_xof' => (int) $ret['price_xof'], 'paid_at' => now()->toIso8601String()]] + $s->snapshot;
+                    $note = 'Colis rendu à l\'expéditeur, frais de retour '.number_format((int) $ret['price_xof'], 0, ',', ' ').' F CFA payés en espèces';
+                }
                 $photo = $d['photo'] ?? null;
                 if (! $photo instanceof UploadedFile) {
                     throw DomainError::rule('proof_required', 'Photo de remise à l\'expéditeur exigée.');
@@ -292,6 +309,61 @@ class ShipmentFlow
 
             return $s;
         });
+    }
+
+    /** Retour immédiat : prix fixé par le livreur selon sa position (colis en attente de retour, mode « now »). */
+    public static function proposeReturnPrice(Shipment $s, CourierProfile $c, int $price): Shipment
+    {
+        return DB::transaction(function () use ($s, $c, $price) {
+            $s = self::lock($s);
+            $ret = $s->snapshot['return'] ?? null;
+            if ((int) $s->courier_id !== $c->id || $s->status !== 'RETURN_PENDING' || ($ret['mode'] ?? null) !== 'now' || ! empty($ret['accepted_at'])) {
+                throw DomainError::conflict('invalid_transition', 'Aucun prix de retour à fixer pour ce colis.');
+            }
+            $ret['price_xof'] = $price;
+            $ret['proposed_at'] = now()->toIso8601String();
+            $s->update(['snapshot' => ['return' => $ret] + $s->snapshot, 'version' => $s->version + 1]);
+            self::event($s, 'return_price_proposed', $s->status, $s->status, 'courier', $c->id, 'Prix du retour proposé : '.number_format($price, 0, ',', ' ').' F CFA');
+            if ($u = self::senderUser($s)) {
+                Tenant::notifyUser($u, 'request', 'Prix du retour à confirmer : '.$s->reference, 's:/demandes/'.($s->snapshot['request'] ?? ''), number_format($price, 0, ',', ' ').' F CFA proposés par le livreur');
+            }
+
+            return $s;
+        });
+    }
+
+    public static function decideReturnPrice(Shipment $s, User $by, bool $accept): Shipment
+    {
+        $s = DB::transaction(function () use ($s, $by, $accept) {
+            $s = self::lock($s);
+            $ret = $s->snapshot['return'] ?? null;
+            if ($s->status !== 'RETURN_PENDING' || ($ret['mode'] ?? null) !== 'now' || empty($ret['price_xof']) || ! empty($ret['accepted_at'])) {
+                throw DomainError::conflict('no_return_price', 'Aucun prix de retour en attente.');
+            }
+            if ($accept) {
+                $ret['accepted_at'] = now()->toIso8601String();
+                $note = 'Prix du retour accepté : '.number_format((int) $ret['price_xof'], 0, ',', ' ').' F CFA';
+            } else {
+                $ret = ['mode' => 'later', 'price_xof' => null, 'proposed_at' => null, 'accepted_at' => null, 'refused_xof' => (int) $ret['price_xof']] + $ret;
+                $note = 'Prix du retour refusé : retour gratuit au prochain passage du livreur';
+            }
+            $s->update(['snapshot' => ['return' => $ret] + $s->snapshot, 'version' => $s->version + 1]);
+            self::event($s, $accept ? 'return_price_accepted' : 'return_price_refused', $s->status, $s->status, 'sender', $by->id, $note);
+
+            return $s;
+        });
+        if ($c = CourierProfile::with('user')->find($s->courier_id)) {
+            $c->user && Tenant::notifyUser($c->user, 'mission', ($accept ? 'Retour accepté — ' : 'Prix de retour refusé, retour au prochain passage — ').$s->reference, 'l:/missions/'.$s->public_id);
+        }
+
+        return $s;
+    }
+
+    private static function senderUser(Shipment $s): ?User
+    {
+        $req = isset($s->snapshot['request']) ? DeliveryRequest::where('public_id', $s->snapshot['request'])->first() : null;
+
+        return $req?->sender;
     }
 
     public static function storeProof(Shipment $s, string $stage, string $type, UploadedFile $f, string $actorType, $actorId): Proof

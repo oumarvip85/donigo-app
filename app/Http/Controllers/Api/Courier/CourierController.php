@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\Courier;
 use App\Domain\Couriers;
 use App\Domain\Station;
 use App\Domain\Dispatch;
+use App\Domain\Groups;
 use App\Domain\Marketplace;
 use App\Domain\ShipmentFlow;
 use App\Http\Controllers\Controller;
@@ -14,11 +15,13 @@ use App\Models\CourierDecision;
 use App\Models\CourierDocument;
 use App\Models\CourierPosition;
 use App\Models\CourierProfile;
+use App\Models\DeliveryRequest;
 use App\Models\DeviceToken;
 use App\Models\InboxNotification;
 use App\Models\LedgerAccount;
 use App\Models\LedgerPosting;
 use App\Models\PushAttempt;
+use App\Models\RequestGroup;
 use App\Models\RequestOffer;
 use App\Models\Shipment;
 use App\Models\ShipmentEvent;
@@ -384,9 +387,21 @@ class CourierController extends Controller
         $q = $o->request;
         $trip = ($q->pickup_lat !== null && $q->dropoff_lat !== null) ? Dispatch::haversine((float) $q->pickup_lat, (float) $q->pickup_lng, (float) $q->dropoff_lat, (float) $q->dropoff_lng) : null;
         $bps = (int) (Marketplace::cfg()['commission_bps'] ?? 0);
+        $group = null;
+        $price = (int) $q->proposed_price_xof;
+        if ($q->group_id) {
+            // envoi groupé : un colis par arrêt, prix de chaque colis depuis la collecte ; communes seulement avant attribution
+            $m = DeliveryRequest::where('group_id', $q->group_id)->where('status', 'searching')->orderBy('group_position')->get();
+            $price = (int) $m->sum('proposed_price_xof');
+            $group = ['count' => $m->count(), 'reference' => RequestGroup::whereKey($q->group_id)->value('reference'),
+                'cash_pickup_xof' => (int) $m->where('payment_mode', 'cash_pickup')->sum('proposed_price_xof'), 'cash_delivery_xof' => (int) $m->where('payment_mode', 'cash_delivery')->sum('proposed_price_xof'),
+                'stops' => $m->map(fn ($x) => ['commune' => $x->dropoff_commune, 'price_xof' => (int) $x->proposed_price_xof, 'payment_mode' => $x->payment_mode,
+                    'parcel' => ['size' => $x->parcel_size, 'description' => $x->parcel_description, 'fragile' => $x->fragile],
+                    'trip_distance_m' => ($x->pickup_lat !== null && $x->dropoff_lat !== null) ? Dispatch::haversine((float) $x->pickup_lat, (float) $x->pickup_lng, (float) $x->dropoff_lat, (float) $x->dropoff_lng) : null])->values()];
+        }
 
         return [
-            'id' => $o->public_id, 'status' => $o->status, 'expires_at' => $o->expires_at, 'counter_price_xof' => $o->counter_price_xof,
+            'id' => $o->public_id, 'status' => $o->status, 'group' => $group, 'expires_at' => $o->expires_at, 'counter_price_xof' => $o->counter_price_xof,
             'mode' => $q->mode, 'scheduled_at' => $q->scheduled_at, 'reference' => $q->reference,
             // localisation approximative uniquement avant attribution
             'pickup_commune' => $q->pickup_commune, 'dropoff_commune' => $q->dropoff_commune,
@@ -397,7 +412,7 @@ class CourierController extends Controller
             'trip_distance_m' => $trip,
             'parcel' => ['size' => $q->parcel_size, 'description' => $q->parcel_description, 'weight_g' => $q->weight_g, 'fragile' => $q->fragile],
             'station' => $q->station ? ['company' => $q->station['company'], 'city' => $q->station['city'], 'fare_xof' => (int) $q->station['fare_xof']] : null,
-            'price_xof' => $q->proposed_price_xof, 'commission_pct' => $bps / 100, 'net_xof' => $q->proposed_price_xof - intdiv($q->proposed_price_xof * $bps, 10000),
+            'price_xof' => $price, 'commission_pct' => $bps / 100, 'net_xof' => $price - intdiv($price * $bps, 10000),
             'payment_mode' => $q->payment_mode,
         ];
     }
@@ -430,6 +445,7 @@ class CourierController extends Controller
         return response()->json(['data' => collect($page->items())->map(fn ($s) => [
             'id' => $s->public_id, 'reference' => $s->reference, 'status' => $s->status, 'service' => $s->service, 'scheduled_at' => $s->snapshot['scheduled_at'] ?? null,
             'pickup_commune' => $s->origin_commune, 'dropoff_commune' => $s->destination_commune, 'price_xof' => $s->price_xof, 'updated_at' => $s->updated_at,
+            'group' => $s->snapshot['group'] ?? null,
         ]), 'meta' => ['page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total()]]);
     }
 
@@ -459,7 +475,78 @@ class CourierController extends Controller
             'cod_amount_xof' => $s->cod_amount_xof, 'proof_policy' => Station::of($s) ? ['station_receipt'] : ($s->snapshot['proof_policy'] ?? ['photo']), 'station' => Station::view(Station::of($s)),
             'returning' => in_array($s->status, ['RETURN_PENDING', 'RETURNING', 'RETURNED'], true), 'due_at' => $s->due_at, 'unread_messages' => ShipmentMessage::where(['shipment_id' => $s->id, 'author_side' => 'sender'])->whereNull('read_at')->count(),
             'events' => ShipmentEvent::where('shipment_id', $s->id)->orderBy('occurred_at')->get(['type', 'to_status', 'note', 'occurred_at']),
+            'group' => $s->snapshot['group'] ?? null,
+            'return' => in_array($s->status, ['RETURN_PENDING', 'RETURNING', 'RETURNED'], true) ? ($s->snapshot['return'] ?? null) : null,
         ]]);
+    }
+
+    /** Retour immédiat : le livreur fixe le prix du déplacement selon sa position ; l'expéditeur l'accepte ou le refuse. */
+    public function returnPrice(Request $r, string $id)
+    {
+        $d = $r->validate(['price_xof' => 'required|integer|min:100|max:1000000']);
+        ShipmentFlow::proposeReturnPrice($this->mine($r, $id), $this->c($r), (int) $d['price_xof']);
+
+        return $this->mission($r, $id);
+    }
+
+    // ---------- envoi groupé ----------
+
+    private function myGroup(Request $r, string $id): RequestGroup
+    {
+        return RequestGroup::where(['public_id' => $id, 'matched_courier_id' => $this->c($r)->id])->firstOrFail();
+    }
+
+    /** Envoi groupé : collecte commune, arrêts dans l'ordre choisi par le livreur, montants à encaisser. */
+    public function group(Request $r, string $id)
+    {
+        $c = $this->c($r);
+        $g = $this->myGroup($r, $id);
+        $rows = Groups::shipments($g);
+        $first = $rows->first();
+        $activeIds = Assignment::where('courier_id', $c->id)->whereIn('active_shipment_id', $rows->pluck('id'))->pluck('active_shipment_id')->flip();
+        $nav = fn ($lat, $lng, $label) => $lat !== null ? 'https://www.google.com/maps/dir/?api=1&destination='.$lat.','.$lng : 'https://www.google.com/maps/search/?api=1&query='.rawurlencode($label);
+        $pre = $rows->filter(fn ($s) => in_array($s->status, ['ASSIGNED', 'EN_ROUTE_PICKUP', 'ARRIVED_PICKUP'], true));
+        $live = $rows->filter(fn ($s) => isset($activeIds[$s->id]) && ! in_array($s->status, ['CANCELLED'], true));
+        $cash = fn ($mode, $statuses) => (int) $rows->filter(fn ($s) => ($s->snapshot['payment_mode'] ?? null) === $mode && in_array($s->status, $statuses, true))->sum('price_xof');
+
+        return response()->json(['data' => [
+            'id' => $g->public_id, 'reference' => $g->reference, 'status' => $g->status, 'count' => $rows->count(),
+            'collect_actions' => $pre->isEmpty() ? [] : collect(Groups::COLLECT_ACTIONS)->filter(fn ($a) => $pre->contains(fn ($s) => in_array($s->status, ShipmentFlow::COURIER[$a][0], true)))->values(),
+            'pickup' => $first ? ['label' => $first->origin_label, 'commune' => $first->origin_commune, 'lat' => $first->origin_lat, 'lng' => $first->origin_lng,
+                'contact' => $live->isNotEmpty() ? $first->sender_name : null, 'phone' => $live->isNotEmpty() ? $first->sender_phone : null, 'notes' => $first->snapshot['pickup_notes'] ?? null,
+                'navigation_url' => $nav($first->origin_lat, $first->origin_lng, $first->origin_label.', '.$first->origin_commune)] : null,
+            'to_collect_xof' => $cash('cash_pickup', ['ASSIGNED', 'EN_ROUTE_PICKUP', 'ARRIVED_PICKUP']),
+            'to_collect_at_delivery_xof' => $cash('cash_delivery', ['COLLECTED', 'EN_ROUTE_DROPOFF', 'ARRIVED_DROPOFF', 'RESCHEDULED', 'ASSIGNED', 'EN_ROUTE_PICKUP', 'ARRIVED_PICKUP']),
+            'total_xof' => (int) $rows->where('status', '!=', 'CANCELLED')->sum('price_xof'),
+            'stops' => $rows->values()->map(fn ($s, $i) => ['stop' => $i + 1, 'id' => $s->public_id, 'reference' => $s->reference, 'status' => $s->status, 'active' => isset($activeIds[$s->id]),
+                'dropoff' => ['label' => $s->destination_label, 'commune' => $s->destination_commune, 'lat' => $s->dest_lat, 'lng' => $s->dest_lng,
+                    'contact' => isset($activeIds[$s->id]) ? $s->recipient_name : null, 'phone' => isset($activeIds[$s->id]) ? $s->recipient_phone : null, 'notes' => $s->snapshot['dropoff_notes'] ?? null],
+                'parcel' => $s->snapshot['parcel'] ?? ['description' => $s->content_label], 'price_xof' => $s->price_xof, 'payment_mode' => $s->snapshot['payment_mode'] ?? null,
+                'payment_status' => $s->payment_status, 'otp_required' => in_array('otp', $s->snapshot['proof_policy'] ?? [], true)]),
+        ]]);
+    }
+
+    public function groupOrder(Request $r, string $id)
+    {
+        $d = $r->validate(['order' => 'required|array|min:1|max:30', 'order.*' => 'string|max:40']);
+        Groups::setOrder($this->myGroup($r, $id), $this->c($r), $d['order']);
+
+        return $this->group($r, $id);
+    }
+
+    public function groupAction(Request $r, string $id)
+    {
+        $c = $this->c($r);
+        $d = $r->validate(['action' => ['required', Rule::in(Groups::COLLECT_ACTIONS)], 'code' => 'nullable|string|max:40', 'photo' => 'nullable|file|max:8192|mimes:jpg,jpeg,png']);
+        $payload = $d;
+        if ($r->hasFile('photo')) {
+            $payload['photo'] = $r->file('photo');
+        }
+        $g = $this->myGroup($r, $id);
+        $n = Groups::collectAction($g, $c, $d['action'], $payload);
+        Platform::audit($r->user(), 'group.'.$d['action'], 'request_group', $g->public_id, after: ['count' => $n], companyId: $c->company_id, role: '—');
+
+        return $this->group($r, $id);
     }
 
     public function action(Request $r, string $id)
@@ -508,7 +595,9 @@ class CourierController extends Controller
 
     public function activeMission(Request $r)
     {
-        $a = Assignment::where('courier_id', $this->c($r)->id)->whereNotNull('active_shipment_id')->first();
+        // envoi groupé : l'arrêt en cours d'abord, sinon le premier colis actif
+        $a = Assignment::where('assignments.courier_id', $this->c($r)->id)->whereNotNull('assignments.active_shipment_id')->join('shipments', 'shipments.id', '=', 'assignments.active_shipment_id')
+            ->orderByRaw("case when shipments.status in ('EN_ROUTE_DROPOFF','ARRIVED_DROPOFF','RETURNING') then 0 else 1 end")->orderBy('assignments.id')->select('assignments.*')->first();
         $s = $a ? Shipment::find($a->active_shipment_id) : null;
 
         return response()->json(['data' => $s ? ['id' => $s->public_id, 'status' => $s->status, 'tracking' => Tracking::snapshot($s, Tracking::state($s))] : null]);

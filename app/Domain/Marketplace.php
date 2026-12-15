@@ -8,6 +8,7 @@ use App\Models\DeliveryCompany;
 use App\Models\DeliveryRequest;
 use App\Models\DeviceToken;
 use App\Models\IntegrationConfig;
+use App\Models\RequestGroup;
 use App\Models\RequestOffer;
 use App\Models\Shipment;
 use App\Models\User;
@@ -118,7 +119,7 @@ class Marketplace
         }
     }
 
-    public static function create(User $sender, string $ownerType, int $ownerId, array $d): DeliveryRequest
+    public static function create(User $sender, string $ownerType, int $ownerId, array $d, bool $advance = true): DeliveryRequest
     {
         $cfg = self::assertOpen();
         $q = self::quote(isset($d['pickup_lat']) ? (float) $d['pickup_lat'] : null, isset($d['pickup_lng']) ? (float) $d['pickup_lng'] : null,
@@ -147,7 +148,7 @@ class Marketplace
             return $r;
         });
 
-        return self::advance($req);
+        return $advance ? self::advance($req) : $req;
     }
 
     /** Fait progresser une demande : expirations, nouvelle vague si due. Idempotent. */
@@ -155,14 +156,20 @@ class Marketplace
     {
         return DB::transaction(function () use ($req) {
             $r = DeliveryRequest::lockForUpdate()->find($req->id);
-            if ($r->status !== 'searching') {
-                return $r;
+            if ($r->status !== 'searching' || ($r->group_id && $r->group_position > 1)) {
+                return $r; // colis d'un envoi groupé : diffusé et attribué avec le premier colis du groupe
             }
             RequestOffer::where('request_id', $r->id)->whereIn('status', self::OPEN_OFFER)->where('expires_at', '<=', now())->update(['status' => 'expired']);
             if ($r->expires_at && $r->expires_at->lte(now())) {
                 $r->update(['status' => 'expired', 'version' => $r->version + 1]);
                 RequestOffer::where('request_id', $r->id)->whereIn('status', self::OPEN_OFFER)->update(['status' => 'withdrawn']);
-                Tenant::notifyUser($r->sender, 'request', 'Aucun livreur trouvé pour '.$r->reference, 's:/demandes/'.$r->public_id, 'Vous pouvez relancer la demande, éventuellement avec un autre prix.');
+                if ($g = $r->group_id ? RequestGroup::find($r->group_id) : null) {
+                    DeliveryRequest::where('group_id', $g->id)->where('status', 'searching')->update(['status' => 'expired']);
+                    $g->update(['status' => 'expired', 'version' => $g->version + 1]);
+                    Tenant::notifyUser($r->sender, 'request', 'Aucun livreur trouvé pour l\'envoi groupé '.$g->reference, 's:/groupes/'.$g->public_id, 'Vous pouvez relancer l\'envoi, éventuellement avec un autre prix.');
+                } else {
+                    Tenant::notifyUser($r->sender, 'request', 'Aucun livreur trouvé pour '.$r->reference, 's:/demandes/'.$r->public_id, 'Vous pouvez relancer la demande, éventuellement avec un autre prix.');
+                }
                 Platform::emit('request.expired', 'delivery_request', $r->public_id);
 
                 return $r;
@@ -178,8 +185,9 @@ class Marketplace
                 $offer = RequestOffer::create(['request_id' => $r->id, 'courier_id' => $c['courier']->id, 'wave' => $r->wave + 1, 'distance_m' => $c['distance_m'], 'match_basis' => $c['basis'], 'status' => 'sent',
                     'expires_at' => now()->addSeconds((int) ($r->mode === 'scheduled' ? max((int) $cfg['offer_ttl_seconds'], 600) : $cfg['offer_ttl_seconds']))]);
                 if ($c['courier']->user) {
-                    Tenant::notifyUser($c['courier']->user, 'offer', ($r->mode === 'scheduled' ? 'Réservation proposée : ' : 'Nouvelle demande : ').$r->pickup_commune.' → '.$r->dropoff_commune,
-                        null, number_format($r->proposed_price_xof, 0, ',', ' ').' F CFA');
+                    [$route, $total] = self::offerSummary($r);
+                    Tenant::notifyUser($c['courier']->user, 'offer', ($r->mode === 'scheduled' ? 'Réservation proposée : ' : 'Nouvelle demande : ').$route,
+                        null, number_format($total, 0, ',', ' ').' F CFA');
                 }
                 OfferPush::enqueue($offer->setRelation('courier', $c['courier']));
             }
@@ -212,7 +220,7 @@ class Marketplace
         if ($r->vehicle_type) {
             $q->where('vehicle', $r->vehicle_type); // seuls les livreurs du véhicule demandé sont sollicités
         }
-        $loads = Assignment::whereNotNull('active_shipment_id')->selectRaw('courier_id, count(*) n')->groupBy('courier_id')->pluck('n', 'courier_id');
+        $loads = self::activeJobs();
         $rows = $q->get();
         $userIds = $rows->pluck('user_id')->all();
         // session mobile livreur encore valide (jamais de notification à un compte déconnecté)
@@ -267,7 +275,8 @@ class Marketplace
         if (! $force && ! Cache::add('marketplace:tick', 1, 5)) {
             return;
         }
-        DeliveryRequest::where('status', 'searching')->where(fn ($w) => $w->where('next_wave_at', '<=', now())->orWhere('expires_at', '<=', now()))
+        DeliveryRequest::where('status', 'searching')->where(fn ($w) => $w->whereNull('group_id')->orWhere('group_position', 1))
+            ->where(fn ($w) => $w->where('next_wave_at', '<=', now())->orWhere('expires_at', '<=', now()))
             ->orderBy('id')->limit(100)->get()->each(fn ($r) => self::advance($r));
         RequestOffer::where('status', 'countered')->where('expires_at', '<=', now())->update(['status' => 'expired']);
         self::reminders();
@@ -300,7 +309,7 @@ class Marketplace
             }
             self::assertCourierCanTake($c, $r);
             if ($action === 'counter') {
-                if (! $price || $price <= $r->proposed_price_xof) {
+                if (! $price || $price <= self::groupTotal($r)) {
                     throw DomainError::rule('counter_too_low', 'La contre-offre doit être supérieure au prix proposé.');
                 }
                 $o->update(['status' => 'countered', 'counter_price_xof' => $price, 'responded_at' => now(), 'expires_at' => now()->addSeconds(self::COUNTER_TTL)]);
@@ -310,7 +319,7 @@ class Marketplace
                 return $r;
             }
 
-            return self::match($r, $o, $c, (int) $r->proposed_price_xof);
+            return self::match($r, $o, $c, self::groupTotal($r));
         });
     }
 
@@ -327,7 +336,7 @@ class Marketplace
             if (! $c->available && ! $c->receives_offers) {
                 throw DomainError::rule('offline', 'Passez en ligne pour accepter une demande.');
             }
-            if (Assignment::where('courier_id', $c->id)->whereNotNull('active_shipment_id')->count() >= (int) self::cfg()['max_active_missions']) {
+            if ((int) (self::activeJobs($c->id)[$c->id] ?? 0) >= (int) self::cfg()['max_active_missions']) {
                 throw DomainError::rule('busy', 'Terminez votre mission en cours avant d\'en accepter une autre.');
             }
         }
@@ -395,6 +404,9 @@ class Marketplace
     {
         $r = DB::transaction(function () use ($req, $price, $by) {
             $r = DeliveryRequest::lockForUpdate()->find($req->id);
+            if ($r->group_id) {
+                throw DomainError::rule('group_request', 'Colis d\'un envoi groupé : modifiez le prix depuis l\'envoi groupé.');
+            }
             if (! in_array($r->status, ['searching', 'expired'], true)) {
                 throw DomainError::conflict('request_closed', 'Demande déjà attribuée ou annulée.');
             }
@@ -434,6 +446,9 @@ class Marketplace
             if (! in_array($r->status, ['searching', 'expired', 'matched'], true)) {
                 throw DomainError::conflict('request_closed', 'Demande déjà annulée.');
             }
+            if ($r->group_id && $r->status !== 'matched') {
+                throw DomainError::rule('group_request', 'Colis d\'un envoi groupé en recherche : annulez l\'envoi groupé.');
+            }
             if ($r->status === 'matched') {
                 $s = Shipment::findOrFail($r->shipment_id);
                 if (! in_array($s->status, ['ASSIGNED', 'EN_ROUTE_PICKUP', 'ARRIVED_PICKUP'], true)) {
@@ -459,9 +474,92 @@ class Marketplace
     /** Crée la mission dans l'entreprise du livreur (réseau plateforme pour un indépendant). Appelé sous verrou. */
     private static function match(DeliveryRequest $r, RequestOffer $o, CourierProfile $c, int $price): DeliveryRequest
     {
+        if ($r->group_id) {
+            return self::matchGroup($r, $o, $c, $price);
+        }
+        $s = self::createShipment($r, $c, $price, (string) random_int(100000, 999999));
+        $o->update(['status' => 'accepted', 'responded_at' => now()]);
+        RequestOffer::where('request_id', $r->id)->where('id', '!=', $o->id)->whereIn('status', self::OPEN_OFFER)->update(['status' => 'withdrawn']);
+        $r->update(['status' => 'matched', 'agreed_price_xof' => $price, 'shipment_id' => $s->id, 'matched_courier_id' => $c->id, 'version' => $r->version + 1]);
+        Tenant::notifyUser($r->sender, 'request', 'Livreur trouvé pour '.$r->reference, 's:/demandes/'.$r->public_id, ($c->user?->name ?? 'Un livreur').' — '.number_format($price, 0, ',', ' ').' F CFA');
+        Tenant::notify($c->company_id, 'missions.read', 'shipment', 'Course acceptée par '.($c->user?->name ?? 'un livreur').' : '.$s->reference, '/pro/missions/'.$s->public_id, 'mk:'.$s->id);
+        Platform::emit('request.matched', 'delivery_request', $r->public_id, $c->company_id, ['shipment' => $s->public_id]);
+        self::bookingMails($r, $c, $price, $s->reference);
+
+        return $r->fresh();
+    }
+
+    /** Envoi groupé : tous les colis attribués au même livreur, un code de collecte commun, prix répartis (contre-offre au prorata). */
+    private static function matchGroup(DeliveryRequest $lead, RequestOffer $o, CourierProfile $c, int $total): DeliveryRequest
+    {
+        $g = RequestGroup::lockForUpdate()->findOrFail($lead->group_id);
+        $members = DeliveryRequest::where('group_id', $g->id)->where('status', 'searching')->orderBy('group_position')->lockForUpdate()->get();
+        $prices = self::split($members->pluck('proposed_price_xof', 'id')->map(fn ($p) => (int) $p)->all(), $total);
+        $code = (string) random_int(100000, 999999);
+        $n = $members->count();
+        $order = [];
+        foreach ($members as $i => $m) {
+            $s = self::createShipment($m, $c, $prices[$m->id], $code, ['id' => $g->public_id, 'reference' => $g->reference, 'count' => $n, 'position' => $i + 1], $g->id);
+            $m->update(['status' => 'matched', 'agreed_price_xof' => $prices[$m->id], 'shipment_id' => $s->id, 'matched_courier_id' => $c->id, 'version' => $m->version + 1]);
+            $order[] = $s->public_id;
+        }
+        $o->update(['status' => 'accepted', 'responded_at' => now()]);
+        RequestOffer::where('request_id', $lead->id)->where('id', '!=', $o->id)->whereIn('status', self::OPEN_OFFER)->update(['status' => 'withdrawn']);
+        $g->update(['status' => 'matched', 'matched_courier_id' => $c->id, 'stop_order' => $order, 'version' => $g->version + 1]);
+        Tenant::notifyUser($lead->sender, 'request', 'Livreur trouvé pour l\'envoi groupé '.$g->reference, 's:/groupes/'.$g->public_id, ($c->user?->name ?? 'Un livreur').' — '.$n.' colis, '.number_format($total, 0, ',', ' ').' F CFA');
+        Tenant::notify($c->company_id, 'missions.read', 'shipment', 'Envoi groupé accepté par '.($c->user?->name ?? 'un livreur').' : '.$g->reference.' ('.$n.' colis)', '/pro/missions', 'mkg:'.$g->id);
+        Platform::emit('request_group.matched', 'request_group', $g->public_id, $c->company_id, ['count' => $n]);
+        self::bookingMails($lead, $c, $total, $g->reference);
+
+        return $lead->fresh();
+    }
+
+    /** Répartition d'un total sur des prix (au prorata, entiers, reste sur le plus gros) ; total égal à la somme : prix inchangés. */
+    public static function split(array $prices, int $total): array
+    {
+        $sum = array_sum($prices);
+        if ($sum === $total || $sum === 0) {
+            return $prices;
+        }
+        $out = array_map(fn ($p) => intdiv($p * $total, $sum), $prices);
+        $out[array_search(max($prices), $prices, true)] += $total - array_sum($out);
+
+        return $out;
+    }
+
+    /** Prix total proposé : le colis seul, ou tous les colis encore en recherche de l'envoi groupé. */
+    public static function groupTotal(DeliveryRequest $r): int
+    {
+        return $r->group_id ? (int) DeliveryRequest::where('group_id', $r->group_id)->where('status', 'searching')->sum('proposed_price_xof') : (int) $r->proposed_price_xof;
+    }
+
+    /** Résumé d'offre (notification, push) : trajet et prix ; pour un envoi groupé, nombre de colis et communes de livraison. */
+    public static function offerSummary(DeliveryRequest $r): array
+    {
+        if (! $r->group_id) {
+            return [$r->pickup_commune.' → '.$r->dropoff_commune, (int) $r->proposed_price_xof];
+        }
+        $m = DeliveryRequest::where('group_id', $r->group_id)->where('status', 'searching')->get(['dropoff_commune', 'proposed_price_xof']);
+
+        return [$m->count().' colis, '.$r->pickup_commune.' → '.$m->pluck('dropoff_commune')->unique()->implode(', '), (int) $m->sum('proposed_price_xof')];
+    }
+
+    /** Missions en cours par livreur ; un envoi groupé compte pour une seule mission. */
+    public static function activeJobs(?int $courierId = null): array
+    {
+        return Assignment::query()->whereNotNull('assignments.active_shipment_id')->when($courierId, fn ($q) => $q->where('assignments.courier_id', $courierId))
+            ->join('shipments', 'shipments.id', '=', 'assignments.active_shipment_id')
+            // colis à rendre « au prochain passage » : le livreur reste libre de prendre d'autres courses
+            ->whereRaw("not (shipments.status = 'RETURN_PENDING' and json_extract(shipments.snapshot, '$.return.mode') = 'later')")
+            ->selectRaw('assignments.courier_id, count(distinct case when shipments.request_group_id is null then shipments.id else -shipments.request_group_id end) n')
+            ->groupBy('assignments.courier_id')->pluck('n', 'courier_id')->map(fn ($n) => (int) $n)->all();
+    }
+
+    private static function createShipment(DeliveryRequest $r, CourierProfile $c, int $price, string $pickupCode, ?array $group = null, ?int $groupId = null): Shipment
+    {
         $cfg = self::cfg();
         $s = Shipment::create([
-            'reference' => Platform::reference('LIV', 'shipments'), 'pickup_code' => (string) random_int(100000, 999999),
+            'reference' => Platform::reference('LIV', 'shipments'), 'pickup_code' => $pickupCode, 'request_group_id' => $groupId,
             'owner_type' => $r->owner_type, 'owner_id' => $r->owner_id, 'company_id' => $c->company_id, 'courier_id' => $c->id,
             'status' => 'ASSIGNED', 'service' => $r->mode === 'scheduled' ? 'scheduled' : 'on_demand',
             'origin_label' => $r->pickup_label, 'destination_label' => $r->dropoff_label,
@@ -474,24 +572,22 @@ class Marketplace
             'snapshot' => ['marketplace' => true, 'request' => $r->public_id, 'payment_mode' => $r->payment_mode, 'commission_bps' => (int) $cfg['commission_bps'],
                 'parcel' => ['size' => $r->parcel_size, 'fragile' => $r->fragile, 'description' => $r->parcel_description],
                 'pickup_notes' => $r->pickup_notes, 'dropoff_notes' => $r->dropoff_notes, 'proof_policy' => $r->delivery_code ? ['photo', 'otp'] : ['photo'], 'scheduled_at' => $r->scheduled_at?->toIso8601String(),
-                'content_category' => $r->content_category, 'declared_value_xof' => $r->declared_value_xof] + array_filter(['station' => Station::snapshot($r)]),
+                'content_category' => $r->content_category, 'declared_value_xof' => $r->declared_value_xof] + array_filter(['station' => Station::snapshot($r), 'group' => $group]),
             'delivery_otp_hash' => $r->delivery_code ? Hash::make(Crypt::decryptString($r->delivery_code)) : null,
         ]);
-        ShipmentFlow::event($s, 'created', null, 'ASSIGNED', 'courier', $c->id, 'Demande '.$r->reference.' acceptée à '.$price.' F CFA');
+        ShipmentFlow::event($s, 'created', null, 'ASSIGNED', 'courier', $c->id, 'Demande '.$r->reference.' acceptée à '.$price.' F CFA'.($group ? ' (envoi groupé '.$group['reference'].')' : ''));
         Assignment::create(['shipment_id' => $s->id, 'company_id' => $c->company_id, 'courier_id' => $c->id, 'kind' => 'delivery', 'status' => 'active', 'active_shipment_id' => $s->id,
             'reason' => 'Demande ouverte '.$r->reference]);
-        $o->update(['status' => 'accepted', 'responded_at' => now()]);
-        RequestOffer::where('request_id', $r->id)->where('id', '!=', $o->id)->whereIn('status', self::OPEN_OFFER)->update(['status' => 'withdrawn']);
-        $r->update(['status' => 'matched', 'agreed_price_xof' => $price, 'shipment_id' => $s->id, 'matched_courier_id' => $c->id, 'version' => $r->version + 1]);
-        Tenant::notifyUser($r->sender, 'request', 'Livreur trouvé pour '.$r->reference, 's:/demandes/'.$r->public_id, ($c->user?->name ?? 'Un livreur').' — '.number_format($price, 0, ',', ' ').' F CFA');
-        Tenant::notify($c->company_id, 'missions.read', 'shipment', 'Course acceptée par '.($c->user?->name ?? 'un livreur').' : '.$s->reference, '/pro/missions/'.$s->public_id, 'mk:'.$s->id);
-        Platform::emit('request.matched', 'delivery_request', $r->public_id, $c->company_id, ['shipment' => $s->public_id]);
+
+        return $s;
+    }
+
+    private static function bookingMails(DeliveryRequest $r, CourierProfile $c, int $price, string $ref): void
+    {
         if ($r->mode === 'scheduled') {
             self::mail($r->sender, 'Réservation confirmée '.$r->reference, 'Votre livraison programmée le '.$r->scheduled_at->timezone('Africa/Abidjan')->format('d/m/Y à H:i').' est confirmée avec '.($c->user?->name ?? 'un livreur').' pour '.number_format($price, 0, ',', ' ').' F CFA.');
-            $c->user && self::mail($c->user, 'Réservation confirmée '.$s->reference, 'Collecte prévue le '.$r->scheduled_at->timezone('Africa/Abidjan')->format('d/m/Y à H:i').' à '.$r->pickup_commune.'.');
+            $c->user && self::mail($c->user, 'Réservation confirmée '.$ref, 'Collecte prévue le '.$r->scheduled_at->timezone('Africa/Abidjan')->format('d/m/Y à H:i').' à '.$r->pickup_commune.'.');
         }
-
-        return $r->fresh();
     }
 
     /** Commission plateforme : dû du livreur lorsqu'il encaisse en espèces (D28). Une seule fois par mission. */

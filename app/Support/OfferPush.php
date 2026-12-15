@@ -216,7 +216,9 @@ class OfferPush
         $q = $o->request;
         $ttl = max(1, (int) now()->diffInSeconds($o->expires_at, true));
         $title = $q->mode === 'scheduled' ? 'Réservation de livraison proposée' : 'Nouvelle demande de livraison';
-        $body = $q->pickup_commune.' → '.$q->dropoff_commune.' · '.number_format((int) $q->proposed_price_xof, 0, ',', ' ').' F CFA'
+        [$route, $total] = Marketplace::offerSummary($q);
+        $title = $q->group_id ? 'Envoi groupé proposé' : $title;
+        $body = $route.' · '.number_format($total, 0, ',', ' ').' F CFA'
             .($o->match_basis === 'zone' ? ' · dans votre zone' : '');
 
         $data = ['type' => 'delivery_offer', 'offer_id' => (string) $o->public_id, 'reference' => (string) $q->reference, 'expires_at' => $o->expires_at->toIso8601String(),

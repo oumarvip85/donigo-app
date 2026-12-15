@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\Courier;
 
 use App\Domain\Dispatch;
+use App\Domain\Groups;
 use App\Domain\Marketplace;
 use App\Domain\ShipmentFlow;
 use App\Domain\Station;
@@ -12,6 +13,7 @@ use App\Models\CourierProfile;
 use App\Models\DeliveryRequest;
 use App\Models\IntegrationConfig;
 use App\Models\Proof;
+use App\Models\RequestGroup;
 use App\Models\RequestOffer;
 use App\Models\Review;
 use App\Models\Shipment;
@@ -66,6 +68,7 @@ class SenderController extends Controller
             'categories' => collect(self::CATEGORIES)->map(fn ($l, $v) => ['value' => $v, 'label' => $l])->values(),
             'restrictions' => 'Interdits : armes, munitions, explosifs, produits inflammables, drogues et stupéfiants, médicaments sans ordonnance, animaux vivants, espèces et objets de valeur non déclarés, contrefaçons et tout objet illégal en Côte d\'Ivoire.',
             'delivery_code_available' => true,
+            'group' => ['max_parcels' => Groups::maxStops(), 'vehicles' => Groups::vehicles() ?: null, 'payment_modes' => ['cash_pickup', 'cash_delivery']],
             'vehicles' => Vehicles::active(true),
             'sizes' => [['value' => 'small', 'label' => 'Petit (enveloppe, sac à main)'], ['value' => 'medium', 'label' => 'Moyen (carton à chaussures)'], ['value' => 'large', 'label' => 'Grand (carton, sac de voyage)']],
         ]]);
@@ -120,6 +123,116 @@ class SenderController extends Controller
         return response()->json(['data' => $this->detail($req)], 201);
     }
 
+    /** Envoi groupé : une collecte, 2 à N colis indépendants (prix depuis la collecte, paiement, destinataire, code). */
+    public function storeGroup(Request $r)
+    {
+        $max = Groups::maxStops();
+        $msg = ['pickup_phone.regex' => 'Format attendu : +225 suivi de 10 chiffres.', 'parcels.*.recipient_phone.regex' => 'Format attendu : +225 suivi de 10 chiffres.',
+            'parcels.min' => 'Ajoutez au moins 2 colis.', 'parcels.max' => 'Maximum '.$max.' colis par envoi groupé.', 'parcels.*.recipient_phone.required' => 'Téléphone du destinataire obligatoire.',
+            'parcels.*.dropoff_label.required' => 'Adresse de livraison obligatoire.', 'parcels.*.parcel_description.required' => 'Description du colis obligatoire.']
+            + array_fill_keys(['pickup_lat.between', 'pickup_lng.between', 'parcels.*.dropoff_lat.between', 'parcels.*.dropoff_lng.between'], 'Adresse hors de Côte d\'Ivoire : le service n\'est disponible qu\'en Côte d\'Ivoire.');
+        $d = $r->validate([
+            'pickup_label' => 'required|string|max:255', 'pickup_commune' => 'required|string|max:80', 'pickup_lat' => 'nullable|numeric|between:4.2,10.8', 'pickup_lng' => 'nullable|numeric|between:-8.7,-2.4|required_with:pickup_lat',
+            'pickup_contact' => 'required|string|max:120', 'pickup_phone' => ['required', self::PHONE], 'pickup_notes' => 'nullable|string|max:500',
+            'vehicle_type' => ['nullable', Rule::in(Vehicles::codes(true))], 'scheduled_at' => 'nullable|date|after:now',
+            'parcels' => 'required|array|min:2|max:'.$max,
+            'parcels.*.dropoff_label' => 'required|string|max:255', 'parcels.*.dropoff_commune' => 'required|string|max:80', 'parcels.*.dropoff_lat' => 'nullable|numeric|between:4.2,10.8', 'parcels.*.dropoff_lng' => 'nullable|numeric|between:-8.7,-2.4',
+            'parcels.*.recipient_name' => 'nullable|string|max:120', 'parcels.*.recipient_phone' => ['required', self::PHONE], 'parcels.*.dropoff_notes' => 'nullable|string|max:500',
+            'parcels.*.parcel_size' => 'nullable|in:small,medium,large', 'parcels.*.parcel_description' => 'required|string|max:200', 'parcels.*.weight_g' => 'nullable|integer|min:1|max:200000', 'parcels.*.fragile' => 'boolean',
+            'parcels.*.content_category' => 'nullable|in:'.implode(',', array_keys(self::CATEGORIES)), 'parcels.*.declared_value_xof' => 'nullable|integer|min:0|max:100000000', 'parcels.*.require_delivery_code' => 'boolean',
+            'parcels.*.proposed_price_xof' => 'required|integer|min:1|max:10000000', 'parcels.*.payment_mode' => 'required|in:cash_pickup,cash_delivery',
+        ], $msg);
+        $d['pickup_phone'] = '+225'.preg_replace('/\D/', '', substr($d['pickup_phone'], 4));
+        $parcels = array_map(function ($p) use ($d) {
+            $p['recipient_phone'] = '+225'.preg_replace('/\D/', '', substr($p['recipient_phone'], 4));
+            $p['fragile'] = (bool) ($p['fragile'] ?? false);
+            $p['parcel_size'] ??= Vehicles::parcelSize($d['vehicle_type'] ?? null) ?? 'small';
+            if ($p['require_delivery_code'] ?? false) {
+                $p['delivery_code'] = Crypt::encryptString((string) random_int(100000, 999999));
+            }
+            unset($p['require_delivery_code']);
+
+            return $p;
+        }, $d['parcels']);
+        unset($d['parcels']);
+        [$t, $o] = $this->owner($r);
+        $g = Groups::create($r->user(), $t, $o, $d, $parcels);
+
+        return response()->json(['data' => $this->groupDetail($g)], 201);
+    }
+
+    private function findGroup(Request $r, string $id): RequestGroup
+    {
+        [$t, $o] = $this->owner($r);
+
+        return RequestGroup::where(['public_id' => $id, 'owner_type' => $t, 'owner_id' => $o])->firstOrFail();
+    }
+
+    public function showGroup(Request $r, string $id)
+    {
+        $g = $this->findGroup($r, $id);
+        Marketplace::advance(Groups::lead($g));
+
+        return response()->json(['data' => $this->groupDetail($g->fresh())]);
+    }
+
+    public function raiseGroup(Request $r, string $id)
+    {
+        $d = $r->validate(['price_xof' => 'required|integer|min:1|max:100000000']);
+
+        return response()->json(['data' => $this->groupDetail(Groups::raise($this->findGroup($r, $id), $d['price_xof'], $r->user()))]);
+    }
+
+    public function groupCounter(Request $r, string $id, string $offer, string $decision)
+    {
+        $g = $this->findGroup($r, $id);
+        $lead = Groups::lead($g);
+        $o = RequestOffer::where(['public_id' => $offer, 'request_id' => $lead->id])->firstOrFail();
+        $decision === 'accept' ? Marketplace::acceptCounter($lead, $o, $r->user()) : Marketplace::rejectCounter($lead, $o, $r->user());
+
+        return response()->json(['data' => $this->groupDetail($g->fresh())]);
+    }
+
+    public function cancelGroup(Request $r, string $id)
+    {
+        $d = $r->validate(['reason' => 'nullable|string|max:500']);
+        $reason = trim((string) ($d['reason'] ?? '')) ?: 'Annulée par l\'expéditeur (sans motif)';
+
+        return response()->json(['data' => $this->groupDetail(Groups::cancel($this->findGroup($r, $id), $r->user(), $reason))]);
+    }
+
+    private function groupDetail(RequestGroup $g): array
+    {
+        $g->refresh();
+        $members = DeliveryRequest::where('group_id', $g->id)->orderBy('group_position')->with('shipment')->get();
+        $lead = $members->firstWhere('group_position', 1);
+        $ld = $this->detail($lead);
+        $order = array_flip((array) ($g->stop_order ?? []));
+        $open = $members->filter(fn ($m) => ! in_array($m->status, ['cancelled'], true));
+        $price = fn ($m) => (int) ($m->agreed_price_xof ?? $m->proposed_price_xof);
+        $preCollect = $members->contains(fn ($m) => $m->shipment && in_array($m->shipment->status, ['ASSIGNED', 'EN_ROUTE_PICKUP', 'ARRIVED_PICKUP'], true));
+
+        return [
+            'id' => $g->public_id, 'reference' => $g->reference, 'status' => $g->status, 'version' => $g->version, 'mode' => $lead->mode, 'scheduled_at' => $lead->scheduled_at,
+            'pickup' => $ld['pickup'], 'vehicle_type' => $lead->vehicle_type, 'vehicle_label' => $ld['vehicle_label'],
+            'total_xof' => (int) $open->sum($price), 'min_total_xof' => (int) $members->whereIn('status', ['searching', 'expired'])->sum(fn ($m) => Marketplace::currentMin($m)) ?: null, 'price_step_xof' => 100,
+            'cash_pickup_xof' => (int) $open->where('payment_mode', 'cash_pickup')->sum($price), 'cash_delivery_xof' => (int) $open->where('payment_mode', 'cash_delivery')->sum($price),
+            'search' => $g->status === 'searching' ? $ld['search'] : null, 'counters' => $g->status === 'searching' ? $ld['counters'] : [], 'price_locked' => $g->status === 'searching' && $ld['price_locked'],
+            'courier' => collect($members)->map(fn ($m) => $m->shipment ? $this->detail($m)['courier'] : null)->filter()->first(),
+            'pickup_code' => $preCollect ? $members->first(fn ($m) => $m->shipment)?->shipment->pickup_code : null,
+            'can_cancel' => $members->contains(fn ($m) => in_array($m->status, ['searching', 'expired'], true) || ($m->shipment && in_array($m->shipment->status, ['ASSIGNED', 'EN_ROUTE_PICKUP', 'ARRIVED_PICKUP'], true))),
+            'parcels' => $members->map(fn ($m) => [
+                'id' => $m->public_id, 'reference' => $m->reference, 'position' => $m->group_position, 'status' => $m->status,
+                'stop' => $m->shipment && isset($order[$m->shipment->public_id]) ? $order[$m->shipment->public_id] + 1 : null,
+                'dropoff' => ['label' => $m->dropoff_label, 'commune' => $m->dropoff_commune, 'recipient' => $m->recipient_name, 'phone' => $m->recipient_phone],
+                'description' => $m->parcel_description, 'price_xof' => $price($m), 'payment_mode' => $m->payment_mode,
+                'delivery_code' => $m->delivery_code && (! $m->shipment || ! in_array($m->shipment->status, ['DELIVERED', 'CANCELLED', 'RETURNED'], true)) ? Crypt::decryptString($m->delivery_code) : null,
+                'shipment' => $m->shipment ? ['id' => $m->shipment->public_id, 'reference' => $m->shipment->reference, 'status' => $m->shipment->status] : null,
+            ])->sortBy(fn ($p) => $p['stop'] ?? 100 + $p['position'])->values(),
+            'created_at' => $g->created_at,
+        ];
+    }
+
     public function index(Request $r)
     {
         [$t, $o] = $this->owner($r);
@@ -135,11 +248,15 @@ class SenderController extends Controller
                     ->orWhereHas('shipment', fn ($x) => $x->where('reference', 'like', $like)));
             })
             ->with('shipment:id,public_id,reference,status')->latest('id')->paginate(20);
+        $groups = RequestGroup::whereIn('id', collect($page->items())->pluck('group_id')->filter()->unique())->get()->keyBy('id');
+        $counts = DeliveryRequest::whereIn('group_id', $groups->keys())->selectRaw('group_id, count(*) n')->groupBy('group_id')->pluck('n', 'group_id');
 
         return response()->json(['data' => collect($page->items())->map(fn ($q) => [
             'id' => $q->public_id, 'reference' => $q->reference, 'status' => $q->status, 'mode' => $q->mode, 'scheduled_at' => $q->scheduled_at,
             'route' => $q->pickup_commune.' – '.$q->dropoff_commune, 'dropoff_label' => $q->dropoff_label, 'dropoff_commune' => $q->dropoff_commune, 'recipient' => $q->recipient_name, 'price_xof' => $q->agreed_price_xof ?? $q->proposed_price_xof,
             'shipment_reference' => $q->shipment?->reference, 'shipment_status' => $q->shipment?->status, 'created_at' => $q->created_at,
+            'group' => $q->group_id && isset($groups[$q->group_id]) ? ['id' => $groups[$q->group_id]->public_id, 'reference' => $groups[$q->group_id]->reference, 'status' => $groups[$q->group_id]->status,
+                'position' => $q->group_position, 'count' => (int) ($counts[$q->group_id] ?? 0)] : null,
         ]), 'meta' => ['page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total()]]);
     }
 
@@ -288,7 +405,10 @@ class SenderController extends Controller
     // ---------- C34–C36, C39 après une tentative échouée ----------
     public function attempt(Request $r, string $id)
     {
-        $d = $r->validate(['decision' => 'required|in:retry,return', 'slot' => 'required_if:decision,retry|nullable|date|after:now|before:+14 days', 'note' => 'nullable|string|max:500']);
+        // retour : « now » = déplacement dédié, prix fixé par le livreur selon sa position puis accepté par l'expéditeur ;
+        // « later » = remise gratuite lors d'un prochain passage du livreur dans la zone
+        $d = $r->validate(['decision' => 'required|in:retry,return', 'slot' => 'required_if:decision,retry|nullable|date|after:now|before:+14 days', 'note' => 'nullable|string|max:500',
+            'return_mode' => 'nullable|in:now,later']);
         $s = $this->shipment($r, $id);
         $s = DB::transaction(function () use ($s, $d, $r) {
             $s = ShipmentFlow::lock($s);
@@ -301,11 +421,23 @@ class SenderController extends Controller
                 return ShipmentFlow::move($s, 'RESCHEDULED', 'rescheduled', 'sender', $r->user()->id, 'Nouvelle tentative le '.$slot->timezone('Africa/Abidjan')->format('d/m/Y H:i').(! empty($d['note']) ? ' — '.$d['note'] : ''), ['due_at' => $slot]);
             }
 
-            return ShipmentFlow::move($s, 'RETURN_PENDING', 'return_requested', 'sender', $r->user()->id, $d['note'] ?? 'Retour demandé par l\'expéditeur', ['return_reason' => $d['note'] ?? 'Demande de l\'expéditeur', 'return_address' => $s->origin_label]);
+            $mode = $d['return_mode'] ?? 'later';
+            $note = ($mode === 'now' ? 'Retour immédiat demandé (prix à fixer par le livreur)' : 'Retour gratuit au prochain passage du livreur').(! empty($d['note']) ? ' — '.$d['note'] : '');
+
+            return ShipmentFlow::move($s, 'RETURN_PENDING', 'return_requested', 'sender', $r->user()->id, $note, ['return_reason' => $d['note'] ?? 'Demande de l\'expéditeur', 'return_address' => $s->origin_label,
+                'snapshot' => ['return' => ['mode' => $mode, 'price_xof' => null, 'proposed_at' => null, 'accepted_at' => null, 'requested_at' => now()->toIso8601String()]] + $s->snapshot]);
         });
         $cu = CourierProfile::with('user')->find($s->courier_id)?->user;
         $cu && Tenant::notifyUser($cu, 'mission', ($s->status === 'RESCHEDULED' ? 'Nouvelle tentative programmée — ' : 'Retour à l\'expéditeur demandé — ').$s->reference, 'l:/missions/'.$s->public_id);
         Platform::audit($r->user(), 'shipment.'.$d['decision'], 'shipment', $s->public_id, companyId: $s->company_id, role: '—');
+
+        return response()->json(['data' => $this->detail($this->find($r, $id))]);
+    }
+
+    /** Retour immédiat : l'expéditeur accepte ou refuse le prix du livreur (refus : retour gratuit au prochain passage). */
+    public function returnPrice(Request $r, string $id, string $decision)
+    {
+        ShipmentFlow::decideReturnPrice($this->shipment($r, $id), $r->user(), $decision === 'accept');
 
         return response()->json(['data' => $this->detail($this->find($r, $id))]);
     }
@@ -368,10 +500,11 @@ class SenderController extends Controller
             'delivery_code_required' => (bool) $q->delivery_code,
             'station' => $s && Station::of($s) ? Station::view(Station::of($s)) : ($q->station ? Station::view(['company' => $q->station['company'], 'city' => $q->station['city'], 'fare_initial_xof' => (int) $q->station['fare_xof'], 'fare_xof' => (int) $q->station['fare_xof'], 'pending' => null, 'paid_xof' => null, 'ticket' => null, 'deposited_at' => null, 'fare_received_at' => null, 'picked_up_at' => null]) : null),
             'after_sale' => $s ? $this->afterSale($s) : null,
+            'group' => $q->group_id ? (fn ($g) => ['id' => $g->public_id, 'reference' => $g->reference, 'position' => $q->group_position, 'count' => DeliveryRequest::where('group_id', $g->id)->count()])(RequestGroup::find($q->group_id)) : null,
             'shipment' => $s ? ['id' => $s->public_id, 'reference' => $s->reference, 'status' => $s->status, 'pickup_code' => in_array($s->status, ['ASSIGNED', 'EN_ROUTE_PICKUP', 'ARRIVED_PICKUP'], true) ? ($s->pickup_code ?: $s->reference) : null,
                 'payment_status' => $s->payment_status, 'delivered_at' => $s->delivered_at, 'due_at' => $s->due_at, 'attempts' => $s->attempts,
                 'events' => ShipmentEvent::where('shipment_id', $s->id)->orderBy('occurred_at')->get(['type', 'to_status', 'note', 'occurred_at'])->map(fn ($e) => ['type' => $e->type, 'to_status' => $e->to_status,
-                    'note' => in_array($e->type, ['fail_attempt', 'rescheduled', 'return_requested', 'cancelled', 'fare_requested', 'fare_adjusted', 'fare_refused', 'station_picked_up'], true) ? $e->note : null, 'occurred_at' => $e->occurred_at])] : null,
+                    'note' => in_array($e->type, ['fail_attempt', 'rescheduled', 'return_requested', 'cancelled', 'fare_requested', 'fare_adjusted', 'fare_refused', 'station_picked_up', 'return_price_proposed', 'return_price_accepted', 'return_price_refused'], true) ? $e->note : null, 'occurred_at' => $e->occurred_at])] : null,
             'created_at' => $q->created_at,
         ];
     }
@@ -394,6 +527,8 @@ class SenderController extends Controller
             'can_claim' => ! $claim && in_array($s->status, ['DELIVERED', 'RETURNED', 'FAILED_ATTEMPT', 'COLLECTED', 'EN_ROUTE_DROPOFF', 'ARRIVED_DROPOFF', 'RESCHEDULED', 'RETURN_PENDING', 'RETURNING'], true),
             'failed_attempt' => $fail ? ['reason' => $fail->note, 'at' => $fail->occurred_at, 'decisions' => ['retry', 'return']] : null,
             'can_cancel' => in_array($s->status, ['ASSIGNED', 'EN_ROUTE_PICKUP', 'ARRIVED_PICKUP'], true),
+            'return' => isset($s->snapshot['return']) && in_array($s->status, ['RETURN_PENDING', 'RETURNING', 'RETURNED'], true) ? $s->snapshot['return'] : null,
+            'return_modes' => $fail ? ['now', 'later'] : null,
         ];
     }
 }
