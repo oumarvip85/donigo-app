@@ -39,12 +39,13 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\Validation\Rules\Password as PasswordRule;
 
 /** Application Livreur (L) : inscription indépendant, dossier, disponibilité, offres, missions, gains. */
 class CourierController extends Controller
 {
-    public const DOC_TYPES = ['identity' => 'Pièce d\'identité', 'license' => 'Permis de conduire', 'insurance' => 'Assurance', 'vehicle' => 'Carte grise / véhicule', 'selfie' => 'Photo du visage'];
+    public const DOC_TYPES = Couriers::DOC_TYPES;
 
     private const TTL_HOURS = 72;
 
@@ -180,7 +181,15 @@ class CourierController extends Controller
     public function updateProfile(Request $r)
     {
         $c = $this->c($r);
-        $d = $r->validate(['vehicle' => ['required', Rule::in(Vehicles::codes())], 'zone' => 'required|string|max:80', 'accepts_bookings' => 'boolean']);
+        $d = $r->validate(['vehicle' => ['required', Rule::in(Vehicles::codes())], 'zone' => 'required|string|max:80', 'accepts_bookings' => 'boolean',
+            'plate_number' => ['nullable', 'string', 'max:20', 'regex:/^[A-Za-z0-9 -]{4,20}$/']]);
+        if (Couriers::motorized($d['vehicle']) && blank($d['plate_number'] ?? null)) {
+            throw ValidationException::withMessages(['plate_number' => 'Numéro de plaque d\'immatriculation obligatoire pour ce véhicule.']);
+        }
+        $d['plate_number'] = Couriers::motorized($d['vehicle']) ? mb_strtoupper(trim(preg_replace('/\s+/', ' ', $d['plate_number']))) : null;
+        if ($c->status === 'approved') {
+            unset($d['plate_number']); // dossier validé : plaque modifiable par le support seulement
+        }
         if ($c->status === 'approved' && $d['vehicle'] !== $c->vehicle) {
             throw DomainError::rule('vehicle_locked', 'Changement de véhicule : contactez le support Donigo (nouvelle vérification).');
         }
@@ -201,6 +210,9 @@ class CourierController extends Controller
         $f = $r->file('file');
         if (! in_array($f->getMimeType(), ['application/pdf', 'image/jpeg', 'image/png'], true)) {
             throw DomainError::rule('invalid_file', 'Type de fichier refusé.');
+        }
+        if (in_array($r->type, Couriers::PHOTO_DOCS, true) && ! str_starts_with($f->getMimeType(), 'image/')) {
+            throw DomainError::rule('photo_required', 'Cette pièce est une photo à prendre avec l\'appareil photo.');
         }
         $path = $f->storeAs('private/couriers/'.$c->public_id, Str::uuid().'.'.$f->extension(), 'local');
         $doc = CourierDocument::create(['courier_id' => $c->id, 'type' => $r->type, 'original_name' => mb_substr($f->getClientOriginalName(), 0, 180), 'path' => $path, 'mime' => $f->getMimeType(),
@@ -620,7 +632,9 @@ class CourierController extends Controller
             'invitations' => $c->status === 'approved' ? CourierAffiliation::where(['courier_id' => $c->id, 'status' => 'pending'])->where('expires_at', '>', now())->with('company:id,trade_name')->latest('id')->get()
                 ->map(fn ($a) => ['id' => $a->public_id, 'company' => $a->company?->trade_name, 'expires_at' => $a->expires_at]) : [], 'accepts_bookings' => $c->accepts_bookings, 'vehicle' => $c->vehicle, 'zone' => $c->zone,
             'suspended' => (bool) ($c->suspended_at || $c->restricted_at), 'rating' => $c->rating_x100 ? round($c->rating_x100 / 100, 2) : null, 'missions_count' => $c->missions_count,
-            'vehicles' => Vehicles::labels() + ($c->vehicle ? [$c->vehicle => Vehicles::label($c->vehicle)] : []), 'vehicle_types' => Vehicles::active(), 'doc_types' => self::DOC_TYPES, 'required_documents' => $req,
+            'vehicles' => Vehicles::labels() + ($c->vehicle ? [$c->vehicle => Vehicles::label($c->vehicle)] : []), 'vehicle_types' => Vehicles::active(), 'doc_types' => Couriers::docLabels($c->vehicle), 'required_documents' => $req,
+            'plate_number' => $c->plate_number, 'requirements' => collect(Vehicles::codes())->mapWithKeys(fn ($v) => [$v => ['documents' => Couriers::requiredDocs($v),
+                'labels' => Couriers::docLabels($v), 'plate' => Couriers::motorized($v)]]),
             'documents' => $docs->map(fn ($x) => ['id' => $x->public_id, 'type' => $x->type, 'name' => $x->original_name, 'status' => $x->status, 'note' => $x->note, 'at' => $x->created_at]),
             'missing_documents' => collect($req)->reject(fn ($t) => $docs->where('type', $t)->whereIn('status', ['pending', 'approved'])->isNotEmpty())->values(),
             'last_decision_reason' => $c->status !== 'approved' ? $last?->reason : null,

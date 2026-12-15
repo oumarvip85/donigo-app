@@ -99,7 +99,7 @@ abstract class TenantTestCase extends PlatformTestCase
     {
         $net = $this->networkCompany();
         $u = User::create(['name' => 'Livreur '.uniqid(), 'email' => 'l'.uniqid().'@test.local', 'phone' => '+22507'.random_int(10000000, 99999999), 'password' => 'Courier-Passw0rd!', 'status' => 'active', 'email_verified_at' => now()]);
-        $cp = CourierProfile::create(['user_id' => $u->id, 'company_id' => $net->id, 'independent' => true, 'status' => 'pending', 'documents_status' => 'submitted', 'vehicle' => $vehicle, 'zone' => 'Cocody']);
+        $cp = CourierProfile::create(['user_id' => $u->id, 'company_id' => $net->id, 'independent' => true, 'status' => 'pending', 'documents_status' => 'submitted', 'vehicle' => $vehicle, 'zone' => 'Cocody', 'plate_number' => Couriers::motorized($vehicle) ? '1234 AB 01' : null]);
         foreach (Couriers::requiredDocs($vehicle) as $t) {
             $path = 'private/couriers/'.$cp->public_id.'/'.$t.'.pdf';
             Storage::disk('local')->put($path, '%PDF-1.4 test');

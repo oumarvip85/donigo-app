@@ -219,23 +219,8 @@ class _MissionScreenState extends State<MissionScreen> {
       }
       if (((m['proof_policy'] as List?) ?? ['photo']).contains('photo')) {
         if (!mounted) return;
-        final src = await showModalBottomSheet<ImageSource>(
-          context: context,
-          builder: (c) => SafeArea(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const ListTile(
-                  title: Text('Photo de remise obligatoire', style: TextStyle(fontWeight: FontWeight.w700)),
-                ),
-                ListTile(leading: const Icon(Icons.photo_camera), title: const Text('Prendre une photo'), onTap: () => Navigator.pop(c, ImageSource.camera)),
-                ListTile(leading: const Icon(Icons.photo_library), title: const Text('Choisir une photo'), onTap: () => Navigator.pop(c, ImageSource.gallery)),
-              ],
-            ),
-          ),
-        );
-        if (src == null) return;
-        photo = await ImagePicker().pickImage(source: src, maxWidth: 1600, imageQuality: 80);
+        // appareil photo uniquement : une photo de la galerie ne prouve pas la remise
+        photo = await _cameraPhoto('Photo de remise obligatoire', 'Photographiez le colis remis au destinataire avec l’appareil photo (la galerie n’est pas acceptée).');
         if (photo == null) return;
       }
       if (((m['cod_amount_xof'] ?? 0) as num) > 0) {

@@ -1,5 +1,8 @@
+import 'dart:typed_data';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:go_router/go_router.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/api.dart';
@@ -220,6 +223,7 @@ class DossierScreen extends StatefulWidget {
 class _DossierScreenState extends State<DossierScreen> {
   String? vehicle;
   late final zone = TextEditingController(text: '${context.session.me['zone'] ?? ''}');
+  late final plate = TextEditingController(text: '${context.session.me['plate_number'] ?? ''}');
   bool bookings = false, saving = false;
   String? uploading;
   Map<String, String> fields = {};
@@ -240,7 +244,7 @@ class _DossierScreenState extends State<DossierScreen> {
     });
     final r = await act(
       context,
-      () => s.api.put('/courier/profile', {'vehicle': vehicle, 'zone': zone.text.trim(), 'accepts_bookings': bookings}),
+      () => s.api.put('/courier/profile', {'vehicle': vehicle, 'zone': zone.text.trim(), 'accepts_bookings': bookings, if (_req(s.me)?['plate'] == true) 'plate_number': plate.text.trim()}),
       success: 'Profil enregistré.',
       onError: (e) => fields = e.fields,
     );
@@ -248,15 +252,34 @@ class _DossierScreenState extends State<DossierScreen> {
     if (mounted) setState(() => saving = false);
   }
 
+  /// Exigences du véhicule choisi (pièces, libellés, plaque), même avant l'enregistrement du profil.
+  Map? _req(Map me) => vehicle == null ? null : ((me['requirements'] as Map?)?[vehicle] as Map?);
+
+  /// Selfie : caméra frontale ; photo du véhicule : appareil photo ; autres pièces : PDF ou image.
   Future<void> upload(String type) async {
     final s = context.session;
-    final f = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: ['pdf', 'jpg', 'jpeg', 'png']);
-    if (f.isEmpty || !mounted) return;
-    final file = f.first;
-    final bytes = await file.readAsBytes();
+    String? name;
+    Uint8List? bytes;
+    if (type == 'selfie' || type == 'vehicle_photo') {
+      XFile? x;
+      try {
+        x = await ImagePicker().pickImage(source: ImageSource.camera, preferredCameraDevice: type == 'selfie' ? CameraDevice.front : CameraDevice.rear, maxWidth: 1600, imageQuality: 85);
+      } catch (_) {
+        if (mounted) toast(context, 'Appareil photo indisponible : autorisez l’accès à la caméra dans les réglages du téléphone.', error: true);
+        return;
+      }
+      if (x == null) return;
+      name = type == 'selfie' ? 'selfie.jpg' : 'vehicule.jpg';
+      bytes = await x.readAsBytes();
+    } else {
+      final f = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: ['pdf', 'jpg', 'jpeg', 'png']);
+      if (f.isEmpty) return;
+      name = f.first.name;
+      bytes = await f.first.readAsBytes();
+    }
     if (!mounted) return;
     setState(() => uploading = type);
-    final r = await act(context, () => s.api.multipart('/courier/documents', {'type': type}, [UploadFile('file', file.name, bytes)]), success: 'Pièce envoyée pour vérification.');
+    final r = await act(context, () => s.api.multipart('/courier/documents', {'type': type}, [UploadFile('file', name!, bytes!)]), success: 'Pièce envoyée pour vérification.');
     if (r is Map) s.setMe(r['me'] as Map);
     if (mounted) setState(() => uploading = null);
   }
@@ -265,12 +288,15 @@ class _DossierScreenState extends State<DossierScreen> {
   Widget build(BuildContext context) {
     final s = SessionScope.of(context);
     final me = s.me;
-    final types = (me['doc_types'] as Map?) ?? {};
-    final required = ((me['required_documents'] as List?) ?? []).cast<String>();
-    final missing = ((me['missing_documents'] as List?) ?? []).cast<String>();
+    // pièces et champs exigés selon le véhicule choisi (affichés dès le choix, avant l'enregistrement)
+    final req = _req(me);
+    final types = (req?['labels'] as Map?) ?? (me['doc_types'] as Map?) ?? {};
+    final required = ((req?['documents'] as List?) ?? (vehicle == null ? const [] : (me['required_documents'] as List?) ?? const [])).cast<String>();
     final docs = (me['documents'] as List?) ?? [];
+    final missing = required.where((t) => !docs.cast<Map>().any((d) => d['type'] == t && (d['status'] == 'pending' || d['status'] == 'approved'))).toList();
     final locked = me['status'] == 'approved';
-    final shown = {...required, ...types.keys.cast<String>().where((t) => t == 'selfie')};
+    final shown = required;
+    final needsPlate = req?['plate'] == true;
     return Scaffold(
       appBar: AppBar(
         title: const Text('Mon dossier'),
@@ -284,11 +310,12 @@ class _DossierScreenState extends State<DossierScreen> {
             icon: Icons.two_wheeler,
             children: [
               VehiclePicker(types: vehicleChoices(me), value: vehicle, error: fields['vehicle'], onChanged: (v) => setState(() => vehicle = v)),
+              if (needsPlate)
+                Field('Numéro de plaque d’immatriculation', key: const Key('plate'), controller: plate, required: true, hint: 'Ex. 1234 AB 01', error: fields['plate_number'], enabled: !locked),
               Field('Zone habituelle (commune)', controller: zone, required: true, hint: 'Ex. Cocody', error: fields['zone']),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 value: bookings,
-                activeThumbColor: C.primary,
                 onChanged: (v) => setState(() => bookings = v),
                 title: const Text('Accepter les réservations'),
                 subtitle: const Text('Recevoir aussi les demandes programmées (rappel avant l’heure prévue).'),
@@ -302,7 +329,10 @@ class _DossierScreenState extends State<DossierScreen> {
             trailing: locked ? const Pill('Validé', tone: Tone.success) : null,
             children: [
               if (me['email_verified'] != true) const Alert('Vérifiez votre e-mail avant de déposer vos pièces.', tone: Tone.warn),
-              const Text('PDF, JPG ou PNG. La photo du visage doit être nette et récente.', style: TextStyle(color: C.muted, fontSize: 13)),
+              if (vehicle == null)
+                const Text('Choisissez d’abord votre véhicule : les pièces exigées en dépendent.', style: TextStyle(color: C.muted, fontSize: 13))
+              else
+                const Text('Documents : PDF, JPG ou PNG. Selfie et photo du véhicule : pris avec l’appareil photo du téléphone.', style: TextStyle(color: C.muted, fontSize: 13)),
               const SizedBox(height: 8),
               for (final t in shown)
                 Builder(
@@ -328,7 +358,7 @@ class _DossierScreenState extends State<DossierScreen> {
                           ),
                           if (!locked)
                             Btn(
-                              last == null ? 'Déposer' : 'Remplacer',
+                              t == 'selfie' || t == 'vehicle_photo' ? (last == null ? 'Prendre' : 'Reprendre') : (last == null ? 'Déposer' : 'Remplacer'),
                               small: true,
                               full: false,
                               kind: last == null ? K.p : K.o,

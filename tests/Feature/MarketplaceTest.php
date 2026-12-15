@@ -131,7 +131,7 @@ class MarketplaceTest extends TenantTestCase
         $this->assertSame([$ind->id], RequestOffer::pluck('courier_id')->all());
 
         $this->asTenant($admin, $co)->postJson("/api/v1/tenant/couriers/{$emp->public_id}/marketplace", ['allowed' => true])->assertOk()->assertJsonPath('data.marketplace', true);
-        $this->assertNotContains($emp->id, collect(Marketplace::eligible(DeliveryRequest::where('public_id', $id)->first(), Marketplace::cfg()))->pluck('courier.id')->all()); // D44 : accord du livreur absent
+        $this->assertContains($emp->id, collect(Marketplace::eligible(DeliveryRequest::where('public_id', $id)->first(), Marketplace::cfg()))->pluck('courier.id')->all()); // accord du livreur donné d'office à l'approbation
         $this->courierCall($emp, 'POST', '/api/v1/courier/requests-preference', ['enabled' => true])->assertOk()->assertJsonPath('me.receives_requests', true);
         $this->online($emp->fresh(), 5.3601, -3.9901);
         $this->travel(31)->seconds();

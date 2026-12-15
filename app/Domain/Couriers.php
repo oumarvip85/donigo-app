@@ -29,7 +29,40 @@ use Illuminate\Validation\ValidationException;
  */
 class Couriers
 {
-    public const DOC_TYPES = ['identity' => 'Pièce d\'identité', 'license' => 'Permis de conduire', 'insurance' => 'Assurance', 'vehicle' => 'Carte grise / véhicule', 'selfie' => 'Photo du visage'];
+    public const DOC_TYPES = ['identity' => 'Carte nationale d\'identité', 'license' => 'Permis de conduire adapté', 'vehicle' => 'Carte grise du véhicule', 'insurance' => 'Attestation d\'assurance valide',
+        'vehicle_photo' => 'Photo du véhicule', 'selfie' => 'Selfie (photo du visage)'];
+
+    /** Pièces minimales : véhicule motorisé (immatriculé) ou non (vélo, à pied). Selfie pris à la caméra frontale dans l'application. */
+    public const MOTOR_DOCS = ['identity', 'license', 'vehicle', 'insurance', 'vehicle_photo', 'selfie'];
+
+    public const LIGHT_DOCS = ['identity', 'selfie'];
+
+    /** Pièces prises uniquement à l'appareil photo (image). */
+    public const PHOTO_DOCS = ['vehicle_photo', 'selfie'];
+
+    /** Véhicule motorisé : permis, carte grise, assurance, photo et plaque exigés. */
+    public static function motorized(?string $vehicle): bool
+    {
+        return $vehicle !== null && ! in_array($vehicle, ['foot', 'bike'], true);
+    }
+
+    /** Libellé d'une pièce pour un véhicule (« Carte grise de la moto », « Photo de la moto »). */
+    public static function docLabel(string $type, ?string $vehicle): string
+    {
+        $of = ['moto' => 'de la moto', 'car' => 'de la voiture', 'van' => 'de la camionnette', 'bike' => 'du vélo'][$vehicle ?? ''] ?? 'du véhicule';
+
+        return match ($type) {
+            'vehicle' => 'Carte grise '.$of,
+            'vehicle_photo' => 'Photo '.$of,
+            default => self::DOC_TYPES[$type] ?? $type,
+        };
+    }
+
+    /** @return array<string,string> */
+    public static function docLabels(?string $vehicle): array
+    {
+        return collect(array_keys(self::DOC_TYPES))->mapWithKeys(fn ($t) => [$t => self::docLabel($t, $vehicle)])->all();
+    }
 
     public const INVITE_DAYS = 7;
 
@@ -38,12 +71,15 @@ class Couriers
         $net = Marketplace::network();
         $req = $net ? (Tenant::settings($net->id)['courier_requirements'] ?? []) : [];
 
-        return $req[$vehicle ?? ''] ?? Vehicles::docs($vehicle) ?? ['identity'];
+        $conf = $req[$vehicle ?? ''] ?? Vehicles::docs($vehicle) ?? ['identity'];
+        $all = array_unique([...$conf, ...(self::motorized($vehicle) ? self::MOTOR_DOCS : self::LIGHT_DOCS)]);
+
+        return array_values(array_filter(array_keys(self::DOC_TYPES), fn ($t) => in_array($t, $all, true))); // ordre de présentation fixe
     }
 
     public static function docRow(CourierDocument $x): array
     {
-        return ['id' => $x->public_id, 'type' => $x->type, 'label' => self::DOC_TYPES[$x->type] ?? $x->type, 'name' => $x->original_name, 'mime' => $x->mime, 'size' => $x->size,
+        return ['id' => $x->public_id, 'type' => $x->type, 'label' => self::docLabel($x->type, $x->courier?->vehicle), 'name' => $x->original_name, 'mime' => $x->mime, 'size' => $x->size,
             'status' => $x->status, 'note' => $x->note, 'source' => $x->source, 'at' => $x->created_at, 'reviewed_at' => $x->reviewed_at];
     }
 
@@ -103,9 +139,13 @@ class Couriers
             $docs = CourierDocument::where('courier_id', $c->id)->get();
             $missing = collect(self::requiredDocs($c->vehicle))->reject(fn ($t) => $docs->where('type', $t)->where('status', 'approved')->isNotEmpty());
             if ($missing->isNotEmpty()) {
-                throw DomainError::rule('documents_incomplete', 'Pièces non validées : '.$missing->map(fn ($t) => self::DOC_TYPES[$t])->implode(', ').'.');
+                throw DomainError::rule('documents_incomplete', 'Pièces non validées : '.$missing->map(fn ($t) => self::docLabel($t, $c->vehicle))->implode(', ').'.');
             }
-            $c->fill(['status' => 'approved', 'documents_status' => 'approved', 'approved_at' => now()]);
+            if (self::motorized($c->vehicle) && ! $c->plate_number) {
+                throw DomainError::rule('plate_required', 'Numéro de plaque d\'immatriculation manquant : le livreur doit le renseigner dans son dossier.');
+            }
+            // colis des particuliers et commerçants activés d'office à l'approbation (le livreur peut les couper ensuite)
+            $c->fill(['status' => 'approved', 'documents_status' => 'approved', 'approved_at' => now(), 'marketplace_opt_in' => true]);
             if ($c->independent) { // sans entreprise : la plateforme autorise ; le livreur garde la main (D44)
                 $c->fill(['marketplace' => true, 'marketplace_by' => $by->id, 'marketplace_at' => now()]);
             }

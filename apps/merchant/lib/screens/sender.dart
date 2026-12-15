@@ -1127,7 +1127,7 @@ class _AddressEditScreenState extends State<AddressEditScreen> {
           ),
         ),
         Field('Instructions (facultatif)', controller: c['notes'], error: fields['notes']),
-        SwitchListTile(contentPadding: EdgeInsets.zero, value: def, activeThumbColor: C.primary, onChanged: (v) => setState(() => def = v), title: const Text('Adresse par défaut')),
+        SwitchListTile(contentPadding: EdgeInsets.zero, value: def, onChanged: (v) => setState(() => def = v), title: const Text('Adresse par défaut')),
       ],
     ),
   );
@@ -1736,7 +1736,7 @@ class SenderSettingsScreen extends StatelessWidget {
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             value: d['preferences']['email_updates'] == true,
-            activeThumbColor: C.primary,
+
             title: const Text('Recevoir aussi les confirmations par e-mail'),
             subtitle: const Text('Les notifications dans l’application restent actives. Les notifications push ne sont pas encore disponibles.'),
             onChanged: (v) async {

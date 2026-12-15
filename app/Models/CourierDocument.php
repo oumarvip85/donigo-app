@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Str;
 
 class CourierDocument extends Model
@@ -19,6 +20,11 @@ class CourierDocument extends Model
     public function getRouteKeyName(): string
     {
         return 'public_id';
+    }
+
+    public function courier(): BelongsTo
+    {
+        return $this->belongsTo(CourierProfile::class, 'courier_id');
     }
 
     protected function casts(): array

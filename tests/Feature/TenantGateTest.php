@@ -197,7 +197,7 @@ class TenantGateTest extends TenantTestCase
         $this->asTenant($admin, $c)->postJson("/api/v1/tenant/couriers/{$cp->public_id}/release", ['reason' => 'Fin de collaboration'])->assertStatus(409)->assertJsonPath('error.code', 'active_mission');
         // D44 : colis des particuliers = autorisation entreprise + accord du livreur
         $this->courierCall($cp, 'POST', '/api/v1/courier/requests-preference', ['enabled' => true])->assertStatus(422)->assertJsonPath('error.code', 'marketplace_not_allowed');
-        $this->asTenant($admin, $c)->postJson("/api/v1/tenant/couriers/{$cp->public_id}/marketplace", ['allowed' => true])->assertOk()->assertJsonPath('data.marketplace_opt_in', false);
+        $this->asTenant($admin, $c)->postJson("/api/v1/tenant/couriers/{$cp->public_id}/marketplace", ['allowed' => true])->assertOk()->assertJsonPath('data.marketplace_opt_in', true); // accord du livreur donné d'office à l'approbation
         $this->courierCall($cp, 'POST', '/api/v1/courier/requests-preference', ['enabled' => true])->assertOk()->assertJsonPath('me.receives_requests', true);
         $this->asTenant($admin, $c)->postJson("/api/v1/tenant/couriers/{$cp->public_id}/marketplace", ['allowed' => false])->assertOk();
         $this->courierCall($cp, 'GET', '/api/v1/courier/me')->assertOk()->assertJsonPath('me.receives_requests', false);
