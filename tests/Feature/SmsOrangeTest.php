@@ -130,4 +130,39 @@ class SmsOrangeTest extends PlatformTestCase
         $this->assertStringNotContainsString('Bonjour', $r->getContent());
         $this->as($this->platformUser('auditor'))->getJson('/api/v1/platform/integrations/sms/log')->assertForbidden();
     }
+
+    public function test_diagnostic_explains_accepted_but_not_delivered(): void
+    {
+        Cache::flush();
+        $o = $this->platformUser();
+        $this->configure($o);
+        IntegrationConfig::where('key', 'sms')->update(['status' => 'active']);
+        Http::fake([
+            'api.orange.com/oauth/v3/token' => Http::response(['access_token' => 't', 'expires_in' => 3600]),
+            'api.orange.com/sms/admin/v1/contracts*' => Http::response([['availableUnits' => 18, 'status' => 'ACTIVE', 'expirationDate' => '2027-01-10T00:00:00Z']]),
+            'api.orange.com/sms/admin/v1/statistics*' => Http::response(['partnerStatistics' => ['statistics' => [['service' => 'SMS_OCB', 'serviceStatistics' => [['country' => 'CIV', 'countryStatistics' => [['appid' => 'a', 'usage' => 2]]]]]]]]),
+            'api.orange.com/smsmessaging/*' => Http::response(['outboundSMSMessageRequest' => ['resourceURL' => 'x/requests/r-9']], 201),
+        ]);
+        $d = $this->as($o)->getJson('/api/v1/platform/integrations/sms/diagnostic')->assertOk()->json();
+        $this->assertSame('Prêt : aucun envoi encore', $d['verdict']['title']);
+        $this->assertSame('18 SMS disponibles, expiration 10/01/2027.', collect($d['checks'])->firstWhere('label', 'Forfait SMS')['detail']);
+        $this->assertStringContainsString('2 SMS décomptés', collect($d['checks'])->firstWhere('label', 'Consommation chez Orange')['detail']);
+        $this->assertSame('warn', collect($d['checks'])->firstWhere('label', 'Nom d\'expéditeur')['state']);
+
+        Sms::send('0707070707', 'x', 'unit');
+        $d = $this->as($o)->getJson('/api/v1/platform/integrations/sms/diagnostic')->json();
+        $this->assertSame(['warn', 'SMS acceptés par Orange, livraison non confirmée'], [$d['verdict']['state'], $d['verdict']['title']]);
+        $id = DB::table('sms_messages')->value('id');
+        $this->as($o)->postJson("/api/v1/platform/integrations/sms/log/$id/not-received")->assertOk()->assertJsonPath('data.0.delivery_status', 'ReportedNotReceived');
+        $this->as($o)->postJson("/api/v1/platform/integrations/sms/log/$id/not-received")->assertNotFound();
+        $this->assertSame('fail', $this->as($o)->getJson('/api/v1/platform/integrations/sms/diagnostic')->json('verdict.state'));
+        DB::table('sms_messages')->update(['delivery_status' => null]);
+        DB::table('sms_messages')->update(['created_at' => now()->subDays(2)]);
+        $d = $this->as($o)->getJson('/api/v1/platform/integrations/sms/diagnostic')->json();
+        $this->assertSame(['fail', 'Orange accepte et décompte les SMS, mais ne les livre pas'], [$d['verdict']['state'], $d['verdict']['title']]);
+        $this->assertStringContainsString('« DoniGo »', implode(' ', $d['verdict']['actions']));
+        DB::table('sms_messages')->update(['delivery_status' => 'DeliveredToTerminal']);
+        $this->assertSame('ok', $this->as($o)->getJson('/api/v1/platform/integrations/sms/diagnostic')->json('verdict.state'));
+        $this->as($this->platformUser('auditor'))->getJson('/api/v1/platform/integrations/sms/diagnostic')->assertForbidden();
+    }
 }

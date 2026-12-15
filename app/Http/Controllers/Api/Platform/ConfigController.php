@@ -334,6 +334,22 @@ class ConfigController extends Controller
         return response()->json(['dr_url' => Sms::drUrl(), 'data' => $rows]);
     }
 
+    /** Signalement manuel « non reçu » (en l'absence d'accusé Orange). */
+    public function smsNotReceived(Request $r, int $id)
+    {
+        $n = DB::table('sms_messages')->where('id', $id)->where('status', 'sent')
+            ->where(fn ($q) => $q->whereNull('delivery_status')->orWhereIn('delivery_status', ['DeliveredToNetwork', 'MessageWaiting', 'DeliveryUncertain']))->update(['delivery_status' => 'ReportedNotReceived', 'delivery_at' => now(), 'updated_at' => now()]);
+        abort_unless($n > 0, 404);
+        Platform::audit($r->user(), 'integration.sms_not_received', 'integration', 'sms', null, ['sms_id' => $id]);
+
+        return $this->smsLog();
+    }
+
+    public function smsDiagnostic()
+    {
+        return response()->json(Sms::diagnose());
+    }
+
     private function integrations(): array
     {
         $order = array_keys(Integrations::CATALOG);

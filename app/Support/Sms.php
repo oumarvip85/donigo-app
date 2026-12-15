@@ -95,6 +95,95 @@ class Sms
         return [true, 'Orange SMS : '.number_format($units, 0, ',', ' ').' SMS disponibles'.$expTxt];
     }
 
+    /**
+     * Diagnostic lisible, sans envoi : clés, authentification, forfait, consommation Orange, expéditeur, accusés, journal.
+     * Chaque étape : ok | warn | fail | info ; puis un verdict et les actions à mener.
+     */
+    public static function diagnose(): array
+    {
+        $c = [];
+        $add = function (string $label, string $state, string $detail) use (&$c) {
+            $c[] = ['label' => $label, 'state' => $state, 'detail' => $detail];
+        };
+        $i = IntegrationConfig::where('key', 'sms')->first();
+        if (! $i || $i->provider !== 'orange') {
+            $add('Fournisseur', 'fail', 'Orange SMS API non sélectionné.');
+
+            return ['checks' => $c, 'verdict' => ['state' => 'fail', 'title' => 'SMS non configuré', 'actions' => ['Configurer : fournisseur Orange, Client ID, Client secret.']]];
+        }
+        $hasKeys = ($i->public_config['account'] ?? '') !== '' && ($i->secrets()['api_key'] ?? '') !== '';
+        $add('Clés Orange', $hasKeys ? 'ok' : 'fail', $hasKeys ? 'Client ID et Client secret enregistrés.' : 'Client ID ou Client secret manquant.');
+        $add('Service', $i->status === 'active' ? 'ok' : 'warn', $i->status === 'active' ? 'Actif : les envois sont autorisés.' : 'Inactif : lancez « Tester la connexion ».');
+
+        $auth = $units = $usage = null;
+        if ($hasKeys) {
+            try {
+                $r = self::orange($i, fn ($t) => Http::withToken($t)->acceptJson()->timeout(15)->get(self::ORANGE.'/sms/admin/v1/contracts', ['country' => 'CIV']));
+                $auth = true;
+                $add('Authentification Orange', 'ok', 'Jeton obtenu.');
+                $rows = collect(array_is_list((array) $r->json()) ? $r->json() : [$r->json()])->filter(fn ($x) => is_array($x) && isset($x['availableUnits']));
+                $act = $rows->filter(fn ($x) => strtoupper((string) ($x['status'] ?? 'ACTIVE')) === 'ACTIVE');
+                $units = (int) $act->sum('availableUnits');
+                $exp = $act->pluck('expirationDate')->filter()->sort()->first();
+                $add('Forfait SMS', $units > 0 ? 'ok' : 'fail', $rows->isEmpty() ? 'Aucun forfait SMS sur le compte.' : $units.' SMS disponibles'.($exp ? ', expiration '.date('d/m/Y', strtotime($exp)) : '').'.');
+                $st = self::orange($i, fn ($t) => Http::withToken($t)->acceptJson()->timeout(15)->get(self::ORANGE.'/sms/admin/v1/statistics', ['country' => 'CIV']));
+                if ($st->ok()) {
+                    $usage = 0;
+                    foreach ((array) $st->json('partnerStatistics.statistics') as $sv) {
+                        foreach ((array) ($sv['serviceStatistics'] ?? []) as $cs) {
+                            foreach ((array) ($cs['countryStatistics'] ?? []) as $a) {
+                                $usage += (int) ($a['usage'] ?? 0);
+                            }
+                        }
+                    }
+                    $add('Consommation chez Orange', 'info', $usage.' SMS décomptés par Orange sur ce compte (Côte d\'Ivoire).');
+                }
+            } catch (\Throwable $e) {
+                $auth = false;
+                $add('Authentification Orange', 'fail', mb_substr($e->getMessage(), 0, 160));
+            }
+        }
+
+        $sender = trim((string) ($i->public_config['sender'] ?? ''));
+        $add('Nom d\'expéditeur', $sender === '' ? 'warn' : 'info', $sender === '' ? 'Nom par défaut du compte (« SMS xxxxxx »). Orange signale que certains pays ne le livrent plus depuis juin 2026.' : '« '.$sender.' » : doit être validé par Orange, sinon refus ou non-livraison.');
+
+        $log = DB::table('sms_messages')->where('provider', 'orange');
+        $sent = (clone $log)->where('status', 'sent')->count();
+        $failed = (clone $log)->where('status', 'failed')->count();
+        $dr = (clone $log)->whereNotNull('delivery_status')->count();
+        $ok = (clone $log)->where('delivery_status', 'DeliveredToTerminal')->count();
+        $ko = (clone $log)->whereIn('delivery_status', ['DeliveryImpossible', 'DeliveryUncertain', 'ReportedNotReceived'])->count();
+        $old = (clone $log)->where('status', 'sent')->whereNull('delivery_status')->where('created_at', '<', now()->subDay())->count();
+        $add('Envois DoniGo', $sent ? 'info' : 'warn', $sent.' accepté(s) par Orange, '.$failed.' refusé(s).');
+        $add('Accusés de livraison', $dr ? 'ok' : 'warn', $dr ? $dr.' accusé(s) reçu(s) : '.$ok.' reçu(s) par le téléphone, '.$ko.' non délivré(s), incertain(s) ou signalé(s) non reçu(s).'
+            : 'Aucun accusé reçu : URL pas encore enregistrée chez Orange (« Configure Callback »), ou délai jusqu\'à 24 h.');
+
+        // verdict
+        $actions = [];
+        if (! $hasKeys || $auth === false) {
+            $v = ['fail', 'Connexion à Orange impossible'];
+            $actions[] = 'Vérifier Client ID et Client secret (developer.orange.com › My apps › DoniGo).';
+        } elseif ($units === 0) {
+            $v = ['fail', 'Forfait SMS épuisé ou expiré'];
+            $actions[] = 'Acheter un forfait SMS Côte d\'Ivoire sur developer.orange.com.';
+        } elseif ($ok > 0) {
+            $v = ['ok', 'Les SMS arrivent sur les téléphones'];
+        } elseif ($ko > 0 || ($sent > 0 && $old > 0)) {
+            $v = ['fail', 'Orange accepte et décompte les SMS, mais ne les livre pas'];
+            $actions[] = 'Le blocage est chez Orange, pas dans DoniGo.';
+            $actions[] = $sender === '' ? 'Demander à Orange Côte d\'Ivoire la validation urgente du nom « DoniGo » (le nom par défaut n\'est probablement plus livré).' : 'Vérifier auprès d\'Orange que « '.$sender.' » est validé pour la Côte d\'Ivoire.';
+            $actions[] = 'Communiquer à Orange les références des SMS non livrés (journal ci-dessous).';
+        } elseif ($sent > 0) {
+            $v = ['warn', 'SMS acceptés par Orange, livraison non confirmée'];
+            $actions[] = $dr ? 'Attendre les accusés (jusqu\'à 24 h).' : 'Enregistrer l\'URL d\'accusés chez Orange pour connaître la cause exacte.';
+            $actions[] = 'Si rien n\'arrive sur deux lignes différentes : contacter Orange (nom d\'expéditeur).';
+        } else {
+            $v = [$i->status === 'active' ? 'ok' : 'warn', $i->status === 'active' ? 'Prêt : aucun envoi encore' : 'Lancer « Tester la connexion »'];
+        }
+
+        return ['checks' => $c, 'verdict' => ['state' => $v[0], 'title' => $v[1], 'actions' => $actions]];
+    }
+
     private static function orangeSend(IntegrationConfig $i, string $to, string $text): array
     {
         $req = ['address' => 'tel:'.$to, 'senderAddress' => self::ORANGE_SENDER, 'outboundSMSTextMessage' => ['message' => $text]];

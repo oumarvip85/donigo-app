@@ -122,6 +122,8 @@ Route::middleware('platform')->prefix('platform')->group(function () {
     Route::post('settings/logo', [Cfg::class, 'uploadLogo'])->middleware('perm:settings.update');
     Route::post('integrations/{key}', [Cfg::class, 'updateIntegration'])->middleware('perm:settings.update');
     Route::post('integrations/sms/send-test', [Cfg::class, 'smsTest'])->middleware(['perm:settings.update', 'throttle:5,1']);
+    Route::get('integrations/sms/diagnostic', [Cfg::class, 'smsDiagnostic'])->middleware(['perm:settings.update', 'throttle:10,1']);
+    Route::post('integrations/sms/log/{id}/not-received', [Cfg::class, 'smsNotReceived'])->middleware('perm:settings.update')->whereNumber('id');
     Route::get('integrations/sms/log', [Cfg::class, 'smsLog'])->middleware('perm:settings.update');
     Route::get('templates', [Cfg::class, 'templates'])->middleware('perm:templates.read');
     Route::post('templates', [Cfg::class, 'saveTemplate'])->middleware('perm:templates.update');
