@@ -19,7 +19,7 @@ class DeliveryRequest extends Model
 
     protected function casts(): array
     {
-        return ['scheduled_at' => 'datetime', 'next_wave_at' => 'datetime', 'expires_at' => 'datetime', 'fragile' => 'boolean', 'reminders_sent' => 'array',
+        return ['scheduled_at' => 'datetime', 'next_wave_at' => 'datetime', 'expires_at' => 'datetime', 'fragile' => 'boolean', 'reminders_sent' => 'array', 'station' => 'array',
             'pickup_lat' => 'float', 'pickup_lng' => 'float', 'dropoff_lat' => 'float', 'dropoff_lng' => 'float'];
     }
 

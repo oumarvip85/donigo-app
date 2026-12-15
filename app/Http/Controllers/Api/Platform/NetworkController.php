@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\Platform;
 
+use App\Domain\Station;
 use App\Http\Controllers\Controller;
 use App\Models\CourierProfile;
 use App\Models\CustomerProfile;
@@ -182,6 +183,7 @@ class NetworkController extends Controller
             ->when($r->service, fn ($q, $s) => $q->where('service', $s))
             ->when($r->status, fn ($q, $s) => $q->whereIn('status', (array) $s))
             ->when($r->owner_type, fn ($q, $t) => $q->where('owner_type', $t))
+            ->when($r->kind === 'station', fn ($q) => $q->whereNotNull('snapshot->station'))
             ->when($r->owner, fn ($q, $o) => $q->where('owner_type', $r->owner_type)->where('owner_id', $r->owner_type === 'customer' ? CustomerProfile::whereHas('user', fn ($w) => $w->where('public_id', $o))->value('id') : MerchantOrganization::where('public_id', $o)->value('id')))
             ->when($r->from, fn ($q, $f) => $q->where('created_at', '>=', $f))
             ->when($r->to, fn ($q, $t) => $q->where('created_at', '<=', Carbon::parse($t)->endOfDay()));
@@ -211,6 +213,7 @@ class NetworkController extends Controller
         return response()->json(['data' => $this->shipment($shipment) + [
             'timeline' => $shipment->events->map(fn ($e) => ['type' => $e->type, 'to' => $e->to_status, 'label' => self::STATUS_LABELS[$e->to_status] ?? $e->type, 'note' => $e->note, 'at' => $e->occurred_at]),
             'payment' => $canFinance ? ['status' => $shipment->payment_status, 'amount_xof' => $shipment->price_xof] : ['status' => $shipment->payment_status],
+            'station' => Station::view(Station::of($shipment)),
             'proofs' => [], // les preuves (photo, signature) sont produites en phase L ; accès journalisé et soumis à motif
         ]]);
     }
@@ -219,7 +222,8 @@ class NetworkController extends Controller
     {
         return ['id' => $s->public_id, 'reference' => $s->reference, 'company' => $s->company?->trade_name, 'company_id' => $s->company?->public_id, 'owner_type' => $s->owner_type,
             'courier' => $s->courier?->user?->name, 'origin' => $s->origin_label, 'destination' => $s->destination_label, 'service' => $s->service, 'price_xof' => $s->price_xof,
-            'status' => $s->status, 'status_label' => self::STATUS_LABELS[$s->status] ?? $s->status, 'created_at' => $s->created_at, 'updated_at' => $s->updated_at];
+            'status' => $s->status, 'status_label' => self::STATUS_LABELS[$s->status] ?? $s->status, 'created_at' => $s->created_at, 'updated_at' => $s->updated_at,
+            'station_label' => isset($s->snapshot['station']) ? $s->snapshot['station']['company'].' → '.$s->snapshot['station']['city'] : null];
     }
 
     // ---------------- Notifications (cloche) ----------------

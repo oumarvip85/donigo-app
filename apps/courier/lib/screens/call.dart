@@ -195,13 +195,7 @@ class _IncomingOfferScreenState extends State<IncomingOfferScreen> with SingleTi
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  RouteStops(
-                                    dense: true,
-                                    fromCaption: pickupCaption(o),
-                                    from: '${o['pickup_commune'] ?? '—'}',
-                                    toCaption: 'Livraison · trajet ${km(o['trip_distance_m'])}',
-                                    to: '${o['dropoff_commune'] ?? '—'}',
-                                  ),
+                                  RouteStops(dense: true, fromCaption: pickupCaption(o), from: '${o['pickup_commune'] ?? '—'}', toCaption: dropoffCaption(o), to: '${o['dropoff_commune'] ?? '—'}'),
                                   const SizedBox(height: 10),
                                   Text(
                                     [
@@ -209,6 +203,7 @@ class _IncomingOfferScreenState extends State<IncomingOfferScreen> with SingleTi
                                       sizeLabels[p['size']],
                                       if (p['fragile'] == true) 'Fragile',
                                       payLabels[o['payment_mode']],
+                                      stationNote(o),
                                     ].whereType<String>().join(' · '),
                                     style: const TextStyle(color: C.muted, fontSize: 13),
                                   ),

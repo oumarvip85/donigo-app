@@ -132,11 +132,14 @@ class ShipmentFlow
         }
         // Expéditeur de la place de marché (particulier ou membre d'organisation) : notification personnelle vers sa demande.
         $notifyMk = $notify + ['ASSIGNED' => 'attribué', 'EN_ROUTE_PICKUP' => 'pris en charge : le livreur arrive', 'ARRIVED_PICKUP' => 'livreur arrivé au point de collecte', 'RESCHEDULED' => 'relivraison programmée', 'RETURN_PENDING' => 'retour demandé'];
+        if (isset($s->snapshot['station'])) {
+            $notifyMk['DELIVERED'] = 'déposé en gare ('.$s->snapshot['station']['company'].') : reçu disponible';
+        }
         if (($s->snapshot['marketplace'] ?? false) && $to && $to !== $from && isset($notifyMk[$to]) && $actorType !== 'sender' && $type !== 'created') {
             $req = DeliveryRequest::where('shipment_id', $s->id)->with('sender')->first();
             if ($req?->sender && ! ((int) $req->sender_user_id === (int) $actorId && in_array($actorType, ['staff', 'sender'], true))) {
                 Tenant::notifyUser($req->sender, in_array($to, ['FAILED_ATTEMPT', 'CANCELLED', 'RETURNING'], true) ? 'incident' : 'shipment',
-                    'Colis '.$s->reference.' '.$notifyMk[$to], 's:/demandes/'.$req->public_id, $note && $to === 'FAILED_ATTEMPT' ? 'Motif : '.$note : null);
+                    'Colis '.$s->reference.' '.$notifyMk[$to], 's:/demandes/'.$req->public_id, $note && in_array($to, ['FAILED_ATTEMPT', 'DELIVERED'], true) ? ($to === 'DELIVERED' ? $note : 'Motif : '.$note) : null);
             }
         }
     }
@@ -212,12 +215,19 @@ class ShipmentFlow
                     throw DomainError::rule('pickup_photo_required', 'Photo du colis exigée à la collecte.');
                 }
                 $extra['collected_at'] = now();
+                if (Station::of($s)) {
+                    $stationPatch = Station::onCollect($s, $d);
+                }
                 Proof::create(['shipment_id' => $s->id, 'stage' => 'pickup', 'type' => 'code', 'meta' => ['matched' => true], 'actor_type' => 'courier', 'actor_id' => $c->id, 'created_at' => now()]);
                 self::storeProof($s, 'pickup', 'photo', $photo, 'courier', $c->id);
                 TourStop::where(['shipment_id' => $s->id, 'kind' => 'pickup'])->update(['status' => 'done']);
             }
             if ($action === 'deliver') {
                 $policy = $s->snapshot['proof_policy'] ?? ['photo'];
+                if (Station::of($s)) {
+                    $stationPatch = Station::onDeposit($s, $c, $d); // reçu de la compagnie à la place de la photo de remise
+                    $policy = [];
+                }
                 if (in_array('otp', $policy, true)) {
                     if (! $s->delivery_otp_hash || ! Hash::check((string) ($d['otp'] ?? ''), $s->delivery_otp_hash)) {
                         throw DomainError::rule('bad_otp', 'Code de remise incorrect.');
@@ -268,6 +278,12 @@ class ShipmentFlow
             $mode = $s->snapshot['payment_mode'] ?? null;
             if (($action === 'collect' && $mode === 'cash_pickup') || ($action === 'deliver' && $mode === 'cash_delivery')) {
                 $extra += ['payment_status' => 'paid', 'paid_xof' => $s->price_xof]; // espèces remises au livreur
+            }
+            if (isset($stationPatch)) {
+                $extra['snapshot'] = ['station' => $stationPatch] + $s->snapshot;
+                if ($action === 'deliver') {
+                    $note = 'Déposé en gare : '.$stationPatch['company'].', reçu n° '.$stationPatch['ticket'].', '.number_format($stationPatch['paid_xof'], 0, ',', ' ').' F CFA payés';
+                }
             }
             $s = self::move($s, $to, $action, 'courier', $c->id, $note, $extra);
             if ($action === 'deliver') {

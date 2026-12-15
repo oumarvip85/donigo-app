@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\Courier;
 
 use App\Domain\Couriers;
+use App\Domain\Station;
 use App\Domain\Dispatch;
 use App\Domain\Marketplace;
 use App\Domain\ShipmentFlow;
@@ -395,6 +396,7 @@ class CourierController extends Controller
             'match_basis' => $o->match_basis,
             'trip_distance_m' => $trip,
             'parcel' => ['size' => $q->parcel_size, 'description' => $q->parcel_description, 'weight_g' => $q->weight_g, 'fragile' => $q->fragile],
+            'station' => $q->station ? ['company' => $q->station['company'], 'city' => $q->station['city'], 'fare_xof' => (int) $q->station['fare_xof']] : null,
             'price_xof' => $q->proposed_price_xof, 'commission_pct' => $bps / 100, 'net_xof' => $q->proposed_price_xof - intdiv($q->proposed_price_xof * $bps, 10000),
             'payment_mode' => $q->payment_mode,
         ];
@@ -454,7 +456,7 @@ class CourierController extends Controller
                 'phone' => $active ? $s->recipient_phone : null, 'notes' => $s->snapshot['dropoff_notes'] ?? null, 'navigation_url' => $nav($s->dest_lat, $s->dest_lng, $s->destination_label.', '.$s->destination_commune)],
             'parcel' => $s->snapshot['parcel'] ?? ['description' => $s->content_label],
             'price_xof' => $s->price_xof, 'commission_xof' => intdiv($s->price_xof * $bps, 10000), 'payment_mode' => $s->snapshot['payment_mode'] ?? null, 'payment_status' => $s->payment_status,
-            'cod_amount_xof' => $s->cod_amount_xof, 'proof_policy' => $s->snapshot['proof_policy'] ?? ['photo'],
+            'cod_amount_xof' => $s->cod_amount_xof, 'proof_policy' => Station::of($s) ? ['station_receipt'] : ($s->snapshot['proof_policy'] ?? ['photo']), 'station' => Station::view(Station::of($s)),
             'returning' => in_array($s->status, ['RETURN_PENDING', 'RETURNING', 'RETURNED'], true), 'due_at' => $s->due_at, 'unread_messages' => ShipmentMessage::where(['shipment_id' => $s->id, 'author_side' => 'sender'])->whereNull('read_at')->count(),
             'events' => ShipmentEvent::where('shipment_id', $s->id)->orderBy('occurred_at')->get(['type', 'to_status', 'note', 'occurred_at']),
         ]]);
@@ -465,7 +467,8 @@ class CourierController extends Controller
         $c = $this->c($r);
         $s = $this->mine($r, $id);
         $d = $r->validate(['action' => ['required', Rule::in(array_keys(ShipmentFlow::COURIER))], 'code' => 'nullable|string|max:40', 'otp' => 'nullable|digits:6', 'reason' => 'nullable|string|max:500',
-            'photo' => 'nullable|file|max:8192|mimes:jpg,jpeg,png', 'cod_collected_xof' => 'nullable|integer|min:0', 'cod_method' => 'nullable|in:cash,mobile_money']);
+            'photo' => 'nullable|file|max:8192|mimes:jpg,jpeg,png', 'cod_collected_xof' => 'nullable|integer|min:0', 'cod_method' => 'nullable|in:cash,mobile_money',
+            'station_fare_received' => 'nullable|boolean', 'station_extra_received' => 'nullable|boolean', 'station_ticket' => 'nullable|string|max:60', 'station_fare_paid_xof' => 'nullable|integer|min:0|max:1000000']);
         $payload = $d;
         if ($r->hasFile('photo')) {
             $payload['photo'] = $r->file('photo');
@@ -475,6 +478,15 @@ class CourierController extends Controller
         }
         $s = ShipmentFlow::courierAction($s, $c, $d['action'], $payload);
         Platform::audit($r->user(), 'mission.'.$d['action'], 'shipment', $s->public_id, companyId: $s->company_id, role: '—');
+
+        return $this->mission($r, $id);
+    }
+
+    /** Envoi en gare : la compagnie refuse le montant remis ; après appel à l'expéditeur, le livreur saisit le nouveau montant à faire confirmer. */
+    public function stationFare(Request $r, string $id)
+    {
+        $d = $r->validate(['amount_xof' => 'required|integer|min:100|max:1000000']);
+        Station::requestFare($this->mine($r, $id), $this->c($r), (int) $d['amount_xof']);
 
         return $this->mission($r, $id);
     }

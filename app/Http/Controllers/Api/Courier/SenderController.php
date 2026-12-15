@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\Courier;
 use App\Domain\Dispatch;
 use App\Domain\Marketplace;
 use App\Domain\ShipmentFlow;
+use App\Domain\Station;
 use App\Http\Controllers\Controller;
 use App\Models\Claim;
 use App\Models\CourierProfile;
@@ -90,7 +91,11 @@ class SenderController extends Controller
             'content_category' => 'nullable|in:'.implode(',', array_keys(self::CATEGORIES)), 'declared_value_xof' => 'nullable|integer|min:0|max:100000000', 'require_delivery_code' => 'boolean',
             'proposed_price_xof' => 'required|integer|min:1|max:10000000', 'payment_mode' => 'required|in:cash_pickup,cash_delivery,prepaid',
             'scheduled_at' => 'nullable|date|after:now',
-        ], ['pickup_phone.regex' => 'Format attendu : +225 suivi de 10 chiffres.', 'recipient_phone.regex' => 'Format attendu : +225 suivi de 10 chiffres.']
+            // envoi en gare routière : compagnie (recherche Google Maps ou saisie), ville de destination, frais de car remis au livreur
+            'kind' => 'nullable|in:standard,station', 'station_company' => 'required_if:kind,station|nullable|string|min:2|max:120', 'station_city' => 'required_if:kind,station|nullable|string|min:2|max:80',
+            'station_place_id' => 'nullable|string|max:300', 'station_fare_xof' => 'required_if:kind,station|nullable|integer|min:100|max:1000000',
+        ], ['station_company.required_if' => 'Nom de la compagnie de car obligatoire.', 'station_city.required_if' => 'Ville de destination obligatoire.',
+            'station_fare_xof.required_if' => 'Montant à remettre pour la compagnie obligatoire.', 'station_fare_xof.min' => 'Montant minimum : 100 F CFA.','pickup_phone.regex' => 'Format attendu : +225 suivi de 10 chiffres.', 'recipient_phone.regex' => 'Format attendu : +225 suivi de 10 chiffres.']
             + array_fill_keys(['pickup_lat.between', 'pickup_lng.between', 'dropoff_lat.between', 'dropoff_lng.between'], 'Adresse hors de Côte d\'Ivoire : le service n\'est disponible qu\'en Côte d\'Ivoire.'));
         foreach (['pickup_phone', 'recipient_phone'] as $k) {
             $d[$k] = '+225'.preg_replace('/\D/', '', substr($d[$k], 4));
@@ -102,6 +107,13 @@ class SenderController extends Controller
             $d['delivery_code'] = Crypt::encryptString((string) random_int(100000, 999999)); // à transmettre au destinataire par l'expéditeur
         }
         unset($d['require_delivery_code']);
+        if (($d['kind'] ?? null) === 'station') {
+            // course et frais de car remis en espèces au livreur à la collecte ; reçu de la compagnie à la place du code de remise
+            $d['station'] = ['company' => trim($d['station_company']), 'city' => trim($d['station_city']), 'place_id' => $d['station_place_id'] ?? null, 'fare_xof' => (int) $d['station_fare_xof']];
+            $d['payment_mode'] = 'cash_pickup';
+            unset($d['delivery_code']);
+        }
+        unset($d['kind'], $d['station_company'], $d['station_city'], $d['station_place_id'], $d['station_fare_xof']);
         [$t, $o] = $this->owner($r);
         $req = Marketplace::create($r->user(), $t, $o, $d);
 
@@ -199,6 +211,14 @@ class SenderController extends Controller
     public function messageAttachment(Request $r, string $id, string $msg)
     {
         return ShipmentChat::attachment($this->shipment($r, $id), $msg);
+    }
+
+    /** Envoi en gare : l'expéditeur confirme ou refuse le nouveau montant demandé par la compagnie. */
+    public function stationFare(Request $r, string $id, string $decision)
+    {
+        Station::decideFare($this->shipment($r, $id), $r->user(), $decision === 'accept');
+
+        return response()->json(['data' => $this->detail($this->find($r, $id))]);
     }
 
     // ---------- C21 preuve ----------
@@ -330,11 +350,12 @@ class SenderController extends Controller
             'content' => ['category' => $q->content_category, 'category_label' => self::CATEGORIES[$q->content_category] ?? null, 'declared_value_xof' => $q->declared_value_xof],
             'delivery_code' => $q->delivery_code && (! $s || ! in_array($s->status, ['DELIVERED', 'CANCELLED', 'RETURNED'], true)) ? Crypt::decryptString($q->delivery_code) : null,
             'delivery_code_required' => (bool) $q->delivery_code,
+            'station' => $s && Station::of($s) ? Station::view(Station::of($s)) : ($q->station ? Station::view(['company' => $q->station['company'], 'city' => $q->station['city'], 'fare_initial_xof' => (int) $q->station['fare_xof'], 'fare_xof' => (int) $q->station['fare_xof'], 'pending' => null, 'paid_xof' => null, 'ticket' => null, 'deposited_at' => null, 'fare_received_at' => null]) : null),
             'after_sale' => $s ? $this->afterSale($s) : null,
             'shipment' => $s ? ['id' => $s->public_id, 'reference' => $s->reference, 'status' => $s->status, 'pickup_code' => in_array($s->status, ['ASSIGNED', 'EN_ROUTE_PICKUP', 'ARRIVED_PICKUP'], true) ? ($s->pickup_code ?: $s->reference) : null,
                 'payment_status' => $s->payment_status, 'delivered_at' => $s->delivered_at, 'due_at' => $s->due_at, 'attempts' => $s->attempts,
                 'events' => ShipmentEvent::where('shipment_id', $s->id)->orderBy('occurred_at')->get(['type', 'to_status', 'note', 'occurred_at'])->map(fn ($e) => ['type' => $e->type, 'to_status' => $e->to_status,
-                    'note' => in_array($e->type, ['fail_attempt', 'rescheduled', 'return_requested', 'cancelled'], true) ? $e->note : null, 'occurred_at' => $e->occurred_at])] : null,
+                    'note' => in_array($e->type, ['fail_attempt', 'rescheduled', 'return_requested', 'cancelled', 'fare_requested', 'fare_adjusted', 'fare_refused'], true) ? $e->note : null, 'occurred_at' => $e->occurred_at])] : null,
             'created_at' => $q->created_at,
         ];
     }

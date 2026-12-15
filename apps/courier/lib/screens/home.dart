@@ -20,6 +20,18 @@ const sizeLabels = {'small': 'Petit colis', 'medium': 'Colis moyen', 'large': 'G
 /// Distance au point de collecte, seulement si la position est récente ; sinon « proximité non vérifiée » (ciblage par zone).
 String pickupCaption(Map o) => o['distance_to_pickup_m'] == null ? 'Collecte · proximité non vérifiée' : 'Collecte · à ${km(o['distance_to_pickup_m'] as num?)} de vous';
 
+/// Destination d'une offre : gare de la compagnie (envoi vers une ville de l'intérieur) ou adresse de livraison.
+String dropoffCaption(Map o) {
+  final st = o['station'] as Map?;
+  return st == null ? 'Livraison · trajet ${km(o['trip_distance_m'])}' : 'Gare ${st['company']} → ${st['city']} · trajet ${km(o['trip_distance_m'])}';
+}
+
+/// Envoi en gare : frais de car à recevoir de l'expéditeur à la collecte, en plus de la course.
+String? stationNote(Map o) {
+  final st = o['station'] as Map?;
+  return st == null ? null : 'Envoi en gare : recevez aussi ${Fmt.xof(st['fare_xof'])} de frais de car à la collecte';
+}
+
 String km(num? m) => m == null ? '—' : (m < 1000 ? '${m.round()} m' : '${(m / 1000).toStringAsFixed(1).replaceAll('.', ',')} km');
 
 /// Accueil livreur : statut du dossier, passage en ligne (GPS), mission en cours et offres reçues en temps réel.
@@ -488,13 +500,7 @@ class _HomeScreenState extends State<HomeScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Expanded(
-              child: RouteStops(
-                dense: true,
-                fromCaption: pickupCaption(o),
-                from: '${o['pickup_commune'] ?? '—'}',
-                toCaption: 'Livraison · trajet ${km(o['trip_distance_m'])}',
-                to: '${o['dropoff_commune'] ?? '—'}',
-              ),
+              child: RouteStops(dense: true, fromCaption: pickupCaption(o), from: '${o['pickup_commune'] ?? '—'}', toCaption: dropoffCaption(o), to: '${o['dropoff_commune'] ?? '—'}'),
             ),
             const SizedBox(width: 10),
             Column(
@@ -526,6 +532,11 @@ class _HomeScreenState extends State<HomeScreen> {
             _chip(payLabels[o['payment_mode']] ?? '${o['payment_mode']}', icon: Icons.payments_outlined),
           ],
         ),
+        if (stationNote(o) != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Alert(stationNote(o)!, tone: Tone.info),
+          ),
         const SizedBox(height: 6),
         Text('Commission plateforme ${'${o['commission_pct']}'.replaceAll('.', ',')} %', style: const TextStyle(color: C.muted, fontSize: 12)),
         const SizedBox(height: 12),

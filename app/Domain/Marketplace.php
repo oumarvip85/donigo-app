@@ -474,7 +474,7 @@ class Marketplace
             'snapshot' => ['marketplace' => true, 'request' => $r->public_id, 'payment_mode' => $r->payment_mode, 'commission_bps' => (int) $cfg['commission_bps'],
                 'parcel' => ['size' => $r->parcel_size, 'fragile' => $r->fragile, 'description' => $r->parcel_description],
                 'pickup_notes' => $r->pickup_notes, 'dropoff_notes' => $r->dropoff_notes, 'proof_policy' => $r->delivery_code ? ['photo', 'otp'] : ['photo'], 'scheduled_at' => $r->scheduled_at?->toIso8601String(),
-                'content_category' => $r->content_category, 'declared_value_xof' => $r->declared_value_xof],
+                'content_category' => $r->content_category, 'declared_value_xof' => $r->declared_value_xof] + array_filter(['station' => Station::snapshot($r)]),
             'delivery_otp_hash' => $r->delivery_code ? Hash::make(Crypt::decryptString($r->delivery_code)) : null,
         ]);
         ShipmentFlow::event($s, 'created', null, 'ASSIGNED', 'courier', $c->id, 'Demande '.$r->reference.' acceptée à '.$price.' F CFA');

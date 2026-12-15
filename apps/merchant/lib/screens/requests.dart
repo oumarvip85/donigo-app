@@ -176,6 +176,24 @@ class _SenderHomeScreenState extends State<SenderHomeScreen> {
             child: const Text('Envoyer un colis', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
           ),
         ),
+        if (open) ...[
+          const SizedBox(height: 8),
+          SizedBox(
+            width: double.infinity,
+            height: 50,
+            child: OutlinedButton.icon(
+              key: const Key('envoi-gare'),
+              onPressed: () => context.push('/demandes/nouvelle?type=gare'),
+              icon: const Icon(Icons.directions_bus_outlined),
+              label: const Text('Envoi en gare (villes de l’intérieur)', style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700)),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: C.primary,
+                side: const BorderSide(color: C.primary, width: 1.4),
+                shape: const StadiumBorder(),
+              ),
+            ),
+          ),
+        ],
       ],
     ),
   );
@@ -418,7 +436,10 @@ class SenderMenu extends StatelessWidget {
 
 /// Nouvelle demande : collecte (position GPS), livraison, colis, moment, prix proposé, paiement.
 class NewRequestScreen extends StatefulWidget {
-  const NewRequestScreen({super.key, this.from, this.vehicle});
+  const NewRequestScreen({super.key, this.from, this.vehicle, this.station = false});
+
+  /// Envoi en gare routière (villes de l'intérieur) : dépôt du colis à une compagnie de car.
+  final bool station;
 
   /// Véhicule choisi sur l'accueil (tuile).
   final String? vehicle;
@@ -446,6 +467,9 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
       'weight',
       'price',
       'declared',
+      'station_company',
+      'station_city',
+      'station_fare',
     ])
       k: TextEditingController(),
   };
@@ -453,6 +477,8 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
   Object? loadErr;
   String size = 'small', pay = 'cash_delivery';
   bool fragile = false, later = false, busy = false, locating = false, code = false, remember = false;
+  late bool gare = widget.station;
+  String? stationPlace;
   int step = 0;
   String? vehicle;
   GeoConfig? geo;
@@ -480,6 +506,7 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
     c['recipient_phone']!.addListener(_phoneChanged);
     c['parcel_description']!.addListener(_refresh);
     c['price']!.addListener(_refresh);
+    c['station_fare']!.addListener(_refresh);
     load();
   }
 
@@ -504,7 +531,8 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
   bool get step1Ok => _phoneDigits == 10 && c['parcel_description']!.text.trim().isNotEmpty;
 
   /// Étape 3 : prix au moins égal au minimum, paiement choisi, date si programmée.
-  bool get step2Ok => _price > 0 && _price >= minPrice && pay.isNotEmpty && (!later || when != null);
+  bool get step2Ok => _price > 0 && _price >= minPrice && pay.isNotEmpty && (!later || when != null) && (!gare || _fare >= 100);
+  int get _fare => int.tryParse(c['station_fare']!.text.replaceAll(RegExp(r'\D'), '')) ?? 0;
 
   /// Défilement automatique vers le bas pour montrer les champs suivants.
   void _scrollEnd({Duration delay = Duration.zero}) {
@@ -563,8 +591,15 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
           fragile = pa['fragile'] == true;
           category = (prev['content'] as Map?)?['category'] as String?;
           code = prev['delivery_code_required'] == true;
+          final st = prev['station'] as Map?;
+          if (st != null) {
+            gare = true;
+            c['station_company']!.text = '${st['company']}';
+            c['station_city']!.text = '${st['city']}';
+          }
         }
         if (widget.vehicle != null && prev == null) vehicle = widget.vehicle;
+        if (gare) pay = 'cash_pickup'; // course et frais de car remis au livreur à la collecte
         // uniquement les véhicules du tableau de bord : premier de la liste par défaut
         if (!_vehicles.any((v) => v['value'] == vehicle)) vehicle = _vehicles.isEmpty ? null : '${(_vehicles.first as Map)['value']}';
       });
@@ -656,6 +691,8 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
     if ((p.notes ?? '').isNotEmpty) c['dropoff_notes']!.text = p.notes!;
     dLat = p.hasPoint ? p.lat : null;
     dLng = p.hasPoint ? p.lng : null;
+    // gare trouvée sur Google Maps : nom de la compagnie prérempli (modifiable)
+    if (gare && c['station_company']!.text.trim().isEmpty && !p.gps) c['station_company']!.text = p.title;
   }
 
   Place? _current(String k, double? la, double? ln) =>
@@ -671,11 +708,11 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
     final p = await pickPlace(
       from ?? context,
       context.session.api,
-      title: 'Lieu de livraison',
+      title: gare ? 'Gare de la compagnie' : 'Lieu de livraison',
       initial: cur,
       near: lat != null ? LatLng(lat!, lng!) : null,
-      search: cur == null,
-      confirm: 'Confirmer la livraison',
+      search: cur == null || gare,
+      confirm: gare ? 'Confirmer la gare' : 'Confirmer la livraison',
     );
     if (p != null) setState(() => setDropoff(p));
   }
@@ -725,6 +762,7 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
         'proposed_price_xof': int.tryParse(c['price']!.text.replaceAll(RegExp(r'\D'), '')),
         'payment_mode': pay,
         'scheduled_at': later ? when!.toUtc().toIso8601String() : null,
+        if (gare) ...{'kind': 'station', 'station_company': v('station_company'), 'station_city': v('station_city'), 'station_fare_xof': _fare, 'require_delivery_code': false},
       }) as Map;
       if (remember) {
         final parts = (v('recipient_name') ?? 'Destinataire').split(' ');
@@ -748,7 +786,16 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
         fields = e.fields;
         // Ramène à l'étape qui contient le champ en erreur.
         final k = e.fields.keys;
-        if (k.any((x) => x.startsWith('pickup_l') || x.startsWith('pickup_c') && x != 'pickup_contact' || x.startsWith('dropoff_l') || x.startsWith('dropoff_c') || x == 'vehicle_type')) {
+        if (k.any(
+          (x) =>
+              x.startsWith('pickup_l') ||
+              x.startsWith('pickup_c') && x != 'pickup_contact' ||
+              x.startsWith('dropoff_l') ||
+              x.startsWith('dropoff_c') ||
+              x == 'vehicle_type' ||
+              x == 'station_company' ||
+              x == 'station_city',
+        )) {
           step = 0;
         } else if (k.any((x) => x.startsWith('recipient') || x.startsWith('parcel'))) {
           step = 1;
@@ -770,6 +817,13 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
       if (c['pickup_label']!.text.isEmpty) return setState(() => err = 'Choisissez le lieu de collecte.');
       if (c['dropoff_label']!.text.isEmpty) return setState(() => err = 'Choisissez le lieu de livraison.');
       if (vehicle == null) return setState(() => err = 'Choisissez le type de véhicule.');
+      if (gare) {
+        final e = <String, String>{
+          if (c['station_company']!.text.trim().length < 2) 'station_company': 'Nom de la compagnie de car obligatoire.',
+          if (c['station_city']!.text.trim().length < 2) 'station_city': 'Ville de destination obligatoire.',
+        };
+        if (e.isNotEmpty) return setState(() => fields = e);
+      }
     } else if (step == 1) {
       final e = <String, String>{};
       if (c['recipient_phone']!.text.replaceAll(RegExp(r'\D'), '').length != 10) e['recipient_phone'] = 'Saisissez les 10 chiffres du numéro.';
@@ -1102,7 +1156,7 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
         onEdit: () => editParty(true),
       ),
       _party(
-        cap: 'DESTINATAIRE',
+        cap: gare ? 'GARE · ${c['station_company']!.text.trim().toUpperCase()} → ${c['station_city']!.text.trim().toUpperCase()}' : 'DESTINATAIRE',
         title: c['dropoff_label']!.text,
         extra: [if (name.isNotEmpty) name, if (full && parcel.isNotEmpty) parcel].join(' · '),
         commune: c['dropoff_commune']!.text,
@@ -1161,8 +1215,8 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
           const Divider(height: 1),
           AddressRow(
             color: C.primary,
-            caption: 'Livraison',
-            text: c['dropoff_label']!.text.isEmpty ? 'Où livrer le colis ?' : c['dropoff_label']!.text,
+            caption: gare ? 'Gare de la compagnie de car' : 'Livraison',
+            text: c['dropoff_label']!.text.isEmpty ? (gare ? 'Rechercher la gare (ex. compagnie + Adjamé)' : 'Où livrer le colis ?') : c['dropoff_label']!.text,
             sub: c['dropoff_commune']!.text,
             error: fields['dropoff_label'] ?? fields['dropoff_commune'] ?? fields['dropoff_lat'],
             onTap: pickDropoff,
@@ -1170,6 +1224,18 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
         ],
       ),
     ),
+    if (gare) ...[
+      Field(
+        'Nom de la compagnie de car',
+        key: const Key('station_company'),
+        controller: c['station_company'],
+        required: true,
+        hint: 'Rempli depuis Google Maps, modifiable',
+        error: fields['station_company'],
+      ),
+      Field('Ville de destination', key: const Key('station_city'), controller: c['station_city'], required: true, hint: 'Ex. Bouaké', error: fields['station_city']),
+      const SizedBox(height: 6),
+    ],
     const Text('Type de véhicule', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
     const Padding(
       padding: EdgeInsets.only(top: 2, bottom: 10),
@@ -1185,12 +1251,12 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
     ),
     if (fields['vehicle_type'] != null) Text(fields['vehicle_type']!, style: const TextStyle(color: C.error)),
     const SizedBox(height: 14),
-    Btn('Destinataire enregistré', kind: K.o, icon: Icons.people_outline, onPressed: chooseRecipient),
+    if (!gare) Btn('Destinataire enregistré', kind: K.o, icon: Icons.people_outline, onPressed: chooseRecipient),
   ];
 
   List<Widget> _step1() => [
     ..._recap(),
-    _section('Destinataire'),
+    _section(gare ? 'Destinataire dans la ville de ${c['station_city']!.text.trim()}' : 'Destinataire'),
     Field('Nom du destinataire (facultatif)', controller: c['recipient_name'], hint: 'Ex. Konan Koffi', error: fields['recipient_name']),
     Field(
       'Téléphone du destinataire',
@@ -1257,10 +1323,29 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
         error: fields['proposed_price_xof'] ?? (_price > 0 && _price < minPrice ? 'Prix inférieur au minimum.' : null),
         min: minPrice > 0 ? 'Prix minimum : ${Fmt.xof(minPrice)}' : null,
       ),
-      _section('Paiement en espèces (un seul choix)'),
-      _payTile('cash_pickup', 'Payer à la collecte', modes['cash_pickup']?['available'] == true),
-      _payTile('cash_delivery', 'Payer à la livraison', modes['cash_delivery']?['available'] == true),
-      if (modes['prepaid']?['available'] == true) _payTile('prepaid', '${modes['prepaid']!['label']}', true),
+      if (gare) ...[
+        _section('Frais de car pour la compagnie'),
+        Field(
+          'Montant à remettre au livreur pour la compagnie',
+          key: const Key('station_fare'),
+          controller: c['station_fare'],
+          required: true,
+          keyboard: TextInputType.number,
+          hint: 'Ex. 3000 (en F CFA)',
+          formatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(7)],
+          error: fields['station_fare_xof'],
+        ),
+        Alert(
+          'À remettre en espèces au livreur à la collecte : course ${Fmt.xof(_price)} + frais de car ${Fmt.xof(_fare)} = ${Fmt.xof(_price + _fare)}. '
+          'Si la compagnie demande un autre montant, le livreur vous appelle et vous confirmez le nouveau montant dans l’application. Aucun frais DoniGo sur les frais de car.',
+          tone: Tone.info,
+        ),
+      ] else ...[
+        _section('Paiement en espèces (un seul choix)'),
+        _payTile('cash_pickup', 'Payer à la collecte', modes['cash_pickup']?['available'] == true),
+        _payTile('cash_delivery', 'Payer à la livraison', modes['cash_delivery']?['available'] == true),
+        if (modes['prepaid']?['available'] == true) _payTile('prepaid', '${modes['prepaid']!['label']}', true),
+      ],
       if (fields['payment_mode'] != null) Text(fields['payment_mode']!, style: const TextStyle(color: C.error)),
       _section('Quand ?'),
       SegmentedButton<bool>(
@@ -1284,7 +1369,7 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final title = widget.from != null ? 'Réexpédier' : 'Envoyer un colis';
+    final title = widget.from != null ? 'Réexpédier' : (gare ? 'Envoi en gare' : 'Envoyer un colis');
     return PopScope(
       canPop: step == 0,
       onPopInvokedWithResult: (did, _) {
@@ -1948,12 +2033,12 @@ class _RequestScreenState extends State<RequestScreen> {
               child: const Icon(Icons.check_circle, color: C.success, size: 28),
             ),
             const SizedBox(width: 12),
-            const Expanded(
+            Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Livraison terminée', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
-                  Text('Votre colis a été livré avec succès.', style: TextStyle(color: C.muted, fontSize: 13)),
+                  Text(d['station'] != null ? 'Colis déposé en gare' : 'Livraison terminée', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+                  Text(d['station'] != null ? 'Reçu de la compagnie disponible ci-dessous.' : 'Votre colis a été livré avec succès.', style: const TextStyle(color: C.muted, fontSize: 13)),
                 ],
               ),
             ),
@@ -1967,7 +2052,7 @@ class _RequestScreenState extends State<RequestScreen> {
             Expanded(
               child: Text(route, style: const TextStyle(fontWeight: FontWeight.w700)),
             ),
-            const Pill('Livré', tone: Tone.success),
+            Pill(d['station'] != null ? 'Déposé en gare' : 'Livré', tone: Tone.success),
           ],
         ),
         if (s?['delivered_at'] != null)
@@ -2269,6 +2354,65 @@ class _RequestScreenState extends State<RequestScreen> {
     ];
   }
 
+  /// Envoi en gare : compagnie, frais de car, nouveau montant à confirmer, reçu de la compagnie après dépôt.
+  Widget _stationCard(Map st, String? ship, Map? after) {
+    final pending = st['pending'] as Map?;
+    final receipt = ((after?['proofs'] as List?) ?? const []).cast<Map>().where((p) => p['type'] == 'station_receipt' && p['has_file'] == true).toList();
+    final extra = (st['extra_due_xof'] as num?)?.toInt() ?? 0, change = (st['change_due_xof'] as num?)?.toInt() ?? 0;
+    return _card(null, [
+      Row(
+        children: [
+          const Icon(Icons.directions_bus_outlined, size: 20, color: C.primary),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(st['deposited_at'] != null ? 'Colis déposé en gare' : 'Envoi en gare', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+          ),
+          if (st['deposited_at'] != null) const Pill('Déposé', tone: Tone.success),
+        ],
+      ),
+      const SizedBox(height: 8),
+      _rows([
+        (Icons.business_outlined, 'Compagnie', '${st['company']}'),
+        (Icons.place_outlined, 'Ville de destination', '${st['city']}'),
+        (Icons.payments_outlined, 'Frais de car', Fmt.xof(st['fare_xof'])),
+        if (st['ticket'] != null) (Icons.confirmation_number_outlined, 'N° de reçu', '${st['ticket']}'),
+        if (st['paid_xof'] != null) (Icons.check_circle_outline, 'Payé à la compagnie', Fmt.xof(st['paid_xof'])),
+      ]),
+      if (pending != null) ...[
+        const SizedBox(height: 10),
+        Alert('La compagnie demande ${Fmt.xof(pending['amount_xof'])} au lieu de ${Fmt.xof(st['fare_xof'])}. Confirmez le nouveau montant convenu avec le livreur.', tone: Tone.warn),
+        Row(
+          children: [
+            Expanded(
+              child: Btn('Refuser', key: const Key('fare-reject'), kind: K.o, onPressed: busy ? null : () => post('/station-fare/reject', {}, 'Nouveau montant refusé.')),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Btn('Confirmer', key: const Key('fare-accept'), loading: busy, onPressed: () => post('/station-fare/accept', {}, 'Nouveau montant confirmé.')),
+            ),
+          ],
+        ),
+      ],
+      if (pending == null && extra > 0 && st['deposited_at'] == null)
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Alert('Envoyez au livreur le complément de ${Fmt.xof(extra)}.', tone: Tone.info),
+        ),
+      if (change > 0)
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Alert('Monnaie à vous rendre par le livreur : ${Fmt.xof(change)}.', tone: Tone.info),
+        ),
+      for (final p in receipt) ...[
+        const SizedBox(height: 10),
+        const Text('Reçu de la compagnie', style: TextStyle(fontWeight: FontWeight.w700)),
+        const SizedBox(height: 6),
+        AuthImage('/sender/requests/${widget.id}/proofs/${p['id']}', label: 'Reçu de la compagnie', height: 220),
+      ],
+      if (ship == 'DELIVERED' && receipt.isEmpty) const Text('Reçu en cours de chargement.', style: TextStyle(color: C.muted)),
+    ]);
+  }
+
   Widget _proofCard(Map d, Map s, Map after) {
     final proofs = (after['proofs'] as List).where((p) => p['has_file'] == true && p['stage'] == 'delivery').toList();
     return _card(null, [
@@ -2428,7 +2572,8 @@ class _RequestScreenState extends State<RequestScreen> {
         if (ship == 'RESCHEDULED') Alert('Nouvelle tentative prévue le ${Fmt.dt(s!['due_at'])}.', tone: Tone.info),
         if (['RETURN_PENDING', 'RETURNING'].contains(ship)) const Alert('Le livreur rapporte le colis à l’adresse de collecte. Préparez-vous à le récupérer.', tone: Tone.warn),
         if (ship == 'RETURNED') const Alert('Colis rapporté à l’adresse de collecte.', tone: Tone.neutral),
-        if (after != null && ship == 'DELIVERED') _proofCard(d, s!, after),
+        if (d['station'] != null) _stationCard(d['station'] as Map, ship, after),
+        if (after != null && ship == 'DELIVERED' && d['station'] == null) _proofCard(d, s!, after),
         if (after != null) ..._pickupPhoto(after),
         if (after != null && ship == 'RETURNED')
           for (final p in (after['proofs'] as List).where((p) => p['has_file'] == true && p['stage'] == 'return'))

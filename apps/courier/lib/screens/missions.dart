@@ -207,10 +207,48 @@ class _MissionScreenState extends State<MissionScreen> {
       if (!mounted) return;
       photo = await _cameraPhoto('Photo du colis obligatoire', 'Photographiez le colis remis par l’expéditeur avec l’appareil photo (la galerie n’est pas acceptée).');
       if (photo == null) return;
+      final st = m['station'] as Map?;
+      if (st != null) {
+        if (!mounted) return;
+        final ok = await confirm(
+          context,
+          title: 'Frais de car',
+          body: 'Confirmez avoir reçu de l’expéditeur ${Fmt.xof(st['fare_xof'])} pour la compagnie ${st['company']}, en plus de la course.',
+          ok: 'Montant reçu',
+          danger: false,
+        );
+        if (!ok) return;
+        extra['station_fare_received'] = '1';
+      }
     } else if (a == 'fail_attempt') {
       final r = await _ask('Livraison impossible', 'Indiquez le motif (destinataire absent, adresse introuvable…).', 'Motif');
       if (r == null) return;
       extra['reason'] = r;
+    } else if (a == 'deliver' && m['station'] != null) {
+      final st = m['station'] as Map;
+      if (st['pending'] != null) {
+        toast(context, 'Nouveau montant en attente de confirmation par l’expéditeur.', error: true);
+        return;
+      }
+      final paid = await confirm(
+        context,
+        title: 'Dépôt en gare',
+        body: 'La compagnie ${st['company']} a accepté ${Fmt.xof(st['fare_xof'])} ? Sinon, touchez « La compagnie refuse le montant ».',
+        ok: 'Oui, payé',
+        danger: false,
+      );
+      if (!paid || !mounted) return;
+      extra['station_fare_paid_xof'] = '${st['fare_xof']}';
+      if (((st['extra_due_xof'] ?? 0) as num) > 0) {
+        final ok = await confirm(context, title: 'Complément', body: 'Confirmez avoir reçu de l’expéditeur le complément de ${Fmt.xof(st['extra_due_xof'])}.', ok: 'Reçu', danger: false);
+        if (!ok || !mounted) return;
+        extra['station_extra_received'] = '1';
+      }
+      final t = await _ask('Numéro du reçu', 'Saisissez le numéro du reçu ou du bordereau remis par la compagnie.', 'N° du reçu');
+      if (t == null || t.trim().isEmpty || !mounted) return;
+      extra['station_ticket'] = t.trim();
+      photo = await _cameraPhoto('Photo du reçu obligatoire', 'Photographiez le reçu de la compagnie avec l’appareil photo (la galerie n’est pas acceptée). Il sera envoyé à l’expéditeur.');
+      if (photo == null) return;
     } else if (a == 'deliver') {
       if (((m['proof_policy'] as List?) ?? const []).contains('otp')) {
         final otp = await _ask('Code de remise', 'Demandez au destinataire le code à 6 chiffres qu’il a reçu.', 'Code de remise', number: true);
@@ -249,17 +287,72 @@ class _MissionScreenState extends State<MissionScreen> {
       final ph = photo;
       if (ph != null) {
         final bytes = await ph.readAsBytes();
-        final base = a == 'collect' ? 'colis' : 'remise';
+        final base = a == 'collect' ? 'colis' : (m['station'] != null ? 'recu' : 'remise');
         final name = ph.name.toLowerCase().endsWith('.png') ? '$base.png' : '$base.jpg';
         return api.multipart('/courier/missions/${widget.id}/actions', {'action': a, ...extra}, [UploadFile('photo', name, bytes)]);
       }
       return api.post('/courier/missions/${widget.id}/actions', {'action': a, ...extra});
-    }, success: a == 'deliver' ? 'Livraison confirmée. Bravo !' : 'Étape enregistrée.');
+    }, success: a == 'deliver' ? (m['station'] != null ? 'Dépôt en gare confirmé. Reçu envoyé à l’expéditeur.' : 'Livraison confirmée. Bravo !') : 'Étape enregistrée.');
     if (mounted) setState(() => busy = null);
     if (r != null) {
       key.currentState?.reload();
       if (mounted) context.session.reload().catchError((_) {});
     }
+  }
+
+  /// La compagnie refuse le montant : après appel à l'expéditeur, nouveau montant à faire confirmer dans son application.
+  Future<void> _newFare(Map m) async {
+    final v = await _ask(
+      'Montant demandé par la compagnie',
+      'Appelez d’abord l’expéditeur. Saisissez le montant convenu avec la compagnie : l’expéditeur doit le confirmer dans son application.',
+      'Montant (F CFA)',
+      number: true,
+    );
+    final n = int.tryParse((v ?? '').replaceAll(RegExp(r'\D'), ''));
+    if (n == null || !mounted) return;
+    setState(() => busy = 'fare');
+    final r = await act(context, () => context.session.api.post('/courier/missions/${widget.id}/station-fare', {'amount_xof': n}), success: 'Demande envoyée à l’expéditeur.');
+    if (mounted) setState(() => busy = null);
+    if (r != null) key.currentState?.reload();
+  }
+
+  Widget _stationCard(Map m, Map st, bool active) {
+    final pending = st['pending'] as Map?;
+    final extra = ((st['extra_due_xof'] ?? 0) as num).toInt(), change = ((st['change_due_xof'] ?? 0) as num).toInt();
+    final atStation = active && ['COLLECTED', 'EN_ROUTE_DROPOFF', 'ARRIVED_DROPOFF'].contains(m['status']);
+    final phone = (m['pickup'] as Map?)?['phone'];
+    return ProCard(
+      title: 'Envoi en gare',
+      icon: Icons.directions_bus_outlined,
+      children: [
+        infoRows([
+          (Icons.business_outlined, 'Compagnie', '${st['company']}'),
+          (Icons.place_outlined, 'Ville de destination', '${st['city']}'),
+          (Icons.payments_outlined, 'Frais de car', Fmt.xof(st['fare_xof'])),
+          if (st['ticket'] != null) (Icons.confirmation_number_outlined, 'N° du reçu', '${st['ticket']}'),
+        ]),
+        if (st['fare_received_at'] == null && active) Alert('À la collecte, recevez aussi ${Fmt.xof(st['fare_xof'])} pour la compagnie. Vous n’avancez jamais d’argent.', tone: Tone.warn),
+        if (pending != null) Alert('Nouveau montant de ${Fmt.xof(pending['amount_xof'])} en attente de confirmation par l’expéditeur.', tone: Tone.info),
+        if (pending == null && extra > 0 && st['deposited_at'] == null) Alert('Montant confirmé : recevez le complément de ${Fmt.xof(extra)} de l’expéditeur avant le dépôt.', tone: Tone.info),
+        if (change > 0) Alert('Monnaie à rendre à l’expéditeur : ${Fmt.xof(change)}.', tone: Tone.warn),
+        if (atStation && pending == null) ...[
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              if (phone != null) ...[
+                Expanded(
+                  child: Btn('Appeler l’expéditeur', icon: Icons.call_outlined, kind: K.o, small: true, onPressed: () => open('tel:$phone')),
+                ),
+                const SizedBox(width: 8),
+              ],
+              Expanded(
+                child: Btn('La compagnie refuse le montant', key: const Key('fare-refused'), kind: K.o, small: true, loading: busy == 'fare', onPressed: busy == null ? () => _newFare(m) : null),
+              ),
+            ],
+          ),
+        ],
+      ],
+    );
   }
 
   /// Photo prise uniquement avec l'appareil photo du téléphone (aucun accès à la galerie).
@@ -437,7 +530,7 @@ class _MissionScreenState extends State<MissionScreen> {
                       Padding(
                         padding: const EdgeInsets.only(bottom: 6),
                         child: Btn(
-                          actionLabels[a]?.$1 ?? a,
+                          a == 'deliver' && m['station'] != null ? 'Colis déposé en gare (reçu)' : (actionLabels[a]?.$1 ?? a),
                           icon: actionLabels[a]?.$2,
                           kind: a == 'fail_attempt' ? K.o : (a == 'deliver' ? K.g : K.p),
                           loading: busy == a,
@@ -460,6 +553,7 @@ class _MissionScreenState extends State<MissionScreen> {
             if (pay == 'cash_pickup' && !paid) Alert('Encaissez ${Fmt.xof(m['price_xof'])} en espèces auprès de l’expéditeur à la collecte.', tone: Tone.warn),
             if (pay == 'cash_delivery' && !paid) Alert('Encaissez ${Fmt.xof(m['price_xof'])} en espèces à la livraison.', tone: Tone.warn),
             if (((m['cod_amount_xof'] ?? 0) as num) > 0) Alert('Contre-remboursement : encaissez ${Fmt.xof(m['cod_amount_xof'])} auprès du destinataire.', tone: Tone.warn),
+            if (m['station'] != null) _stationCard(m, m['station'] as Map, active),
             ProCard(
               title: 'Itinéraire',
               icon: Icons.route,
