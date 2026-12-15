@@ -22,11 +22,25 @@ String pickupCaption(Map o) => o['distance_to_pickup_m'] == null ? 'Collecte · 
 
 /// Destination d'une offre : gare de la compagnie (envoi vers une ville de l'intérieur) ou adresse de livraison.
 String dropoffCaption(Map o) {
+  final g = o['group'] as Map?;
+  if (g != null) return 'Envoi groupé · ${g['count']} adresses de livraison';
   final st = o['station'] as Map?;
   return st == null ? 'Livraison · trajet ${km(o['trip_distance_m'])}' : 'Gare ${st['company']} → ${st['city']} · trajet ${km(o['trip_distance_m'])}';
 }
 
 /// Envoi en gare : frais de car à recevoir de l'expéditeur à la collecte, en plus de la course.
+/// Envoi groupé : un seul livreur pour tous les colis ; communes et prix de chaque arrêt, espèces à la collecte et à la livraison.
+String? groupNote(Map o) {
+  final g = o['group'] as Map?;
+  if (g == null) return null;
+  final stops = ((g['stops'] as List?) ?? const []).cast<Map>();
+  return [
+    'Envoi groupé ${g['count']} colis : ${stops.map((x) => '${x['commune'] ?? '—'} ${Fmt.xof(x['price_xof'])}').join(', ')}',
+    if (((g['cash_pickup_xof'] ?? 0) as num) > 0) 'à encaisser à la collecte ${Fmt.xof(g['cash_pickup_xof'])}',
+    if (((g['cash_delivery_xof'] ?? 0) as num) > 0) 'à la livraison ${Fmt.xof(g['cash_delivery_xof'])}',
+  ].join(' · ');
+}
+
 String? stationNote(Map o) {
   final st = o['station'] as Map?;
   return st == null ? null : 'Envoi en gare : recevez aussi ${Fmt.xof(st['fare_xof'])} de frais de car à la collecte';
@@ -200,7 +214,7 @@ class _HomeScreenState extends State<HomeScreen> {
       title: 'Accepter la course ?',
       body:
           'Prix ${Fmt.xof(o['price_xof'])} (vous recevez ${Fmt.xof(o['net_xof'])} après commission). '
-          'Paiement : ${payLabels[o['payment_mode']] ?? o['payment_mode']}. '
+          '${o['group'] != null ? '${groupNote(o)}. ' : 'Paiement : ${payLabels[o['payment_mode']] ?? o['payment_mode']}. '}'
           '${o['mode'] == 'scheduled' ? 'Réservation pour le ${Fmt.dt(o['scheduled_at'])} : soyez présent à l’heure.' : 'Rendez-vous immédiatement au point de collecte.'}',
       ok: 'Accepter',
       danger: false,
@@ -529,9 +543,14 @@ class _HomeScreenState extends State<HomeScreen> {
             if ('${p['description'] ?? ''}'.isNotEmpty) _chip('${p['description']}'),
             if (p['fragile'] == true) _chip('Fragile', icon: Icons.warning_amber_rounded, bg: C.warnSoft, fg: C.warn),
             if (p['weight_g'] != null) _chip('${((p['weight_g'] as num) / 1000).toStringAsFixed(1).replaceAll('.', ',')} kg'),
-            _chip(payLabels[o['payment_mode']] ?? '${o['payment_mode']}', icon: Icons.payments_outlined),
+            if (o['group'] == null) _chip(payLabels[o['payment_mode']] ?? '${o['payment_mode']}', icon: Icons.payments_outlined),
           ],
         ),
+        if (groupNote(o) != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Alert(groupNote(o)!, tone: Tone.info),
+          ),
         if (stationNote(o) != null)
           Padding(
             padding: const EdgeInsets.only(top: 8),

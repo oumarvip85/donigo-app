@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'core/session.dart';
 import 'core/theme.dart';
+import 'screens/group.dart';
 import 'screens/account.dart';
 import 'screens/auth.dart';
 import 'screens/call.dart';
@@ -65,6 +66,10 @@ GoRouter buildRouter(Session s) => GoRouter(
     GoRoute(
       path: '/missions/:id',
       builder: (c, st) => MissionScreen(id: st.pathParameters['id']!),
+    ),
+    GoRoute(
+      path: '/envois/:id',
+      builder: (c, st) => CourierGroupScreen(id: st.pathParameters['id']!),
     ),
     GoRoute(path: '/dossier', builder: (c, st) => const DossierScreen()),
     GoRoute(path: '/notifications', builder: (c, st) => const NotificationsScreen()),

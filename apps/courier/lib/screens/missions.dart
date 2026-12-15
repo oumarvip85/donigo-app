@@ -10,6 +10,7 @@ import '../core/theme.dart';
 import '../core/ui.dart';
 import '../router.dart';
 import 'home.dart';
+import 'group.dart';
 import 'guidance.dart';
 
 /// Missions : en cours (dont réservations à venir) et historique.
@@ -48,6 +49,14 @@ class _MissionsScreenState extends State<MissionsScreen> {
         ),
         const SizedBox(height: 12),
         RouteStops(dense: true, from: '${m['pickup_commune'] ?? '—'}', to: '${m['dropoff_commune'] ?? '—'}'),
+        if (m['group'] is Map)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              'Envoi groupé ${m['group']['reference']} · colis ${m['group']['position']}/${m['group']['count']}',
+              style: const TextStyle(color: C.primary, fontWeight: FontWeight.w700, fontSize: 13),
+            ),
+          ),
         const Divider(height: 20),
         Row(
           children: [
@@ -198,6 +207,23 @@ class _MissionScreenState extends State<MissionScreen> {
 
   Future<void> run(Map m, String a) async {
     final api = context.session.api;
+    final grp = m['group'] as Map?;
+    if (grp != null && groupCollectActions.contains(a)) {
+      // envoi groupé : la collecte s'applique à tous les colis du groupe
+      setState(() => busy = a);
+      Map? g;
+      try {
+        g = ((await api.get('/courier/groups/${grp['id']}')) as Map)['data'] as Map;
+      } catch (e) {
+        if (mounted) toast(context, '$e', error: true);
+      }
+      if (g != null && mounted) {
+        await runGroupCollect(context, '${grp['id']}', a, toCollect: (g['to_collect_xof'] as num?) ?? 0, count: ((g['stops'] as List?) ?? const []).where((s) => s['status'] != 'CANCELLED').length);
+      }
+      if (mounted) setState(() => busy = null);
+      key.currentState?.reload();
+      return;
+    }
     Map<String, String> extra = {};
     XFile? photo;
     if (a == 'collect') {
@@ -298,6 +324,45 @@ class _MissionScreenState extends State<MissionScreen> {
       key.currentState?.reload();
       if (mounted) context.session.reload().catchError((_) {});
     }
+  }
+
+  /// Retour immédiat demandé par l'expéditeur : le livreur fixe le prix du déplacement selon sa position.
+  Future<void> _returnPrice() async {
+    final v = await askValue(
+      context,
+      'Prix du retour',
+      'Indiquez le prix pour rapporter le colis maintenant à l’expéditeur, selon votre position. Il sera payé en espèces à la remise s’il l’accepte.',
+      'Prix (F CFA)',
+      number: true,
+    );
+    final n = int.tryParse((v ?? '').replaceAll(RegExp(r'\D'), ''));
+    if (n == null || !mounted) return;
+    setState(() => busy = 'return_price');
+    final r = await act(context, () => context.session.api.post('/courier/missions/${widget.id}/return-price', {'price_xof': n}), success: 'Prix envoyé à l’expéditeur.');
+    if (mounted) setState(() => busy = null);
+    if (r != null) key.currentState?.reload();
+  }
+
+  List<Widget> _returnCard(Map m) {
+    final r = m['return'] as Map?;
+    if (r == null || m['status'] != 'RETURN_PENDING') return const [];
+    if (r['mode'] != 'now') {
+      return [const Alert('Retour au prochain passage : rapportez le colis gratuitement à l’expéditeur lorsque vous repassez dans sa zone pour une autre livraison.', tone: Tone.info)];
+    }
+    if (r['price_xof'] == null) {
+      return [
+        const Alert('L’expéditeur demande le retour immédiat : fixez le prix du déplacement selon votre position.', tone: Tone.warn),
+        Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: Btn('Fixer le prix du retour', key: const Key('return-price'), icon: Icons.sell_outlined, loading: busy == 'return_price', onPressed: busy == null ? _returnPrice : null),
+        ),
+      ];
+    }
+    return [
+      r['accepted_at'] != null
+          ? Alert('Prix du retour accepté : encaissez ${Fmt.xof(r['price_xof'])} en espèces à la remise du colis à l’expéditeur.', tone: Tone.success)
+          : Alert('Prix du retour de ${Fmt.xof(r['price_xof'])} envoyé : en attente de la réponse de l’expéditeur.', tone: Tone.info),
+    ];
   }
 
   /// La compagnie refuse le montant : après appel à l'expéditeur, nouveau montant à faire confirmer dans son application.
@@ -549,6 +614,29 @@ class _MissionScreenState extends State<MissionScreen> {
               ),
             ),
             _hero(m, net),
+            if (m['group'] is Map)
+              Box(
+                key: const Key('group-banner'),
+                color: C.primarySoft,
+                onTap: () async {
+                  await context.push('/envois/${m['group']['id']}');
+                  key.currentState?.reload();
+                },
+                child: Row(
+                  children: [
+                    const Icon(Icons.layers_outlined, color: C.primary),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        'Envoi groupé ${m['group']['reference']} : colis ${m['group']['position']}/${m['group']['count']}. Voir la collecte et l’ordre des arrêts.',
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                    const Icon(Icons.chevron_right, color: C.muted),
+                  ],
+                ),
+              ),
+            ..._returnCard(m),
             if (m['scheduled_at'] != null) Alert('Réservation : collecte prévue le ${Fmt.dt(m['scheduled_at'])}.'),
             if (pay == 'cash_pickup' && !paid) Alert('Encaissez ${Fmt.xof(m['price_xof'])} en espèces auprès de l’expéditeur à la collecte.', tone: Tone.warn),
             if (pay == 'cash_delivery' && !paid) Alert('Encaissez ${Fmt.xof(m['price_xof'])} en espèces à la livraison.', tone: Tone.warn),

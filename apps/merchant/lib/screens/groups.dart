@@ -728,7 +728,10 @@ class _GroupScreenState extends State<GroupScreen> {
             ],
           ),
           const SizedBox(height: 6),
-          Pill(label, tone: tone),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Pill(label, tone: tone),
+          ),
           const SizedBox(height: 4),
           Text(
             [if (dr['recipient'] != null) dr['recipient'], '${p['description'] ?? ''}', '${Fmt.xof(p['price_xof'])} · ${payLabels[p['payment_mode']] ?? ''}'].join(' · '),
