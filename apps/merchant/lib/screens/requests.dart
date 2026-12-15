@@ -177,20 +177,19 @@ class _SenderHomeScreenState extends State<SenderHomeScreen> {
           ),
         ),
         if (open) ...[
-          const SizedBox(height: 8),
+          const SizedBox(height: 10),
           SizedBox(
             width: double.infinity,
-            height: 50,
-            child: OutlinedButton.icon(
+            height: 58,
+            child: FilledButton.icon(
               key: const Key('envoi-gare'),
               onPressed: () => context.push('/demandes/nouvelle?type=gare'),
-              icon: const Icon(Icons.directions_bus_outlined),
-              label: const Text('Envoi en gare (villes de l’intérieur)', style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700)),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: C.primary,
-                side: const BorderSide(color: C.primary, width: 1.4),
-                shape: const StadiumBorder(),
+              icon: const Icon(Icons.directions_bus, size: 24),
+              label: const FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text('Expédition à l’intérieur', maxLines: 1, style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
               ),
+              style: FilledButton.styleFrom(backgroundColor: C.info, foregroundColor: Colors.white, shape: const StadiumBorder()),
             ),
           ),
         ],
@@ -1369,7 +1368,7 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final title = widget.from != null ? 'Réexpédier' : (gare ? 'Envoi en gare' : 'Envoyer un colis');
+    final title = widget.from != null ? 'Réexpédier' : (gare ? 'Expédition à l’intérieur' : 'Envoyer un colis');
     return PopScope(
       canPop: step == 0,
       onPopInvokedWithResult: (did, _) {

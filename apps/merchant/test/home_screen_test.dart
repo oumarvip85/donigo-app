@@ -164,6 +164,11 @@ void main() {
     await t.pumpAndSettle();
     expect(t.getRect(find.text('Carrefour Siporex')).bottom, lessThanOrEqualTo(list.bottom));
     expect(find.text('Envoyer un colis'), findsOneWidget);
+    // expédition à l'intérieur : bouton plein bleu, texte sur une ligne, même hauteur que « Envoyer un colis »
+    final gare = find.byKey(const Key('envoi-gare'));
+    expect(find.text('Expédition à l’intérieur'), findsOneWidget);
+    expect(t.getRect(gare).height, t.getRect(find.ancestor(of: find.text('Envoyer un colis'), matching: find.byType(FilledButton))).height);
+    expect(t.getRect(find.text('Expédition à l’intérieur')).height, lessThan(40));
     await t.tap(find.text('Marché de Treichville'));
     await t.pumpAndSettle();
     expect(pushed, '/demandes/nouvelle?depuis=R7');
@@ -207,6 +212,7 @@ void main() {
     await pumpHome(t, open: false);
     expect(find.text('Service bientôt disponible'), findsOneWidget);
     expect(t.widget<FilledButton>(find.ancestor(of: find.text('Envoyer un colis'), matching: find.byType(FilledButton))).onPressed, isNull);
+    expect(find.byKey(const Key('envoi-gare')), findsNothing);
   });
 
   testWidgets('carte : position trouvée puis suivie en temps réel, bouton « Ma position »', (t) async {
