@@ -218,6 +218,9 @@ class OfferPush
         $ttl = max(1, (int) now()->diffInSeconds($o->expires_at, true));
         $title = $q->mode === 'scheduled' ? 'Réservation de livraison proposée' : 'Nouvelle demande de livraison';
         [$route, $total] = Marketplace::offerSummary($q);
+        if ($q->station) { // expédition vers l'intérieur : le livreur sait avant d'accepter qu'il dépose le colis en gare
+            $title = 'Expédition du colis en gare'.($q->mode === 'scheduled' ? ' (réservation)' : '');
+        }
         if ($q->group_id) { // envoi groupé : « Envoi groupé : 3 livraisons »
             $title = 'Envoi groupé : '.DeliveryRequest::where('group_id', $q->group_id)->where('status', 'searching')->count().' livraisons';
         }

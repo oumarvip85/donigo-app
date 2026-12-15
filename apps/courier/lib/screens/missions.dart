@@ -39,7 +39,7 @@ class _MissionsScreenState extends State<MissionsScreen> {
       children: [
         Row(
           children: [
-            Pill(statusFr(st), tone: shipmentTone(st)),
+            Pill(statusFr(st, station: isStation(m)), tone: shipmentTone(st)),
             const Spacer(),
             Text(
               Fmt.xof(m['price_xof']),
@@ -48,7 +48,23 @@ class _MissionsScreenState extends State<MissionsScreen> {
           ],
         ),
         const SizedBox(height: 12),
-        RouteStops(dense: true, from: '${m['pickup_commune'] ?? '—'}', to: '${m['dropoff_commune'] ?? '—'}'),
+        if (isStation(m))
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Row(
+              children: [
+                const Icon(Icons.directions_bus_outlined, size: 16, color: C.warn),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    '$stationTitle · ${stationDest(m)}',
+                    style: const TextStyle(color: C.warn, fontWeight: FontWeight.w800, fontSize: 13),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        RouteStops(dense: true, from: '${m['pickup_commune'] ?? '—'}', to: isStation(m) ? 'Gare ${m['station']['company']} (${m['station']['city']})' : '${m['dropoff_commune'] ?? '—'}'),
         if (m['group'] is Map)
           Padding(
             padding: const EdgeInsets.only(top: 8),
@@ -142,6 +158,9 @@ class _MissionsScreenState extends State<MissionsScreen> {
   );
 }
 
+/// Expédition en gare : libellés des étapes vers la gare.
+const stationActionLabels = {'start_dropoff': 'Je pars à la gare', 'arrive_dropoff': 'Je suis à la gare', 'deliver': 'Colis déposé en gare (reçu)', 'fail_attempt': 'Dépôt en gare impossible'};
+
 const actionLabels = {
   'start_pickup': ('Je suis en route', Icons.directions_bike),
   'arrive_pickup': ('Je suis au point de collecte', Icons.place),
@@ -162,6 +181,7 @@ class MissionScreen extends StatefulWidget {
 }
 
 class _MissionScreenState extends State<MissionScreen> {
+  bool? _station; // expédition en gare : titre de l'écran
   final key = GlobalKey<LoaderState>();
   String? busy;
 
@@ -465,7 +485,7 @@ class _MissionScreenState extends State<MissionScreen> {
     );
   }
 
-  Widget _place(bool pickup, Map p, bool active, String? status) => Column(
+  Widget _place(bool pickup, Map p, bool active, String? status, {bool station = false}) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       Row(
@@ -483,7 +503,7 @@ class _MissionScreenState extends State<MissionScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  pickup ? 'Collecte' : 'Livraison',
+                  pickup ? 'Collecte' : (station ? 'Dépôt en gare' : 'Livraison'),
                   style: const TextStyle(color: C.muted, fontSize: 12, fontWeight: FontWeight.w600),
                 ),
                 Text('${p['label'] ?? '—'}', style: const TextStyle(fontWeight: FontWeight.w700)),
@@ -547,10 +567,22 @@ class _MissionScreenState extends State<MissionScreen> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
             decoration: BoxDecoration(color: Colors.white.withValues(alpha: .18), borderRadius: BorderRadius.circular(20)),
-            child: Text(statusFr(st), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
+            child: Text(
+              statusFr(st, station: isStation(m)),
+              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
+            ),
           ),
           const SizedBox(height: 10),
-          Text('${pk['commune'] ?? '—'} → ${dr['commune'] ?? '—'}', style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
+          if (isStation(m))
+            Text(
+              stationTitle,
+              key: const Key('mission-station'),
+              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
+            ),
+          Text(
+            isStation(m) ? '${pk['commune'] ?? '—'} → gare ${m['station']['company']} (vers ${m['station']['city']})' : '${pk['commune'] ?? '—'} → ${dr['commune'] ?? '—'}',
+            style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800),
+          ),
           if (idx != null) ...[const SizedBox(height: 16), StepBar(idx, onPink: true)],
           const SizedBox(height: 16),
           Row(
@@ -569,7 +601,7 @@ class _MissionScreenState extends State<MissionScreen> {
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
       titleSpacing: 0,
-      title: const Text('Détails de la mission', style: TextStyle(fontWeight: FontWeight.w800)),
+      title: Text(_station == true ? stationTitle : 'Détails de la mission', style: const TextStyle(fontWeight: FontWeight.w800)),
       leading: IconButton(tooltip: 'Retour', icon: const Icon(Icons.arrow_back), onPressed: () => back(context, '/missions')),
     ),
     body: Loader(
@@ -578,6 +610,7 @@ class _MissionScreenState extends State<MissionScreen> {
       builder: (c, d, reload) {
         final m = d['data'] as Map;
         current = m;
+        if (_station != isStation(m)) WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? setState(() => _station = isStation(m)) : null);
         _autoGuide(m);
         final active = m['active'] == true;
         final acts = ((m['actions'] as List?) ?? []).cast<String>();
@@ -595,7 +628,7 @@ class _MissionScreenState extends State<MissionScreen> {
                       Padding(
                         padding: const EdgeInsets.only(bottom: 6),
                         child: Btn(
-                          a == 'deliver' && m['station'] != null ? 'Colis déposé en gare (reçu)' : (actionLabels[a]?.$1 ?? a),
+                          isStation(m) && stationActionLabels[a] != null ? stationActionLabels[a]! : (actionLabels[a]?.$1 ?? a),
                           icon: actionLabels[a]?.$2,
                           kind: a == 'fail_attempt' ? K.o : (a == 'deliver' ? K.g : K.p),
                           loading: busy == a,
@@ -645,7 +678,11 @@ class _MissionScreenState extends State<MissionScreen> {
             ProCard(
               title: 'Itinéraire',
               icon: Icons.route,
-              children: [_place(true, (m['pickup'] as Map?) ?? {}, active, '${m['status']}'), const Divider(height: 28), _place(false, (m['dropoff'] as Map?) ?? {}, active, '${m['status']}')],
+              children: [
+                _place(true, (m['pickup'] as Map?) ?? {}, active, '${m['status']}'),
+                const Divider(height: 28),
+                _place(false, (m['dropoff'] as Map?) ?? {}, active, '${m['status']}', station: isStation(m)),
+              ],
             ),
             ProCard(
               title: 'Colis et paiement',
@@ -678,7 +715,7 @@ class _MissionScreenState extends State<MissionScreen> {
                 icon: Icons.history,
                 children: [
                   Timeline([
-                    for (final e in ev) (statusFr(e['to_status'] ?? e['type']), [Fmt.dt(e['occurred_at']), e['note']].where((x) => x != null).join(' · ')),
+                    for (final e in ev) (statusFr(e['to_status'] ?? e['type'], station: isStation(m)), [Fmt.dt(e['occurred_at']), e['note']].where((x) => x != null).join(' · ')),
                   ], finished: m['status'] == 'DELIVERED'),
                 ],
               ),

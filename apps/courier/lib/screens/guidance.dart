@@ -13,6 +13,7 @@ import '../core/mission_tracking.dart';
 import '../core/theme.dart';
 import '../core/ui.dart';
 import '../router.dart';
+import 'home.dart' show isStation;
 import 'navigate.dart';
 
 /// Étape de navigation déduite du statut métier (jamais de la position GPS).
@@ -38,7 +39,11 @@ NavLeg? legOf(String status) => switch (status) {
 /// ASSIGNED n'en fait pas partie : après l'acceptation, le livreur doit appuyer sur « Je suis en route ».
 bool movingStatus(String status) => const {'EN_ROUTE_PICKUP', 'COLLECTED', 'EN_ROUTE_DROPOFF', 'RETURNING'}.contains(status);
 
-NavStep? stepFor(String status) => switch (status) {
+NavStep? stepFor(String status, {bool station = false}) => switch (status) {
+  // expédition en gare : la destination est la gare de la compagnie de car
+  'COLLECTED' when station => const NavStep('Je suis arrivé à la gare', ['start_dropoff', 'arrive_dropoff'], arrival: true),
+  'EN_ROUTE_DROPOFF' when station => const NavStep('Je suis arrivé à la gare', ['arrive_dropoff'], arrival: true),
+  'ARRIVED_DROPOFF' when station => const NavStep('Confirmer le dépôt en gare', ['deliver'], proof: true),
   // course acceptée : rien n'est compté comme « en route » tant que le livreur ne l'a pas signalé
   'ASSIGNED' => const NavStep('Je suis en route', ['start_pickup']),
   'EN_ROUTE_PICKUP' => const NavStep('Je suis arrivé à la collecte', ['arrive_pickup'], arrival: true),
@@ -318,7 +323,7 @@ class _GuidanceScreenState extends State<GuidanceScreen> with WidgetsBindingObse
 
   /// Action principale : arrivée (avec contrôle de proximité), ou retour à l'écran de mission pour une preuve.
   Future<void> _primary() async {
-    final step = stepFor(status);
+    final step = stepFor(status, station: isStation(m));
     if (step == null || busy) return;
     if (step.proof) {
       Navigator.of(context).pop(step.actions.first);
@@ -366,6 +371,7 @@ class _GuidanceScreenState extends State<GuidanceScreen> with WidgetsBindingObse
 
   String get title => switch (leg) {
     NavLeg.pickup => status == 'ASSIGNED' ? 'Course acceptée' : (movingStatus(status) ? 'Vers la collecte' : 'Récupération du colis'),
+    NavLeg.dropoff when isStation(m) => movingStatus(status) ? 'Vers la gare ${m!['station']['company']}' : 'Dépôt du colis en gare',
     NavLeg.dropoff => movingStatus(status) ? 'Vers la livraison' : 'Remise du colis',
     NavLeg.back => 'Retour à l’expéditeur',
     null => 'Navigation',
@@ -373,7 +379,7 @@ class _GuidanceScreenState extends State<GuidanceScreen> with WidgetsBindingObse
 
   /// Panneau du bas : pleine largeur, collé aux bords et sous la barre système (aucune carte visible autour), compact en hauteur.
   Widget _panel() {
-    final step = stepFor(status);
+    final step = stepFor(status, station: isStation(m));
     final p = place;
     final phone = p['phone'] as String?;
     final eta = remainingS != null && remainingM != null && movingStatus(status) ? '${fmtDuration(remainingS!)} · ${fmtDistance(remainingM!)}' : null;

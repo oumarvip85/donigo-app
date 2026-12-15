@@ -4,10 +4,14 @@ import 'package:donigo_livreur/core/api.dart';
 import 'package:donigo_livreur/core/session.dart';
 import 'package:donigo_livreur/core/session_store.dart';
 import 'package:donigo_livreur/router.dart';
+import 'package:donigo_livreur/screens/call.dart';
+import 'package:donigo_livreur/screens/guidance.dart';
 import 'package:donigo_livreur/screens/home.dart';
 import 'package:donigo_livreur/screens/missions.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
@@ -26,6 +30,17 @@ void main() {
     expect(stationNote(o), contains('frais de car'));
     expect(stationNote({}), isNull);
     expect(dropoffCaption({'trip_distance_m': 900}), startsWith('Livraison'));
+    // tous les écrans : titre « Expédition du colis en gare », étapes vers la gare
+    expect(isStation(o), isTrue);
+    expect(stationDest(o), 'Dépôt à la gare UTB · vers Bouaké');
+    expect(ringTitle({'pickup_commune': 'Cocody', ...o}), 'Expédition du colis en gare : Cocody → gare UTB (Bouaké)');
+    expect(ringTitle({'pickup_commune': 'Cocody', 'dropoff_commune': 'Marcory'}), 'Nouvelle demande : Cocody → Marcory');
+    expect(statusFr('EN_ROUTE_DROPOFF', station: true), 'En route vers la gare');
+    expect(statusFr('DELIVERED', station: true), 'Déposé en gare');
+    expect(statusFr('DELIVERED'), 'Livrée');
+    expect(stepFor('EN_ROUTE_DROPOFF', station: true)!.label, 'Je suis arrivé à la gare');
+    expect(stepFor('ARRIVED_DROPOFF', station: true)!.label, 'Confirmer le dépôt en gare');
+    expect(stepFor('ARRIVED_DROPOFF')!.label, 'Confirmer la livraison');
   });
 
   testWidgets('mission en gare : carte, dépôt, montant refusé envoyé à l’expéditeur', (t) async {
@@ -74,6 +89,11 @@ void main() {
     );
     await t.pumpAndSettle();
     expect(find.text('Envoi en gare'), findsOneWidget);
+    expect(find.text('Expédition du colis en gare'), findsWidgets); // titre de l'écran et bandeau
+    expect(find.text('Cocody → gare UTB (vers Bouaké)'), findsOneWidget);
+    expect(find.text('Arrivé à la gare'), findsOneWidget);
+    expect(find.text('Dépôt en gare'), findsOneWidget);
+    expect(find.text('Dépôt en gare impossible'), findsOneWidget);
     expect(find.text('Colis déposé en gare (reçu)'), findsOneWidget);
     expect(find.text('Appeler l’expéditeur'), findsOneWidget);
     await t.tap(find.byKey(const Key('fare-refused')));
@@ -82,5 +102,65 @@ void main() {
     await t.tap(find.text('Valider'));
     await t.pumpAndSettle();
     expect(posts['/api/v1/courier/missions/M1/station-fare'], {'amount_xof': 3500});
+  });
+
+  testWidgets('écran d’appel : expédition en gare annoncée avant d’accepter', (t) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({});
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('donigo/ring'), (c) async => null);
+    t.view.physicalSize = const Size(1080, 2340);
+    t.view.devicePixelRatio = 2.6;
+    addTearDown(t.view.reset);
+    final offer = {
+      'id': 'O1',
+      'status': 'sent',
+      'mode': 'now',
+      'price_xof': 1500,
+      'net_xof': 1350,
+      'commission_pct': 10,
+      'expires_at': DateTime.now().toUtc().add(const Duration(seconds: 50)).toIso8601String(),
+      'pickup_commune': 'Cocody',
+      'dropoff_commune': 'Adjamé',
+      'distance_to_pickup_m': 300,
+      'trip_distance_m': 6000,
+      'payment_mode': 'cash_pickup',
+      'parcel': {'size': 'small'},
+      'station': {'company': 'UTB', 'city': 'Bouaké', 'fare_xof': 3000},
+    };
+    final s = Session(
+      Api(
+        base: 'http://api.test',
+        client: MockClient(
+          (r) async => json({
+            'data': [offer],
+            'server_time': DateTime.now().toUtc().toIso8601String(),
+          }),
+        ),
+      ),
+      storage: SessionStore('st2'),
+    );
+    final router = GoRouter(
+      initialLocation: '/accueil',
+      routes: [
+        GoRoute(
+          path: '/accueil',
+          builder: (c, st) => const Scaffold(body: Text('ACCUEIL')),
+        ),
+        GoRoute(path: '/appel', builder: (c, st) => const IncomingOfferScreen()),
+      ],
+    );
+    await t.pumpWidget(
+      SessionScope(
+        session: s,
+        child: MaterialApp.router(routerConfig: router),
+      ),
+    );
+    router.push('/appel');
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 300));
+    expect(find.text('Expédition du colis en gare'), findsOneWidget);
+    expect(find.text('Dépôt à la gare UTB · vers Bouaké'), findsOneWidget);
+    expect(find.textContaining('frais de car'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
   });
 }

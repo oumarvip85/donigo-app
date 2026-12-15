@@ -185,39 +185,54 @@ class _IncomingOfferScreenState extends State<IncomingOfferScreen> with SingleTi
                           ),
                         ),
                         Text(
-                          o['group'] != null ? 'Envoi groupé : ${(o['group'] as Map)['count']} livraisons' : (o['mode'] == 'scheduled' ? 'Réservation proposée' : 'Nouvelle demande'),
+                          o['group'] != null
+                              ? 'Envoi groupé : ${(o['group'] as Map)['count']} livraisons'
+                              : isStation(o)
+                              ? '$stationTitle${o['mode'] == 'scheduled' ? ' (réservation)' : ''}'
+                              : (o['mode'] == 'scheduled' ? 'Réservation proposée' : 'Nouvelle demande'),
                           style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
                         ),
+                        if (isStation(o))
+                          Text(
+                            stationDest(o),
+                            key: const Key('call-station'),
+                            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+                          ),
                         const SizedBox(height: 4),
                         Text(Fmt.xof(o['price_xof']), style: const TextStyle(fontSize: 38, fontWeight: FontWeight.w800)),
                         Text('Vous recevez ${Fmt.xof(o['net_xof'])}', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
                         const SizedBox(height: 22),
                         _ripple(),
                         const SizedBox(height: 22),
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 20),
-                          child: Container(
-                            padding: const EdgeInsets.all(16),
-                            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18)),
-                            child: DefaultTextStyle.merge(
-                              style: const TextStyle(color: C.text, fontWeight: FontWeight.w400),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  RouteStops(dense: true, fromCaption: pickupCaption(o), from: '${o['pickup_commune'] ?? '—'}', toCaption: dropoffCaption(o), to: '${o['dropoff_commune'] ?? '—'}'),
-                                  const SizedBox(height: 10),
-                                  Text(
-                                    [
-                                      if (o['mode'] == 'scheduled') 'Le ${Fmt.dt(o['scheduled_at'])}',
-                                      sizeLabels[p['size']],
-                                      if (p['fragile'] == true) 'Fragile',
-                                      if (o['group'] == null) payLabels[o['payment_mode']],
-                                      stationNote(o),
-                                      groupNote(o),
-                                    ].whereType<String>().join(' · '),
-                                    style: const TextStyle(color: C.muted, fontSize: 13),
+                        // détails : défilables si l'écran est petit (expédition en gare, envoi groupé)
+                        Flexible(
+                          child: SingleChildScrollView(
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 20),
+                              child: Container(
+                                padding: const EdgeInsets.all(16),
+                                decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18)),
+                                child: DefaultTextStyle.merge(
+                                  style: const TextStyle(color: C.text, fontWeight: FontWeight.w400),
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      RouteStops(dense: true, fromCaption: pickupCaption(o), from: '${o['pickup_commune'] ?? '—'}', toCaption: dropoffCaption(o), to: '${o['dropoff_commune'] ?? '—'}'),
+                                      const SizedBox(height: 10),
+                                      Text(
+                                        [
+                                          if (o['mode'] == 'scheduled') 'Le ${Fmt.dt(o['scheduled_at'])}',
+                                          sizeLabels[p['size']],
+                                          if (p['fragile'] == true) 'Fragile',
+                                          if (o['group'] == null) payLabels[o['payment_mode']],
+                                          stationNote(o),
+                                          groupNote(o),
+                                        ].whereType<String>().join(' · '),
+                                        style: const TextStyle(color: C.muted, fontSize: 13),
+                                      ),
+                                    ],
                                   ),
-                                ],
+                                ),
                               ),
                             ),
                           ),

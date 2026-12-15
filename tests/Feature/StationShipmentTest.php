@@ -41,8 +41,18 @@ class StationShipmentTest extends TenantTestCase
             ->assertJsonPath('data.payment_mode', 'cash_pickup')->assertJsonPath('data.delivery_code_required', false)
             ->assertJsonPath('data.station.company', 'Compagnie test')->assertJsonPath('data.station.fare_xof', 3000)->json('data.id');
         $offer = $this->bt($ctok)->getJson('/api/v1/courier/offers')->assertJsonPath('data.0.station.city', 'Bouaké')->assertJsonPath('data.0.station.fare_xof', 3000)->json('data.0.id');
+        // le livreur sait avant d'accepter qu'il s'agit d'une expédition en gare (notification et push)
+        $this->assertStringContainsString('Expédition du colis en gare : Cocody → gare Compagnie test (vers Bouaké)', json_encode($this->bt($ctok)->getJson('/api/v1/courier/notifications')->json(), JSON_UNESCAPED_UNICODE));
+        $ro = \App\Models\RequestOffer::where('public_id', $offer)->firstOrFail();
+        $pa = new \App\Models\PushAttempt;
+        $pa->forceFill(['request_offer_id' => $ro->id, 'user_id' => $ro->courier->user_id])->save();
+        $msg = \App\Support\OfferPush::offerMessage($pa, new \App\Models\DeviceToken(['token' => 'x', 'ring' => 'native']));
+        $this->assertSame('Expédition du colis en gare', $msg['data']['title']);
+        $this->assertStringContainsString('gare Compagnie test (vers Bouaké)', $msg['data']['body']);
         $this->bt($ctok)->postJson('/api/v1/courier/offers/'.$offer, ['action' => 'accept'])->assertOk();
         $s = Shipment::firstOrFail();
+        $this->bt($ctok)->getJson('/api/v1/courier/missions')->assertJsonPath('data.0.station.city', 'Bouaké');
+        $this->bt($ctok)->getJson('/api/v1/courier/active-mission')->assertJsonPath('data.station.company', 'Compagnie test');
         $code = $this->bt($stok)->getJson("/api/v1/sender/requests/$id")->json('data.shipment.pickup_code');
         $this->bt($ctok)->getJson("/api/v1/courier/missions/{$s->public_id}")->assertJsonPath('data.proof_policy', ['station_receipt'])->assertJsonPath('data.station.fare_xof', 3000);
 

@@ -41,10 +41,23 @@ String? groupNote(Map o) {
   ].join(' · ');
 }
 
+/// Expédition vers une ville de l'intérieur : colis à déposer à la gare d'une compagnie de car (affiché sur tous les écrans).
+const stationTitle = 'Expédition du colis en gare';
+bool isStation(Map? x) => x?['station'] is Map;
+String stationDest(Map x) {
+  final st = x['station'] as Map;
+  return 'Dépôt à la gare ${st['company']} · vers ${st['city']}';
+}
+
 String? stationNote(Map o) {
   final st = o['station'] as Map?;
   return st == null ? null : 'Envoi en gare : recevez aussi ${Fmt.xof(st['fare_xof'])} de frais de car à la collecte';
 }
+
+/// Titre de la notification d'appel : expédition en gare, sinon nouvelle demande.
+String ringTitle(Map o) => isStation(o)
+    ? '$stationTitle : ${o['pickup_commune'] ?? ''} → gare ${(o['station'] as Map)['company']} (${(o['station'] as Map)['city']})'
+    : 'Nouvelle demande : ${o['pickup_commune'] ?? ''} → ${o['dropoff_commune'] ?? ''}';
 
 String km(num? m) => m == null ? '—' : (m < 1000 ? '${m.round()} m' : '${(m / 1000).toStringAsFixed(1).replaceAll('.', ',')} km');
 
@@ -125,13 +138,7 @@ class _HomeScreenState extends State<HomeScreen> {
       // application en arrière-plan (push absent ou en retard) : sonnerie native seule, une fois par demande ;
       // rien n'est marqué vu, l'écran de réponse s'ouvrira au retour ou par la notification
       final o = fresh.first;
-      OfferCall.ring(
-        id: '${o['id']}',
-        title: 'Nouvelle demande : ${o['pickup_commune'] ?? ''} → ${o['dropoff_commune'] ?? ''}',
-        body: Fmt.xof(o['price_xof']),
-        expiresAt: o['expires_at']?.toString(),
-        seconds: left(o),
-      );
+      OfferCall.ring(id: '${o['id']}', title: ringTitle(o), body: Fmt.xof(o['price_xof']), expiresAt: o['expires_at']?.toString(), seconds: left(o));
       return;
     }
     for (final o in fresh) {
@@ -139,13 +146,7 @@ class _HomeScreenState extends State<HomeScreen> {
     }
     if (!OfferCall.canRing) return; // une offre sonne déjà à l'écran
     final o = fresh.first;
-    OfferCall.ring(
-      id: '${o['id']}',
-      title: 'Nouvelle demande : ${o['pickup_commune'] ?? ''} → ${o['dropoff_commune'] ?? ''}',
-      body: Fmt.xof(o['price_xof']),
-      expiresAt: o['expires_at']?.toString(),
-      seconds: left(o),
-    );
+    OfferCall.ring(id: '${o['id']}', title: ringTitle(o), body: Fmt.xof(o['price_xof']), expiresAt: o['expires_at']?.toString(), seconds: left(o));
     if (OfferCall.showing) {
       OfferCall.focus = '${o['id']}';
       OfferCall.reload?.call(); // écran resté ouvert sur une offre terminée : il affiche la nouvelle
@@ -211,8 +212,9 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> accept(Map o) async {
     final ok = await confirm(
       context,
-      title: 'Accepter la course ?',
+      title: isStation(o) ? 'Accepter l’expédition en gare ?' : 'Accepter la course ?',
       body:
+          '${isStation(o) ? '$stationTitle : ${stationDest(o)}. ${stationNote(o)}. ' : ''}'
           'Prix ${Fmt.xof(o['price_xof'])} (vous recevez ${Fmt.xof(o['net_xof'])} après commission). '
           '${o['group'] != null ? '${groupNote(o)}. ' : 'Paiement : ${payLabels[o['payment_mode']] ?? o['payment_mode']}. '}'
           '${o['mode'] == 'scheduled' ? 'Réservation pour le ${Fmt.dt(o['scheduled_at'])} : soyez présent à l’heure.' : 'Rendez-vous immédiatement au point de collecte.'}',
@@ -411,8 +413,12 @@ class _HomeScreenState extends State<HomeScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('Mission en cours', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
-                    Text('${mission['reference']} · ${statusFr(mission['status'])}', style: const TextStyle(color: C.muted)),
+                    Text(isStation(mission) ? 'Expédition en gare en cours' : 'Mission en cours', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+                    Text(
+                      '${mission['reference']} · ${statusFr(mission['status'], station: isStation(mission))}',
+                      style: const TextStyle(color: C.muted),
+                    ),
+                    if (isStation(mission)) Text(stationDest(mission), style: const TextStyle(color: C.muted, fontSize: 12)),
                   ],
                 ),
               ),
@@ -502,6 +508,12 @@ class _HomeScreenState extends State<HomeScreen> {
               bg: scheduled ? C.infoSoft : C.primarySoft,
               fg: scheduled ? C.info : C.primaryDark,
             ),
+            if (isStation(o)) ...[
+              const SizedBox(width: 6),
+              Flexible(
+                child: _chip('Expédition en gare', icon: Icons.directions_bus_outlined, bg: C.warnSoft, fg: C.warn),
+              ),
+            ],
             const Spacer(),
             Semantics(
               liveRegion: true,
@@ -514,6 +526,15 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ],
         ),
+        if (isStation(o))
+          Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: Text(
+              '$stationTitle · ${stationDest(o)}',
+              key: const Key('station-title'),
+              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
+            ),
+          ),
         const SizedBox(height: 14),
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -579,7 +600,10 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 }
 
-String statusFr(dynamic s) =>
+String statusFr(dynamic s, {bool station = false}) =>
+    (station
+        ? const {'EN_ROUTE_DROPOFF': 'En route vers la gare', 'ARRIVED_DROPOFF': 'Arrivé à la gare', 'COLLECTED': 'Colis collecté (à déposer en gare)', 'DELIVERED': 'Déposé en gare'}[s]
+        : null) ??
     const {
       'ASSIGNED': 'Attribuée',
       'EN_ROUTE_PICKUP': 'En route vers la collecte',

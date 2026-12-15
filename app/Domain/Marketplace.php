@@ -186,7 +186,7 @@ class Marketplace
                     'expires_at' => now()->addSeconds((int) ($r->mode === 'scheduled' ? max((int) $cfg['offer_ttl_seconds'], 600) : $cfg['offer_ttl_seconds']))]);
                 if ($c['courier']->user) {
                     [$route, $total] = self::offerSummary($r);
-                    Tenant::notifyUser($c['courier']->user, 'offer', ($r->mode === 'scheduled' ? 'Réservation proposée : ' : 'Nouvelle demande : ').$route,
+                    Tenant::notifyUser($c['courier']->user, 'offer', ($r->station ? 'Expédition du colis en gare : ' : ($r->mode === 'scheduled' ? 'Réservation proposée : ' : 'Nouvelle demande : ')).$route,
                         null, number_format($total, 0, ',', ' ').' F CFA');
                 }
                 OfferPush::enqueue($offer->setRelation('courier', $c['courier']));
@@ -555,7 +555,10 @@ class Marketplace
     public static function offerSummary(DeliveryRequest $r): array
     {
         if (! $r->group_id) {
-            return [$r->pickup_commune.' → '.$r->dropoff_commune, (int) $r->proposed_price_xof];
+            $st = $r->station; // expédition vers l'intérieur : colis à déposer en gare
+            $to = $st ? 'gare '.$st['company'].' (vers '.$st['city'].')' : $r->dropoff_commune;
+
+            return [$r->pickup_commune.' → '.$to, (int) $r->proposed_price_xof];
         }
         $m = DeliveryRequest::where('group_id', $r->group_id)->where('status', 'searching')->get(['dropoff_commune', 'proposed_price_xof']);
 

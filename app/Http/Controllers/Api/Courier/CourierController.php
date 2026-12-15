@@ -448,7 +448,7 @@ class CourierController extends Controller
         return response()->json(['data' => collect($page->items())->map(fn ($s) => [
             'id' => $s->public_id, 'reference' => $s->reference, 'status' => $s->status, 'service' => $s->service, 'scheduled_at' => $s->snapshot['scheduled_at'] ?? null,
             'pickup_commune' => $s->origin_commune, 'dropoff_commune' => $s->destination_commune, 'price_xof' => $s->price_xof, 'updated_at' => $s->updated_at,
-            'group' => $s->snapshot['group'] ?? null,
+            'group' => $s->snapshot['group'] ?? null, 'station' => ($x = Station::of($s)) ? ['company' => $x['company'], 'city' => $x['city']] : null,
         ]), 'meta' => ['page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total()]]);
     }
 
@@ -603,7 +603,7 @@ class CourierController extends Controller
             ->orderByRaw("case when shipments.status in ('EN_ROUTE_DROPOFF','ARRIVED_DROPOFF','RETURNING') then 0 when shipments.status = 'ASSIGNED' and shipments.service = 'scheduled' then 2 else 1 end")->orderBy('assignments.id')->select('assignments.*')->first();
         $s = $a ? Shipment::find($a->active_shipment_id) : null;
 
-        return response()->json(['data' => $s ? ['id' => $s->public_id, 'status' => $s->status, 'tracking' => Tracking::snapshot($s, Tracking::state($s))] : null]);
+        return response()->json(['data' => $s ? ['id' => $s->public_id, 'status' => $s->status, 'station' => ($x = Station::of($s)) ? ['company' => $x['company'], 'city' => $x['city']] : null, 'tracking' => Tracking::snapshot($s, Tracking::state($s))] : null]);
     }
 
     public function tracking(Request $r, string $id)
