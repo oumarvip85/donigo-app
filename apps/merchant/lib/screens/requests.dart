@@ -168,14 +168,52 @@ class _SenderHomeScreenState extends State<SenderHomeScreen> {
           style: const TextStyle(color: C.muted, fontSize: 14.5),
         ),
         const SizedBox(height: 12),
-        SizedBox(
-          width: double.infinity,
-          height: 58,
-          child: FilledButton(
-            onPressed: open ? () => context.push('/demandes/nouvelle') : null,
-            style: FilledButton.styleFrom(backgroundColor: C.primary, foregroundColor: Colors.white, shape: const StadiumBorder()),
-            child: const Text('Envoyer un colis', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
-          ),
+        // « Envoyer un colis » et, à côté, l'envoi groupé (plusieurs colis, un seul livreur) : la carte garde sa hauteur
+        Row(
+          children: [
+            Expanded(
+              flex: 3,
+              child: SizedBox(
+                height: 58,
+                child: FilledButton(
+                  onPressed: open ? () => context.push('/demandes/nouvelle') : null,
+                  style: FilledButton.styleFrom(backgroundColor: C.primary, foregroundColor: Colors.white, shape: const StadiumBorder(), padding: const EdgeInsets.symmetric(horizontal: 14)),
+                  child: const FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text('Envoyer un colis', maxLines: 1, style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
+                  ),
+                ),
+              ),
+            ),
+            if (open) ...[
+              const SizedBox(width: 10),
+              Expanded(
+                flex: 2,
+                child: SizedBox(
+                  height: 58,
+                  child: OutlinedButton(
+                    key: const Key('envoi-groupe'),
+                    onPressed: () => context.push('/groupes/nouveau'),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: C.primary,
+                      side: const BorderSide(color: C.primary, width: 2),
+                      shape: const StadiumBorder(),
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                    ),
+                    child: const FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        'Plusieurs\ncolis',
+                        maxLines: 2,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, height: 1.1),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ],
         ),
         if (open) ...[
           const SizedBox(height: 10),
@@ -1473,6 +1511,34 @@ String stationShareText(Map st, String ref) => [
 const cancelReasons = ['Plus besoin', 'Attente trop longue', 'Prix trop élevé', 'Erreur dans la demande', 'Changement d’adresse', 'Autre moyen trouvé'];
 
 /// Confirmation d'annulation compacte : motif facultatif, motifs suggérés. Renvoie le motif ('' : aucun), null si « Retour ».
+/// Choix du retour après un échec de livraison : 'now' (payant, prix fixé par le livreur) ou 'later' (gratuit, prochain passage).
+Future<String?> askReturnMode(BuildContext context) => showDialog<String>(
+  context: context,
+  builder: (x) => AlertDialog(
+    title: const Text('Retour à l’expéditeur'),
+    scrollable: true,
+    content: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Text('Le livreur rapporte le colis à l’adresse de collecte. Cette décision est définitive.'),
+        const SizedBox(height: 14),
+        Btn('Au prochain passage (gratuit)', key: const Key('return-later'), icon: Icons.schedule, onPressed: () => Navigator.pop(x, 'later')),
+        const Padding(
+          padding: EdgeInsets.only(top: 4, bottom: 12),
+          child: Text('Le livreur le rapporte quand il repasse dans votre zone pour une autre livraison.', style: TextStyle(color: C.muted, fontSize: 12.5)),
+        ),
+        Btn('Maintenant (payant)', key: const Key('return-now'), kind: K.o, icon: Icons.directions_run, onPressed: () => Navigator.pop(x, 'now')),
+        const Padding(
+          padding: EdgeInsets.only(top: 4),
+          child: Text('Le livreur se déplace uniquement pour ce retour : il fixe le prix selon sa position, vous l’acceptez ou non.', style: TextStyle(color: C.muted, fontSize: 12.5)),
+        ),
+      ],
+    ),
+    actions: [TextButton(onPressed: () => Navigator.pop(x), child: const Text('Annuler'))],
+  ),
+);
+
 Future<String?> askCancelReason(BuildContext context) async {
   final ctl = TextEditingController();
   final ok = await showDialog<bool>(
@@ -1651,6 +1717,42 @@ class _RequestScreenState extends State<RequestScreen> {
     if (!LiveTrackingScreen.autoOpened.add('${widget.id}:$leg')) return;
     if (ModalRoute.of(context)?.isCurrent != true) return;
     WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _openTracking() : null);
+  }
+
+  /// Retour : immédiat (prix fixé par le livreur, à accepter) ou au prochain passage du livreur dans la zone (gratuit).
+  List<Widget> _returnInfo(Map? r, String? ship) {
+    final now = r?['mode'] == 'now', price = (r?['price_xof'] as num?)?.toInt(), accepted = r?['accepted_at'] != null;
+    if (ship == 'RETURNING') return [const Alert('Le livreur rapporte le colis à l’adresse de collecte. Préparez-vous à le récupérer.', tone: Tone.warn)];
+    if (!now) {
+      return [
+        Alert(
+          r?['refused_xof'] != null
+              ? 'Prix de retour refusé. Le livreur rapportera le colis lors d’un prochain passage dans votre zone, sans frais.'
+              : 'Retour au prochain passage : le livreur rapportera le colis lorsqu’il repassera dans votre zone, sans frais.',
+          tone: Tone.info,
+        ),
+      ];
+    }
+    if (price == null) return [const Alert('Retour immédiat demandé : le livreur va indiquer le prix du déplacement.', tone: Tone.warn)];
+    if (accepted) return [Alert('Retour immédiat accepté : ${Fmt.xof(price)} à payer en espèces au livreur à la remise du colis.', tone: Tone.warn)];
+    return [
+      Box(
+        key: const Key('return-price'),
+        color: C.warnSoft,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('Prix du retour immédiat', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+            const SizedBox(height: 4),
+            Text('Le livreur propose ${Fmt.xof(price)} pour rapporter le colis maintenant, payé en espèces à la remise. Si vous refusez, il le rapportera gratuitement lors d’un prochain passage.'),
+            const SizedBox(height: 10),
+            Btn('Accepter ${Fmt.xof(price)}', icon: Icons.check, loading: busy, onPressed: () => post('/return-price/accept', {}, 'Prix du retour accepté.')),
+            const SizedBox(height: 8),
+            Btn('Refuser, retour au prochain passage', kind: K.o, onPressed: busy ? null : () => post('/return-price/reject', {}, 'Retour prévu au prochain passage.')),
+          ],
+        ),
+      ),
+    ];
   }
 
   Future<void> post(String path, Map body, String ok) async {
@@ -2614,8 +2716,24 @@ class _RequestScreenState extends State<RequestScreen> {
               children: [
                 const Text('Code de collecte à donner au livreur', style: TextStyle(color: C.plum)),
                 const SizedBox(height: 6),
-                _CopyCode('${s['pickup_code']}', size: 32, what: 'Code de collecte'),
+                CopyCode('${s['pickup_code']}', size: 32, what: 'Code de collecte'),
                 const Text('Ne le communiquez qu’au livreur venu récupérer le colis.', style: TextStyle(color: C.muted, fontSize: 12)),
+              ],
+            ),
+          ),
+        if (d['group'] is Map)
+          Box(
+            key: const Key('group-link'),
+            color: C.primarySoft,
+            onTap: () => context.push('/groupes/${d['group']['id']}'),
+            child: Row(
+              children: [
+                const Icon(Icons.layers_outlined, color: C.primary),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text('Colis ${d['group']['position']}/${d['group']['count']} de l’envoi groupé ${d['group']['reference']}', style: const TextStyle(fontWeight: FontWeight.w700)),
+                ),
+                const Icon(Icons.chevron_right, color: C.muted),
               ],
             ),
           ),
@@ -2626,7 +2744,7 @@ class _RequestScreenState extends State<RequestScreen> {
               children: [
                 const Text('Code de remise à transmettre au destinataire', style: TextStyle(color: C.plum)),
                 const SizedBox(height: 6),
-                _CopyCode('${d['delivery_code']}', size: 28, what: 'Code de remise'),
+                CopyCode('${d['delivery_code']}', size: 28, what: 'Code de remise'),
                 const Text('Le livreur ne le connaît pas : le destinataire le lui donne à la remise.', style: TextStyle(color: C.muted, fontSize: 12)),
               ],
             ),
@@ -2663,16 +2781,15 @@ class _RequestScreenState extends State<RequestScreen> {
                   icon: Icons.undo,
                   loading: busy,
                   onPressed: () async {
-                    if (await ask(context, 'Retour à l’expéditeur ?', 'Le livreur rapporte le colis à l’adresse de collecte. Cette décision est définitive.', ok: 'Demander le retour')) {
-                      if (mounted) await post('/attempt', {'decision': 'return'}, 'Retour demandé au livreur.');
-                    }
+                    final mode = await askReturnMode(context);
+                    if (mode != null && mounted) await post('/attempt', {'decision': 'return', 'return_mode': mode}, 'Retour demandé au livreur.');
                   },
                 ),
               ],
             ),
           ),
         if (ship == 'RESCHEDULED') Alert('Nouvelle tentative prévue le ${Fmt.dt(s!['due_at'])}.', tone: Tone.info),
-        if (['RETURN_PENDING', 'RETURNING'].contains(ship)) const Alert('Le livreur rapporte le colis à l’adresse de collecte. Préparez-vous à le récupérer.', tone: Tone.warn),
+        if (['RETURN_PENDING', 'RETURNING'].contains(ship)) ..._returnInfo(after?['return'] as Map?, ship),
         if (ship == 'RETURNED') const Alert('Colis rapporté à l’adresse de collecte.', tone: Tone.neutral),
         if (d['station'] != null) _stationCard(d['station'] as Map, ship, after, '${s?['reference'] ?? d['reference']}'),
         if (after != null && ship == 'DELIVERED' && d['station'] == null) _proofCard(d, s!, after),
@@ -2741,8 +2858,8 @@ class _RequestScreenState extends State<RequestScreen> {
 }
 
 /// Code à 6 chiffres avec bouton « Copier » (presse-papiers) pour le transmettre facilement.
-class _CopyCode extends StatelessWidget {
-  const _CopyCode(this.code, {required this.size, required this.what});
+class CopyCode extends StatelessWidget {
+  const CopyCode(this.code, {super.key, required this.size, required this.what});
   final String code;
   final double size;
   final String what;

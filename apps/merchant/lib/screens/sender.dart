@@ -338,6 +338,7 @@ class DeliveryTile extends StatelessWidget {
                 Text(
                   [
                     r['shipment_reference'] ?? r['reference'],
+                    if (r['group'] is Map) 'envoi groupé ${r['group']['reference']} (${r['group']['position']}/${r['group']['count']})',
                     if (r['recipient'] != null) 'pour ${r['recipient']}',
                     r['scheduled_at'] != null ? 'prévue ${Fmt.dt(r['scheduled_at'])}' : Fmt.dt(r['created_at']),
                   ].join(' · '),

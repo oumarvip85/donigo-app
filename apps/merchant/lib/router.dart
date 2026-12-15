@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'core/session.dart';
 import 'core/theme.dart';
 import 'screens/auth.dart';
+import 'screens/groups.dart';
 import 'screens/requests.dart';
 import 'screens/sender.dart';
 
@@ -44,6 +45,11 @@ GoRouter buildRouter(Session s) => GoRouter(
     GoRoute(
       path: '/demandes/nouvelle',
       builder: (c, st) => NewRequestScreen(from: st.uri.queryParameters['depuis'], vehicle: st.uri.queryParameters['vehicule'], station: st.uri.queryParameters['type'] == 'gare'),
+    ),
+    GoRoute(path: '/groupes/nouveau', builder: (c, st) => const GroupRequestScreen()),
+    GoRoute(
+      path: '/groupes/:id',
+      builder: (c, st) => GroupScreen(id: st.pathParameters['id']!),
     ),
     GoRoute(
       path: '/demandes/:id',
