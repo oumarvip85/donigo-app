@@ -21,6 +21,7 @@ use App\Support\Health;
 use App\Support\Integrations;
 use App\Support\Platform;
 use App\Support\Settings;
+use App\Support\Sms;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -306,6 +307,23 @@ class ConfigController extends Controller
             'secret_fields' => array_keys(array_filter($d['secret'] ?? [], fn ($v) => trim((string) $v) !== '')), 'cleared' => $d['clear'] ?? []]);
 
         return response()->json(['integrations' => $this->integrations()]);
+    }
+
+    /** Envoi d'un SMS de test à un numéro saisi (service actif requis). Le numéro est masqué dans le journal. */
+    public function smsTest(Request $r)
+    {
+        $d = $r->validate(['phone' => 'required|string|max:30'], ['phone.required' => 'Numéro obligatoire.']);
+        if (! Sms::ivorian($d['phone'])) {
+            throw ValidationException::withMessages(['phone' => 'Numéro ivoirien attendu (ex. 07 00 00 00 00).']);
+        }
+        $int = IntegrationConfig::where('key', 'sms')->firstOrFail();
+        if ($int->status !== 'active') {
+            throw DomainError::rule('sms_inactive', 'Service SMS inactif : lancez d\'abord « Tester la connexion ».');
+        }
+        [$ok, $res] = Sms::send($d['phone'], config('donigo.brand_name').' : SMS de test envoye depuis la console. Aucune action requise.', 'console_test');
+        Platform::audit($r->user(), 'integration.sms_test', 'integration', 'sms', null, ['to' => Sms::mask((string) Sms::ivorian($d['phone'])), 'ok' => $ok]);
+
+        return response()->json(['ok' => $ok, 'message' => $ok ? 'SMS accepté par Orange (réf. '.$res.'). Réception sous quelques secondes.' : $res]);
     }
 
     private function integrations(): array

@@ -49,11 +49,11 @@ class Integrations
         'payments.card' => ['label' => 'Carte bancaire (agrégateur agréé)', 'help' => 'Si différent de l\'agrégateur principal.', 'providers' => ['cinetpay' => 'CinetPay', 'paydunya' => 'PayDunya', 'paystack' => 'Paystack'],
             'public' => ['merchant_id' => ['label' => 'Identifiant marchand', 'max' => 120, 'required' => true]], 'secret' => ['api_key' => ['label' => 'Clé API', 'max' => 400, 'required' => true], 'secret_key' => ['label' => 'Clé secrète', 'max' => 400]], 'modes' => true, 'testable' => []],
         'sms' => [
-            'label' => 'SMS', 'help' => 'Codes de vérification et alertes destinataires. Nom d\'expéditeur validé auprès du fournisseur.',
-            'providers' => ['orange' => 'Orange SMS API', 'twilio' => 'Twilio', 'infobip' => 'Infobip'],
-            'public' => ['sender' => ['label' => 'Nom d\'expéditeur', 'max' => 11, 'required' => true, 'regex' => '/^[A-Za-z0-9 ]{3,11}$/'], 'account' => ['label' => 'Identifiant de compte (SID / client ID)', 'max' => 120]],
-            'secret' => ['api_key' => ['label' => 'Clé API / jeton', 'max' => 400, 'required' => true]],
-            'modes' => false, 'testable' => ['twilio'],
+            'label' => 'SMS', 'help' => 'Alertes clients et codes. Orange SMS API Côte d\'Ivoire : Client ID et Client secret de l\'application (developer.orange.com). Nom d\'expéditeur : laisser vide tant qu\'Orange ne l\'a pas validé (nom par défaut du compte utilisé). Le test vérifie l\'authentification et le solde, sans consommer de SMS.',
+            'providers' => ['orange' => 'Orange SMS API (Côte d\'Ivoire)', 'twilio' => 'Twilio', 'infobip' => 'Infobip'],
+            'public' => ['sender' => ['label' => 'Nom d\'expéditeur validé (vide = défaut)', 'max' => 11, 'regex' => '/^[A-Za-z0-9 ]{3,11}$/'], 'account' => ['label' => 'Client ID (Orange) / SID (Twilio)', 'max' => 120, 'required' => true]],
+            'secret' => ['api_key' => ['label' => 'Client secret (Orange) / jeton', 'max' => 400, 'required' => true]],
+            'modes' => false, 'testable' => ['orange', 'twilio'], 'send_test' => ['orange'],
         ],
         'push' => [
             'label' => 'Notifications push (FCM / APNs)', 'help' => 'Projet Firebase : compte de service (JSON). iOS : clé APNs .p8, Key ID, Team ID.',
@@ -77,6 +77,7 @@ class Integrations
         return ['key' => $i->key, 'label' => $c['label'] ?? $i->label, 'help' => $c['help'] ?? null, 'provider' => $i->provider, 'mode' => $i->mode, 'status' => $i->status,
             'providers' => $c['providers'] ?? [], 'modes' => (bool) ($c['modes'] ?? false), 'server' => (bool) ($c['server'] ?? false),
             'testable' => $c ? in_array($i->provider ?? array_key_first($c['providers']), $c['testable'], true) : false,
+            'send_test' => $c && in_array($i->provider, $c['send_test'] ?? [], true),
             'public_fields' => collect($c['public'] ?? [])->map(fn ($f, $k) => ['key' => $k, 'label' => $f['label'], 'required' => (bool) ($f['required'] ?? false), 'value' => $i->public_config[$k] ?? null])->values(),
             'secret_fields' => collect($c['secret'] ?? [])->map(fn ($f, $k) => ['key' => $k, 'label' => $f['label'], 'required' => (bool) ($f['required'] ?? false), 'multiline' => (bool) ($f['multiline'] ?? false), 'set' => isset($sec[$k]), 'hint' => $hints[$k] ?? null])->values(),
             'last_test_at' => $i->last_test_at, 'last_test_result' => $i->last_test_result, 'configured_at' => $i->configured_at,
@@ -156,6 +157,7 @@ class Integrations
                 $i->key === 'maps' && $i->provider === 'google' => self::googleGeocode($s['server_key'] ?? ''),
                 $i->key === 'maps' && $i->provider === 'mapbox' => self::mapbox($s['server_key'] ?? ''),
                 $i->key === 'push' && $i->provider === 'firebase' => self::firebase($s['service_account'] ?? ''),
+                $i->key === 'sms' && $i->provider === 'orange' => Sms::orangeBalance($i),
                 $i->key === 'sms' && $i->provider === 'twilio' => self::twilio($i->public_config['account'] ?? '', $s['api_key'] ?? ''),
                 default => [false, 'Clés enregistrées. Adaptateur '.($i->provider ?? 'fournisseur').' non encore intégré : fonction BLOQUÉE.'],
             };

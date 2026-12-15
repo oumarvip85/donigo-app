@@ -1,0 +1,109 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\IntegrationConfig;
+use App\Support\Sms;
+use Illuminate\Http\Client\Factory;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+
+class SmsOrangeTest extends PlatformTestCase
+{
+    private const ID = 'orange-client-id-test';
+
+    private const SECRET = 'orange-secret-not-real-9876';
+
+    private function configure($o, string $sender = ''): void
+    {
+        $this->as($o)->postJson('/api/v1/platform/integrations/sms', ['action' => 'save', 'provider' => 'orange', 'public' => ['sender' => $sender, 'account' => self::ID], 'secret' => ['api_key' => self::SECRET], 'password' => 'Secret-Passw0rd!'])->assertOk();
+    }
+
+    private function fakeOrange(array $contracts, int $sendStatus = 201): void
+    {
+        Http::fake([
+            'api.orange.com/oauth/v3/token' => Http::response(['token_type' => 'Bearer', 'access_token' => 'tok-1', 'expires_in' => 3600]),
+            'api.orange.com/sms/admin/v1/contracts*' => Http::response($contracts),
+            'api.orange.com/smsmessaging/*' => Http::response($sendStatus === 201 ? ['outboundSMSMessageRequest' => ['resourceURL' => 'https://api.orange.com/smsmessaging/v1/outbound/tel%3A%2B2250000/requests/abc-123']]
+                : ['requestError' => ['serviceException' => ['messageId' => 'SVC0002', 'text' => 'Invalid input value for message part %1', 'variables' => 'senderName']]], $sendStatus),
+        ]);
+    }
+
+    public function test_orange_test_checks_balance_and_activates_without_sending(): void
+    {
+        Cache::flush();
+        $o = $this->platformUser();
+        // sender facultatif, client ID obligatoire
+        $this->as($o)->postJson('/api/v1/platform/integrations/sms', ['action' => 'save', 'provider' => 'orange', 'secret' => ['api_key' => self::SECRET], 'password' => 'Secret-Passw0rd!'])
+            ->assertStatus(422)->assertJsonStructure(['error' => ['fields' => ['public.account']]]);
+        $this->configure($o);
+
+        $this->fakeOrange([['availableUnits' => 0, 'status' => 'EXPIRED', 'country' => 'CIV', 'offerName' => 'SMS_OCB']]);
+        $row = collect($this->as($o)->postJson('/api/v1/platform/integrations/sms', ['action' => 'test'])->assertOk()->json('integrations'))->firstWhere('key', 'sms');
+        $this->assertSame('configured', $row['status']);
+        $this->assertStringContainsString('0 SMS', $row['last_test_result']);
+
+        Cache::flush();
+        Http::swap(new Factory);
+        $this->fakeOrange([['availableUnits' => 1200, 'status' => 'ACTIVE', 'expirationDate' => '2027-03-12T00:00:00.000Z', 'country' => 'CIV', 'offerName' => 'SMS_OCB']]);
+        $r = $this->as($o)->postJson('/api/v1/platform/integrations/sms', ['action' => 'test'])->assertOk();
+        $this->assertStringNotContainsString(self::SECRET, $r->getContent());
+        $row = collect($r->json('integrations'))->firstWhere('key', 'sms');
+        $this->assertSame('active', $row['status']);
+        $this->assertTrue($row['testable']);
+        $this->assertTrue($row['send_test']);
+        $this->assertStringContainsString('1 200 SMS disponibles, expiration 12/03/2027', $row['last_test_result']);
+        Http::assertSent(fn ($q) => str_contains($q->url(), 'oauth/v3/token') && $q->hasHeader('Authorization', 'Basic '.base64_encode(self::ID.':'.self::SECRET)) && $q['grant_type'] === 'client_credentials');
+        Http::assertSent(fn ($q) => str_contains($q->url(), 'contracts?country=CIV') && $q->hasHeader('Authorization', 'Bearer tok-1'));
+        Http::assertNotSent(fn ($q) => str_contains($q->url(), 'smsmessaging'));
+    }
+
+    public function test_send_test_without_and_with_sender_name_and_masked_log(): void
+    {
+        Cache::flush();
+        $o = $this->platformUser();
+        $this->configure($o);
+        // inactif : refus
+        $this->as($o)->postJson('/api/v1/platform/integrations/sms/send-test', ['phone' => '0707070707'])->assertStatus(422)->assertJsonPath('error.code', 'sms_inactive');
+        IntegrationConfig::where('key', 'sms')->update(['status' => 'active']);
+        $this->as($o)->postJson('/api/v1/platform/integrations/sms/send-test', ['phone' => '12345'])->assertStatus(422)->assertJsonStructure(['error' => ['fields' => ['phone']]]);
+
+        $this->fakeOrange([]);
+        $this->as($o)->postJson('/api/v1/platform/integrations/sms/send-test', ['phone' => '07 07 07 07 07'])->assertOk()->assertJsonPath('ok', true)->assertJsonPath('message', fn ($m) => str_contains($m, 'abc-123'));
+        Http::assertSent(fn ($q) => str_ends_with($q->url(), '/smsmessaging/v1/outbound/tel%3A%2B2250000/requests')
+            && $q['outboundSMSMessageRequest']['address'] === 'tel:+2250707070707' && $q['outboundSMSMessageRequest']['senderAddress'] === 'tel:+2250000'
+            && ! isset($q['outboundSMSMessageRequest']['senderName']) && str_contains($q['outboundSMSMessageRequest']['outboundSMSTextMessage']['message'], 'SMS de test'));
+        $log = DB::table('sms_messages')->latest('id')->first();
+        $this->assertSame(['console_test', 'sent', 'abc-123'], [$log->purpose, $log->status, $log->provider_id]);
+        $this->assertSame('+22507••••••07', $log->to_masked);
+
+        // nom d'expéditeur non validé par Orange : 400 remonté tel quel
+        $this->configure($o, 'DoniGo');
+        IntegrationConfig::where('key', 'sms')->update(['status' => 'active']);
+        Http::swap(new Factory);
+        $this->fakeOrange([], 400);
+        $this->as($o)->postJson('/api/v1/platform/integrations/sms/send-test', ['phone' => '+225 05 05 05 05 05'])->assertOk()->assertJsonPath('ok', false)->assertJsonPath('message', fn ($m) => str_contains($m, 'HTTP 400') && str_contains($m, 'SVC0002'));
+        Http::assertSent(fn ($q) => str_contains($q->url(), 'smsmessaging') && ($q['outboundSMSMessageRequest']['senderName'] ?? null) === 'DoniGo');
+        $this->assertSame('failed', DB::table('sms_messages')->latest('id')->value('status'));
+    }
+
+    public function test_expired_token_is_renewed_once(): void
+    {
+        Cache::flush();
+        $o = $this->platformUser();
+        $this->configure($o);
+        IntegrationConfig::where('key', 'sms')->update(['status' => 'active']);
+        Http::fake([
+            'api.orange.com/oauth/v3/token' => Http::sequence()->push(['access_token' => 'old', 'expires_in' => 3600])->push(['access_token' => 'new', 'expires_in' => 3600]),
+            'api.orange.com/smsmessaging/*' => Http::sequence()->push(['code' => 42, 'message' => 'Expired credentials'], 401)->push(['outboundSMSMessageRequest' => ['resourceURL' => 'x/requests/r-2']], 201),
+        ]);
+        $this->assertSame([true, 'r-2'], Sms::send('0101010101', 'Bonjour', 'unit'));
+        Http::assertSentCount(4);
+        $this->assertSame([false, 'Service SMS inactif'], (function () {
+            IntegrationConfig::where('key', 'sms')->update(['status' => 'configured']);
+
+            return Sms::send('0101010101', 'Bonjour', 'unit');
+        })());
+    }
+}

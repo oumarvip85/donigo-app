@@ -19,6 +19,7 @@
       <div v-if="can('settings.update')" class="row" style="gap:8px;flex-wrap:wrap">
         <Btn v-if="!i.server" kind="p" sm @click="edit(i)">Configurer</Btn>
         <Btn v-if="i.status !== 'not_configured' || i.server" kind="o" sm :loading="busy && testing === i.key" :disabled="!i.testable && !i.server" @click="test(i)">{{ i.testable || i.server ? 'Tester la connexion' : 'Test indisponible (connecteur à intégrer)' }}</Btn>
+        <Btn v-if="i.send_test && i.status === 'active'" kind="o" sm @click="sms = { phone: '' }; errors = {}">Envoyer un SMS test</Btn>
         <Btn v-if="i.status === 'active'" kind="r" sm @click="disable(i)">Désactiver</Btn>
       </div>
     </section>
@@ -38,6 +39,14 @@
     </form>
     <template #foot><Btn kind="o" @click="f = null">Annuler</Btn><Btn kind="p" :loading="busy" @click="save">Enregistrer</Btn></template>
   </Modal>
+  <Modal v-if="sms" title="Envoyer un SMS test" @close="sms = null">
+    <form class="stack" autocomplete="off" @submit.prevent="sendSms">
+      <p class="small muted" style="margin:0">Un SMS est décompté du forfait Orange. Le numéro est masqué dans le journal.</p>
+      <Field v-model="sms.phone" label="Numéro du destinataire" type="tel" required help="Côte d’Ivoire, ex. 07 00 00 00 00" :error="errors.phone" />
+      <p v-if="sms.result" :class="['alert', sms.result.ok ? 'alert-success' : 'alert-error']" style="margin:0">{{ sms.result.message }}</p>
+    </form>
+    <template #foot><Btn kind="o" @click="sms = null">Fermer</Btn><Btn kind="p" :loading="busy" @click="sendSms">Envoyer</Btn></template>
+  </Modal>
   <Confirm v-if="off" title="Désactiver le service ?" confirm-label="Désactiver" :busy="busy" @close="off = null" @confirm="doDisable">
     <p>« {{ off.label }} » ne sera plus utilisé par les applications jusqu’à un nouveau test réussi. Les clés restent enregistrées.</p>
   </Confirm>
@@ -48,7 +57,7 @@ import { ref, onMounted } from 'vue';
 import { get, post, fmt } from '../api.js';
 import { can, notify, Btn, Badge, Field, Modal, Confirm, useAction } from '../ui.js';
 
-const ints = ref([]), error = ref(''), f = ref(null), off = ref(null), testing = ref('');
+const ints = ref([]), error = ref(''), f = ref(null), off = ref(null), testing = ref(''), sms = ref(null);
 const { busy, errors, run } = useAction();
 async function load() { error.value = ''; try { ints.value = (await get('/platform/settings')).integrations; } catch (e) { error.value = e.message; } }
 function edit(i) {
@@ -66,6 +75,9 @@ async function test(i) {
   testing.value = i.key;
   try { const r = await run(() => post('/platform/integrations/' + i.key, { action: 'test' })); ints.value = r.integrations; const row = r.integrations.find((x) => x.key === i.key);
     notify(row.status === 'active' ? 'Test réussi : service actif.' : 'Test en échec : ' + (row.last_test_result || ''), row.status !== 'active'); } catch {} finally { testing.value = ''; }
+}
+async function sendSms() {
+  try { const r = await run(() => post('/platform/integrations/sms/send-test', { phone: sms.value.phone })); sms.value.result = r; notify(r.ok ? 'SMS de test envoyé.' : 'Échec : ' + r.message, !r.ok); } catch {}
 }
 function disable(i) { off.value = i; }
 async function doDisable() { try { const r = await run(() => post('/platform/integrations/' + off.value.key, { action: 'disable' }), { success: 'Service désactivé.' }); ints.value = r.integrations; } catch {} finally { off.value = null; } }
