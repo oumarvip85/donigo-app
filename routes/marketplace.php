@@ -26,7 +26,7 @@ Route::prefix('courier')->group(function () {
     Route::post('register', [Cou::class, 'register'])->middleware('throttle:5,1,marketplace:register');
     Route::post('auth/login', [Cou::class, 'login'])->middleware('throttle:20,1,marketplace:auth-login');
     Route::post('auth/forgot', [AuthController::class, 'forgot'])->middleware('throttle:5,1,marketplace:auth-forgot');
-    Route::middleware('token:courier')->group(function () {
+    Route::middleware(['token:courier', 'appgate:livreur'])->group(function () {
         Route::get('me', [Cou::class, 'show']);
         Route::get('geo/config', [Geo::class, 'config']);
         Route::get('geo/suggest', [Geo::class, 'suggest'])->middleware('throttle:90,1,marketplace:c-geo');
@@ -72,7 +72,7 @@ Route::prefix('courier')->group(function () {
     });
 });
 
-Route::prefix('sender')->middleware('token:sender')->group(function () {
+Route::prefix('sender')->middleware(['token:sender', 'appgate:expediteur'])->group(function () {
     Route::get('config', [Snd::class, 'config']);
     Route::get('geo/config', [Geo::class, 'config']);
     Route::get('geo/suggest', [Geo::class, 'suggest'])->middleware('throttle:90,1,marketplace:s-geo');

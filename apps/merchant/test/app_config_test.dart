@@ -287,4 +287,94 @@ void main() {
     expect(sendBg(), C.defaultPrimary);
     expect(C.primarySoft, C.defaultPrimarySoft);
   });
+
+  testWidgets('maintenance puis mise à jour obligatoire : écran bloquant, levé sans redémarrer', (t) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({});
+    Api.appBuild = 158;
+    addTearDown(() => Api.appBuild = 0);
+    features = {};
+    extra = {
+      'maintenance': {'message': 'Mise à jour du service jusqu’à 14 h.', 'until': null},
+      'contacts': {'phone': '+2250700000000'},
+    };
+    await t.runAsync(() => AppConfig.instance.start(api));
+    await t.pumpWidget(
+      AppConfigScope(
+        child: MaterialApp(
+          builder: (c, child) => AppGate(child: child!),
+          home: const Scaffold(body: Text('ACCUEIL')),
+        ),
+      ),
+    );
+    expect(find.byKey(const Key('gate-maintenance')), findsOneWidget);
+    expect(find.text('Mise à jour du service jusqu’à 14 h.'), findsOneWidget);
+    expect(find.text('ACCUEIL'), findsNothing);
+    expect(find.text('Appeler'), findsOneWidget); // contacts du service client
+    // fin de maintenance, version minimale au-dessus de la version installée
+    extra = {
+      'update': {'min_build': 160, 'recommended_build': 160, 'message': null, 'url': 'https://donigo.prix2gros.fr/telechargement/donigo-expediteur.apk'},
+    };
+    await t.tap(find.byKey(const Key('gate-retry')));
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await t.pump();
+    expect(find.byKey(const Key('gate-update')), findsOneWidget);
+    expect(find.text('Télécharger la mise à jour'), findsOneWidget);
+    // version installée suffisante : application ouverte, nouvelle version conseillée en bandeau
+    extra = {
+      'update': {'min_build': 150, 'recommended_build': 160, 'url': 'https://donigo.prix2gros.fr/telechargement/donigo-expediteur.apk'},
+    };
+    await t.runAsync(() => AppConfig.instance.refresh());
+    await t.pump();
+    expect(find.text('ACCUEIL'), findsOneWidget);
+    expect(AppConfig.instance.canUpdate, isTrue);
+    await t.pumpWidget(
+      AppConfigScope(
+        child: const MaterialApp(home: Scaffold(body: AppBanner())),
+      ),
+    );
+    await t.pump();
+    expect(find.textContaining('Nouvelle version disponible'), findsOneWidget);
+  });
+
+  test('erreur « maintenance » du serveur : configuration relue ; numéro de version envoyé', () async {
+    SharedPreferences.setMockInitialValues({});
+    String? sent;
+    var configCalls = 0;
+    Api.appBuild = 158;
+    addTearDown(() => Api.appBuild = 0);
+    final a = Api(
+      base: 'http://api.test',
+      client: MockClient((r) async {
+        if (r.url.path.endsWith('/app-config/expediteur')) {
+          configCalls++;
+          return http.Response(
+            jsonEncode({
+              'data': {
+                'features': {},
+                'maintenance': {'message': 'Maintenance', 'until': null},
+              },
+            }),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        sent = r.headers['x-app-build'];
+        return http.Response(
+          jsonEncode({
+            'error': {'code': 'maintenance', 'message': 'Maintenance'},
+          }),
+          503,
+          headers: {'content-type': 'application/json'},
+        );
+      }),
+    );
+    await AppConfig.instance.start(a);
+    expect(configCalls, 1);
+    await expectLater(a.get('/sender/config'), throwsA(isA<ApiError>().having((e) => e.code, 'code', 'maintenance')));
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(sent, '158');
+    expect(configCalls, 2);
+    expect(AppConfig.instance.maintenance?['message'], 'Maintenance');
+  });
 }

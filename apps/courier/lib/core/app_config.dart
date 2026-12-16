@@ -25,6 +25,10 @@ class AppConfig extends ChangeNotifier with WidgetsBindingObserver {
   Map<String, String> texts = const {};
   Map? banner;
   Map contacts = const {};
+
+  /// Phase 4 : versions (minimale, conseillée, lien de téléchargement) et maintenance en cours (null : ouverte).
+  Map update = const {};
+  Map? maintenance;
   Api? _api;
   Timer? _timer;
 
@@ -66,6 +70,8 @@ class AppConfig extends ChangeNotifier with WidgetsBindingObserver {
   Future<void> start(Api api) async {
     if (_api != null) return;
     _api = api;
+    Api.onGate = (_) => refresh();
+    Api.onSession = refresh;
     try {
       final raw = (await SharedPreferences.getInstance()).getString(_key);
       if (raw != null) apply(jsonDecode(raw) as Map);
@@ -103,7 +109,9 @@ class AppConfig extends ChangeNotifier with WidgetsBindingObserver {
     // phase 3 : thème (couleur principale, fond des écrans) ; toute l'interface est redessinée s'il change
     final th = (data['theme'] as Map?) ?? const {};
     final themed = C.applyTheme(primary: _hex(th['primary']), bg: _hex(th['bg']));
-    final changed = themed || jsonEncode([b, t, data['banner'], data['contacts']]) != jsonEncode([buttons, texts, banner, contacts]);
+    final changed = themed || jsonEncode([b, t, data['banner'], data['contacts'], data['update'], data['maintenance']]) != jsonEncode([buttons, texts, banner, contacts, update, maintenance]);
+    update = (data['update'] as Map?) ?? const {};
+    maintenance = data['maintenance'] as Map?;
     buttons = b;
     texts = t;
     banner = data['banner'] as Map?;
@@ -138,11 +146,28 @@ class AppConfig extends ChangeNotifier with WidgetsBindingObserver {
     texts = const {};
     banner = null;
     contacts = const {};
+    update = const {};
+    maintenance = null;
     if (C.applyTheme()) rebuildAll();
     notifyListeners();
   }
 
+  int _build(String k) => (update[k] as num?)?.toInt() ?? 0;
+
+  /// Version installée inférieure à la version minimale : mise à jour obligatoire.
+  bool get mustUpdate => _build('min_build') > 0 && Api.appBuild < _build('min_build');
+
+  /// Nouvelle version conseillée (non obligatoire).
+  bool get canUpdate => !mustUpdate && _build('recommended_build') > 0 && Api.appBuild < _build('recommended_build');
+
+  static Future<void> download() async {
+    final u = Uri.tryParse('${instance.update['url'] ?? ''}');
+    if (u != null && u.hasScheme) await launchUrl(u, mode: LaunchMode.externalApplication);
+  }
+
   void stop() {
+    Api.onGate = null;
+    Api.onSession = null;
     _timer?.cancel();
     if (_api != null) WidgetsBinding.instance.removeObserver(this);
     _api = null;
@@ -179,7 +204,9 @@ class _AppBannerState extends State<AppBanner> {
   @override
   Widget build(BuildContext context) {
     context.dependOnInheritedWidgetOfExactType<AppConfigScope>();
-    final b = AppConfig.instance.banner;
+    final c = AppConfig.instance;
+    final upd = c.canUpdate ? 'update-${c.update['recommended_build']}' : null;
+    final b = upd != null && upd != closed ? {'text': 'Nouvelle version disponible. Touchez ici pour la télécharger.', 'tone': 'info', 'id': upd} : c.banner;
     if (b == null || '${b['text'] ?? ''}'.isEmpty || b['id'] == closed) return const SizedBox.shrink();
     final (bg, fg, icon) = switch (b['tone']) {
       'warning' => (const Color(0xFFFFF2CC), const Color(0xFF805500), Icons.warning_amber_rounded),
@@ -208,9 +235,12 @@ class _AppBannerState extends State<AppBanner> {
               ),
               const SizedBox(width: 10),
               Expanded(
-                child: Text(
-                  '${b['text']}',
-                  style: TextStyle(color: fg, fontWeight: FontWeight.w600, fontSize: 14, height: 1.3),
+                child: GestureDetector(
+                  onTap: b['id'] == upd ? AppConfig.download : null,
+                  child: Text(
+                    '${b['text']}',
+                    style: TextStyle(color: fg, fontWeight: FontWeight.w600, fontSize: 14, height: 1.3, decoration: b['id'] == upd ? TextDecoration.underline : null),
+                  ),
                 ),
               ),
               Semantics(
@@ -265,5 +295,106 @@ class SupportContacts extends StatelessWidget {
     context.dependOnInheritedWidgetOfExactType<AppConfigScope>();
     final a = actions();
     return a.isEmpty ? const SizedBox.shrink() : builder(context, a);
+  }
+}
+
+/// Écran bloquant : maintenance en cours ou mise à jour obligatoire (au-dessus de toute l'application).
+/// À placer dans MaterialApp.builder. Les écrans sous-jacents reprennent dès que la situation est levée.
+class AppGate extends StatefulWidget {
+  const AppGate({super.key, required this.child});
+  final Widget child;
+  @override
+  State<AppGate> createState() => _AppGateState();
+}
+
+class _AppGateState extends State<AppGate> {
+  bool busy = false;
+
+  Future<void> retry() async {
+    setState(() => busy = true);
+    await AppConfig.instance.refresh();
+    if (mounted) setState(() => busy = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    context.dependOnInheritedWidgetOfExactType<AppConfigScope>();
+    final c = AppConfig.instance;
+    final m = c.maintenance;
+    if (m == null && !c.mustUpdate) return widget.child;
+    final update = m == null;
+    final until = DateTime.tryParse('${m?['until'] ?? ''}')?.toLocal();
+    String two(int v) => v.toString().padLeft(2, '0');
+    final text = update
+        ? '${c.update['message'] ?? 'Une nouvelle version de l’application est nécessaire pour continuer. Téléchargez-la puis installez-la.'}'
+        : '${m['message']}${until != null ? '\n\nRetour prévu le ${two(until.day)}/${two(until.month)} à ${two(until.hour)} h ${two(until.minute)}.' : ''}';
+    return Scaffold(
+      key: Key(update ? 'gate-update' : 'gate-maintenance'),
+      backgroundColor: C.bg,
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(28),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(update ? Icons.system_update : Icons.construction, size: 64, color: C.primary),
+                const SizedBox(height: 18),
+                Text(
+                  update ? 'Mise à jour nécessaire' : 'Maintenance en cours',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: C.text),
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  text,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(fontSize: 15.5, color: C.text, height: 1.4),
+                ),
+                const SizedBox(height: 24),
+                if (update)
+                  SizedBox(
+                    width: double.infinity,
+                    height: 52,
+                    child: FilledButton.icon(
+                      key: const Key('gate-download'),
+                      onPressed: AppConfig.download,
+                      icon: const Icon(Icons.download),
+                      label: const Text('Télécharger la mise à jour', style: TextStyle(fontWeight: FontWeight.w800)),
+                      style: FilledButton.styleFrom(backgroundColor: C.primary, foregroundColor: Colors.white, shape: const StadiumBorder()),
+                    ),
+                  ),
+                const SizedBox(height: 10),
+                SizedBox(
+                  width: double.infinity,
+                  height: 48,
+                  child: OutlinedButton(
+                    key: const Key('gate-retry'),
+                    onPressed: busy ? null : retry,
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: C.primary,
+                      side: BorderSide(color: C.primary),
+                      shape: const StadiumBorder(),
+                    ),
+                    child: Text(busy ? 'Vérification…' : 'Réessayer'),
+                  ),
+                ),
+                SupportContacts(
+                  builder: (c, actions) => Padding(
+                    padding: const EdgeInsets.only(top: 18),
+                    child: Wrap(
+                      alignment: WrapAlignment.center,
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [for (final a in actions) TextButton.icon(onPressed: () => SupportContacts.open(a.$3), icon: Icon(a.$2, size: 18), label: Text(a.$1))],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }

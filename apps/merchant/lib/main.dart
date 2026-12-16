@@ -83,6 +83,7 @@ class _DonigoProState extends State<DonigoPro> {
         title: 'Espace expéditeurs',
         debugShowCheckedModeBanner: false,
         theme: buildTheme(),
+        builder: (c, child) => AppGate(child: child ?? const SizedBox.shrink()),
         routerConfig: router,
         scaffoldMessengerKey: messenger,
         locale: const Locale('fr'),

@@ -11,8 +11,30 @@
         <section class="card stack" aria-label="Fonctions" style="gap:14px">
           <h2 style="margin:0;font-size:17px">Fonctions</h2>
           <div v-for="f in list" :key="f.key" class="stack" style="gap:2px">
-            <Switch v-model="v.features[f.key]" :label="f.label" />
+            <div class="row between" style="gap:10px;flex-wrap:wrap">
+              <Switch v-model="v.features[f.key]" :label="f.label" />
+              <label v-if="v.features[f.key]" class="row small" style="gap:6px">Public
+                <select v-model="v.audience[f.key]" :aria-label="'Public de « ' + f.label + ' »'"><option value="all">Tout le monde</option><option value="testers">Comptes de test uniquement (essai)</option></select>
+              </label>
+            </div>
             <span class="small muted" style="margin-left:52px">{{ f.help }}<template v-if="f.apps.length > 1"> Concerne aussi : {{ f.apps.filter((a) => a !== tab).map((a) => d.apps[a]).join(', ') }}.</template></span>
+          </div>
+        </section>
+
+        <section class="card stack" aria-label="Version et maintenance">
+          <div><h2 style="margin:0;font-size:17px">Version et maintenance</h2><p class="small muted" style="margin:4px 0 0">Numéro de version = version code Android (ex. 158 pour l’APK 158). Version minimale : les versions plus anciennes sont bloquées sur un écran « Mise à jour nécessaire » et refusées par le serveur. Les applications publiées avant ce contrôle (157 et moins) n’envoient pas leur numéro : elles sont aussi bloquées dès qu’un minimum est fixé. Vérifiez que la version demandée est déjà publiée sur la page de téléchargement.</p></div>
+          <div class="grid2">
+            <Field v-model="v.update[tab].min_build" type="number" label="Version minimale (0 = aucune)" :error="errors['update.' + tab + '.min_build']" />
+            <Field v-model="v.update[tab].recommended_build" type="number" label="Version conseillée (bandeau, 0 = aucune)" :error="errors['update.' + tab + '.recommended_build']" />
+          </div>
+          <Field v-model="v.update[tab].message" label="Message de mise à jour (facultatif)" :placeholder="'Une nouvelle version de l’application est nécessaire…'" :error="errors['update.' + tab + '.message']" />
+          <p class="small muted" style="margin:0">Lien de téléchargement : {{ d.update[tab].url }}</p>
+          <hr style="border:0;border-top:1px solid var(--border);margin:4px 0" />
+          <Switch v-model="v.maintenance[tab].enabled" :label="'Mettre « ' + d.apps[tab] + ' » en maintenance'" />
+          <p v-if="v.maintenance[tab].enabled" class="alert alert-warn" style="margin:0">Pendant la maintenance, l’application affiche un écran d’attente et le serveur refuse ses demandes. Les comptes de test (onglet « Bandeau et contacts ») gardent l’accès pour vérifier.</p>
+          <div class="grid2">
+            <Field v-model="v.maintenance[tab].message" label="Message (facultatif)" placeholder="Application en maintenance. Merci de réessayer un peu plus tard." :error="errors['maintenance.' + tab + '.message']" />
+            <Field v-model="v.maintenance[tab].until" type="datetime-local" label="Fin prévue (facultatif, réouverture automatique)" :error="errors['maintenance.' + tab + '.until']" />
           </div>
         </section>
 
@@ -111,6 +133,11 @@
           </div>
           <div v-if="v.banner.text" :class="['alert', 'alert-' + ({ warning: 'warn', success: 'success', info: 'info' }[v.banner.tone] || 'info')]" style="margin:0">{{ v.banner.text }}</div>
         </section>
+        <section class="card stack" aria-label="Comptes de test">
+          <div><h2 style="margin:0;font-size:17px">Comptes de test</h2><p class="small muted" style="margin:4px 0 0">Un e-mail ou un téléphone (+225…) par ligne, 50 au maximum. Ces comptes voient les fonctions en essai et gardent l’accès pendant une maintenance.</p></div>
+          <Field v-model="v.testersText" type="textarea" :rows="4" label="Comptes" placeholder="test@exemple.ci&#10;+2250700000000" :error="testersError" />
+        </section>
+
         <section class="card stack" aria-label="Contacts de l’assistance">
           <div><h2 style="margin:0;font-size:17px">Contacts de l’assistance</h2><p class="small muted" style="margin:4px 0 0">Affichés dans les applications (boutons Appeler, WhatsApp, E-mail). Vide = valeur des Paramètres (identité) si elle existe.</p></div>
           <div class="grid g3">
@@ -140,7 +167,12 @@ import { get, put } from '../api.js';
 import { can, Btn, Switch, Tabs, Field, Confirm, useAction } from '../ui.js';
 
 const d = ref(null), error = ref(''), tab = ref('expediteur'), confirmSave = ref(false);
-const v = reactive({ features: {}, buttons: {}, texts: {}, banner: {}, contacts: {}, theme: {} });
+const v = reactive({ features: {}, buttons: {}, texts: {}, banner: {}, contacts: {}, theme: {}, audience: {}, update: {}, maintenance: {}, testersText: '' });
+const testersList = computed(() => v.testersText.split(/[\n,;]+/).map((x) => x.trim()).filter(Boolean));
+const testersError = computed(() => {
+  const k = Object.keys(errors.value).find((x) => x.startsWith('testers'));
+  return k ? 'Contact invalide (ligne ' + (Number(k.split('.')[1]) + 1) + ') : e-mail ou +225 suivi de 10 chiffres.' : '';
+});
 let orig = '';
 const { busy, errors, run } = useAction();
 const list = computed(() => (d.value?.features || []).filter((f) => f.apps.includes(tab.value)));
@@ -178,6 +210,7 @@ const isDefaultTheme = computed(() => th.value.primary === d.value.theme_default
 function resetTheme() { v.theme[tab.value] = { ...d.value.theme_defaults }; }
 const previewStyle = (b) => { const c = color(b); return b.style === 'outline' ? { color: c, border: '2px solid ' + c, background: '#fff' } : { background: c, color: onColor(c) }; };
 
+function toLocal(iso) { const t = new Date(iso); return new Date(t.getTime() - t.getTimezoneOffset() * 60000).toISOString().slice(0, 16); }
 function snapshot() {
   return JSON.parse(JSON.stringify(v));
 }
@@ -187,6 +220,10 @@ function fill(x) {
   v.texts = Object.fromEntries(x.texts.map((t) => [t.key, t.value || '']));
   v.banner = { ...x.banner, apps: [...x.banner.apps], until: x.banner.until ? x.banner.until.slice(0, 16) : '' };
   v.contacts = { phone: x.contacts.phone || '', whatsapp: x.contacts.whatsapp || '', email: x.contacts.email || '' };
+  v.audience = Object.fromEntries(x.features.map((f) => [f.key, f.audience || 'all']));
+  v.update = Object.fromEntries(Object.keys(x.apps).map((a) => [a, { min_build: x.update[a].min_build, recommended_build: x.update[a].recommended_build, message: x.update[a].message || '' }]));
+  v.maintenance = Object.fromEntries(Object.keys(x.apps).map((a) => [a, { enabled: x.maintenance[a].enabled, message: x.maintenance[a].message || '', until: x.maintenance[a].until ? toLocal(x.maintenance[a].until) : '' }]));
+  v.testersText = (x.testers || []).join('\n');
   v.theme = Object.fromEntries(Object.keys(x.apps).map((a) => [a, { primary: x.theme[a]?.primary || x.theme_defaults.primary, bg: x.theme[a]?.bg || x.theme_defaults.bg }]));
 }
 function reset() { fill(d.value); errors.value = {}; }
@@ -203,6 +240,16 @@ const changes = computed(() => {
   d.value.texts.forEach((t) => v.texts[t.key] !== o.texts[t.key] && out.push(`Texte « ${t.where} » (${app(t.app)}) : « ${v.texts[t.key] || t.default} »`));
   if (JSON.stringify(v.banner) !== JSON.stringify(o.banner)) out.push(v.banner.enabled ? `Bandeau : « ${v.banner.text} »` : 'Bandeau : masqué');
   if (JSON.stringify(v.contacts) !== JSON.stringify(o.contacts)) out.push('Contacts de l’assistance modifiés');
+  d.value.features.forEach((f) => v.audience[f.key] !== o.audience[f.key] && out.push(`${f.label} : ${v.audience[f.key] === 'testers' ? 'comptes de test uniquement (essai)' : 'tout le monde'}`));
+  if (v.testersText !== o.testersText) out.push(`Comptes de test : ${testersList.value.length}`);
+  Object.keys(d.value.apps).forEach((a) => {
+    const u = v.update[a], pu = o.update[a], m = v.maintenance[a], pm = o.maintenance[a];
+    if (Number(u.min_build) !== Number(pu.min_build)) out.push(`⚠ Version minimale (${app(a)}) : ${Number(u.min_build) || 'aucune'}${Number(u.min_build) ? ' — les versions plus anciennes seront bloquées' : ''}`);
+    if (Number(u.recommended_build) !== Number(pu.recommended_build)) out.push(`Version conseillée (${app(a)}) : ${Number(u.recommended_build) || 'aucune'}`);
+    if (u.message !== pu.message) out.push(`Message de mise à jour (${app(a)}) modifié`);
+    if (m.enabled !== pm.enabled) out.push(m.enabled ? `⚠ Maintenance (${app(a)}) : ACTIVÉE — application bloquée sauf comptes de test` : `Maintenance (${app(a)}) : terminée`);
+    else if (m.message !== pm.message || m.until !== pm.until) out.push(`Maintenance (${app(a)}) : message ou fin modifiés`);
+  });
   Object.keys(d.value.apps).forEach((a) => {
     const n = v.theme[a], p = o.theme[a];
     if (n.primary !== p.primary) out.push(`Couleur principale (${app(a)}) : ${n.primary}`);
@@ -221,6 +268,10 @@ async function save() {
     texts: Object.fromEntries(Object.entries(v.texts).map(([k, t]) => [k, t.trim() || null])),
     banner: { ...v.banner, text: v.banner.text || null, until: v.banner.until ? new Date(v.banner.until).toISOString() : null },
     contacts: { phone: v.contacts.phone || null, whatsapp: v.contacts.whatsapp || null, email: v.contacts.email || null },
+    audience: { ...v.audience },
+    testers: testersList.value,
+    update: Object.fromEntries(Object.entries(v.update).map(([a, u]) => [a, { min_build: Number(u.min_build) || 0, recommended_build: Number(u.recommended_build) || 0, message: u.message.trim() || null }])),
+    maintenance: Object.fromEntries(Object.entries(v.maintenance).map(([a, m]) => [a, { enabled: m.enabled, message: m.message.trim() || null, until: m.until ? new Date(m.until).toISOString() : null }])),
     theme: Object.fromEntries(Object.entries(v.theme).map(([a, t]) => [a, { primary: t.primary, bg: t.bg }])),
     version: d.value.version, confirm_sensitive: true,
   };

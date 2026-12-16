@@ -184,4 +184,63 @@ class AppConfigTest extends TenantTestCase
         $this->putApps(['theme' => ['livreur' => ['primary' => null, 'bg' => null]]]);
         $this->getJson('/api/v1/app-config/livreur')->assertJsonPath('data.theme', ['primary' => null, 'bg' => null]);
     }
+
+    /** Phase 4 : fonction en essai (comptes de test), maintenance, version minimale et conseillée. */
+    public function test_rollout_maintenance_and_minimum_version(): void
+    {
+        [$stok, $user] = $this->sender();
+        [$otok] = $this->sender();
+        $this->network();
+        $this->settings();
+        $this->getJson('/api/v1/app-config/expediteur')->assertJsonPath('data.maintenance', null)->assertJsonPath('data.update.min_build', 0)
+            ->assertJsonPath('data.update.url', rtrim(config('app.url'), '/').'/telechargement/donigo-expediteur.apk');
+
+        // garde-fous
+        $e = $this->putApps(['testers' => ['pas-un-contact'], 'update' => ['expediteur' => ['min_build' => 160, 'recommended_build' => 150]]], 422)->json('error.fields');
+        $this->assertArrayHasKey('testers.0', $e);
+        $this->putApps(['update' => ['expediteur' => ['min_build' => 160, 'recommended_build' => 150]]], 422)->assertJsonPath('error.fields', fn ($f) => isset($f['update.expediteur.recommended_build']));
+        $this->putApps(['audience' => ['inconnue' => 'testers']], 422)->assertJsonPath('error.code', 'unknown_feature');
+
+        // déploiement progressif : messagerie réservée aux comptes de test
+        $this->putApps(['testers' => [strtoupper($user->email), '+2250700000000'], 'audience' => ['chat' => 'testers', 'reviews' => 'all']]);
+        $cfg = $this->as($this->owner)->getJson('/api/v1/platform/apps-config')->json('data');
+        $this->assertSame('testers', collect($cfg['features'])->firstWhere('key', 'chat')['audience']);
+        $this->assertSame([mb_strtolower($user->email), '+2250700000000'], $cfg['testers']);
+        $this->getJson('/api/v1/app-config/expediteur')->assertJsonPath('data.features.chat', false); // sans compte
+        $this->bt($otok)->getJson('/api/v1/app-config/expediteur')->assertJsonPath('data.features.chat', false);
+        $this->bt($stok)->getJson('/api/v1/app-config/expediteur')->assertJsonPath('data.features.chat', true)->assertJsonPath('data.features.reviews', true);
+        $this->bt($otok)->getJson('/api/v1/sender/config')->assertJsonPath('data.features.chat', false);
+        $this->bt($stok)->getJson('/api/v1/sender/config')->assertJsonPath('data.features.chat', true);
+
+        // maintenance de l'application expéditeur : refus 503, comptes de test exemptés, autres applications ouvertes
+        $this->putApps(['maintenance' => ['expediteur' => ['enabled' => true, 'message' => 'Mise à jour du service jusqu’à 14 h.', 'until' => null]]]);
+        $this->bt($otok)->getJson('/api/v1/sender/config')->assertStatus(503)->assertJsonPath('error.code', 'maintenance')->assertJsonPath('error.message', 'Mise à jour du service jusqu’à 14 h.');
+        $this->bt($otok)->getJson('/api/v1/app-config/expediteur')->assertJsonPath('data.maintenance.message', 'Mise à jour du service jusqu’à 14 h.');
+        $this->bt($stok)->getJson('/api/v1/app-config/expediteur')->assertJsonPath('data.maintenance', null);
+        $this->bt($stok)->getJson('/api/v1/sender/config')->assertOk();
+        $this->getJson('/api/v1/app-config/livreur')->assertJsonPath('data.maintenance', null);
+        $this->putApps(['maintenance' => ['expediteur' => ['enabled' => true, 'message' => null, 'until' => now()->addHour()->toIso8601String()]]]);
+        $until = $this->as($this->owner)->getJson('/api/v1/platform/apps-config')->json('data.maintenance.expediteur.until');
+        $this->travel(2)->hours();
+        $this->bt($otok)->getJson('/api/v1/sender/config')->assertOk(); // fin passée : application rouverte
+        // la console renvoie la date passée inchangée : accepté, maintenance éteinte ; une nouvelle date passée est refusée
+        $this->putApps(['maintenance' => ['expediteur' => ['enabled' => true, 'message' => null, 'until' => $until]]]);
+        $this->assertFalse($this->as($this->owner)->getJson('/api/v1/platform/apps-config')->json('data.maintenance.expediteur.enabled'));
+        $this->putApps(['maintenance' => ['expediteur' => ['enabled' => true, 'until' => now()->subMinute()->toIso8601String()]]], 422)->assertJsonPath('error.fields', fn ($f) => isset($f['maintenance.expediteur.until']));
+        $this->travelBack();
+        $this->putApps(['maintenance' => ['expediteur' => ['enabled' => false]]]);
+
+        // version minimale : sans numéro (ancienne version) ou trop ancienne, refus 426 ; version récente acceptée
+        $this->putApps(['update' => ['expediteur' => ['min_build' => 160, 'recommended_build' => 162, 'message' => null]]]);
+        $this->getJson('/api/v1/app-config/expediteur')->assertJsonPath('data.update.min_build', 160)->assertJsonPath('data.update.recommended_build', 162);
+        $this->bt($otok)->getJson('/api/v1/sender/config')->assertStatus(426)->assertJsonPath('error.code', 'update_required');
+        $this->bt($otok)->withHeaders(['X-App-Build' => '159'])->getJson('/api/v1/sender/config')->assertStatus(426);
+        $this->bt($otok)->withHeaders(['X-App-Build' => '160'])->getJson('/api/v1/sender/config')->assertOk();
+        $this->flushHeaders();
+        $this->bt($otok)->getJson('/api/v1/sender/config')->assertStatus(426);
+        [, $ctok] = $this->independent('Kouadio', 5.3610, -3.9905);
+        $this->bt($ctok)->getJson('/api/v1/courier/me')->assertOk(); // livreur non concerné
+        $this->putApps(['update' => ['expediteur' => ['min_build' => 0, 'recommended_build' => 0]]]);
+        $this->bt($otok)->getJson('/api/v1/sender/config')->assertOk();
+    }
 }

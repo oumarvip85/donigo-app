@@ -104,6 +104,59 @@ class AppConfig
         return ['primary' => $t['primary'] ?? null, 'bg' => $t['bg'] ?? null];
     }
 
+    /** Phase 4 — fichiers APK publiés (page /telechargement) pour la mise à jour. */
+    public const APK = ['expediteur' => 'donigo-expediteur', 'livreur' => 'donigo-livreur', 'entreprise' => 'donigo-entreprise'];
+
+    /** Comptes de test (e-mails ou téléphones +225) : voient les fonctions en essai et passent la maintenance. */
+    public static function testers(): array
+    {
+        return array_values(array_filter((array) (self::saved()['testers'] ?? [])));
+    }
+
+    public static function isTester($user): bool
+    {
+        if (! $user) {
+            return false;
+        }
+        $t = array_map('mb_strtolower', self::testers());
+
+        return ($user->email && in_array(mb_strtolower($user->email), $t, true)) || ($user->phone && in_array($user->phone, $t, true));
+    }
+
+    /** Public d'une fonction : all (tout le monde) ou testers (comptes de test uniquement, déploiement progressif). */
+    public static function audience(string $key): string
+    {
+        return ((self::saved()['audience'] ?? [])[$key] ?? 'all') === 'testers' ? 'testers' : 'all';
+    }
+
+    /** Version minimale (blocage) et conseillée d'une application. */
+    public static function update(string $app): array
+    {
+        $u = (array) ((self::saved()['update'] ?? [])[$app] ?? []);
+
+        return ['min_build' => (int) ($u['min_build'] ?? 0), 'recommended_build' => (int) ($u['recommended_build'] ?? 0), 'message' => $u['message'] ?? null,
+            'url' => rtrim((string) config('app.url'), '/').'/telechargement/'.self::APK[$app].'.apk'];
+    }
+
+    /** Maintenance réglée d'une application (console). */
+    public static function maintenanceSetting(string $app): array
+    {
+        $m = (array) ((self::saved()['maintenance'] ?? [])[$app] ?? []);
+
+        return ['enabled' => (bool) ($m['enabled'] ?? false), 'message' => $m['message'] ?? null, 'until' => $m['until'] ?? null];
+    }
+
+    /** Maintenance en cours pour cet utilisateur (null : application ouverte ; comptes de test exemptés ; fin passée : terminée). */
+    public static function maintenance(string $app, $user = null): ?array
+    {
+        $m = self::maintenanceSetting($app);
+        if (! $m['enabled'] || ($m['until'] && now()->greaterThan(\Illuminate\Support\Carbon::parse($m['until']))) || self::isTester($user)) {
+            return null;
+        }
+
+        return ['message' => $m['message'] ?: 'Application en maintenance. Merci de réessayer un peu plus tard.', 'until' => $m['until']];
+    }
+
     public const TONES = ['info' => 'Information', 'warning' => 'Avertissement', 'success' => 'Bonne nouvelle'];
 
     /** Rapport de contraste WCAG entre deux couleurs #RRGGBB. */
@@ -198,9 +251,17 @@ class AppConfig
         return collect(self::FEATURES)->mapWithKeys(fn ($f, $k) => [$k => (bool) ($saved[$k] ?? true)])->all();
     }
 
-    public static function on(string $key): bool
+    /** Fonction active pour cet utilisateur (par défaut l'utilisateur de la requête) : activée et, en essai, réservée aux comptes de test. */
+    public static function on(string $key, $user = false): bool
     {
-        return self::features()[$key] ?? true;
+        if (! (self::features()[$key] ?? true)) {
+            return false;
+        }
+        if (self::audience($key) === 'testers') {
+            return self::isTester($user === false ? auth()->user() : $user);
+        }
+
+        return true;
     }
 
     /** Refuse l'opération si la fonction est désactivée. */
@@ -212,9 +273,9 @@ class AppConfig
     }
 
     /** Configuration publique d'une application (aucune donnée personnelle). */
-    public static function forApp(string $app): array
+    public static function forApp(string $app, $user = null): array
     {
-        $all = self::features();
+        $all = collect(self::FEATURES)->mapWithKeys(fn ($f, $k) => [$k => self::on($k, $user)])->all();
 
         return [
             'app' => $app,
@@ -225,6 +286,8 @@ class AppConfig
             'banner' => self::banner($app),
             'contacts' => self::contacts(),
             'theme' => self::theme($app),
+            'update' => self::update($app),
+            'maintenance' => self::maintenance($app, $user),
         ];
     }
 
@@ -233,7 +296,7 @@ class AppConfig
     {
         $all = self::features();
 
-        return collect(self::FEATURES)->map(fn ($f, $k) => ['key' => $k, 'apps' => $f[0], 'label' => $f[1], 'help' => $f[2], 'enabled' => $all[$k]])->values()->all();
+        return collect(self::FEATURES)->map(fn ($f, $k) => ['key' => $k, 'apps' => $f[0], 'label' => $f[1], 'help' => $f[2], 'enabled' => $all[$k], 'audience' => self::audience($k)])->values()->all();
     }
 
     /** Console : boutons, textes, bandeau et contacts avec leurs valeurs d'origine. */
@@ -255,6 +318,9 @@ class AppConfig
             'tones' => self::TONES,
             'theme' => collect(self::APPS)->map(fn ($l, $a) => self::theme($a))->all(),
             'theme_defaults' => self::THEME_DEFAULTS,
+            'update' => collect(self::APPS)->map(fn ($l, $a) => self::update($a))->all(),
+            'maintenance' => collect(self::APPS)->map(fn ($l, $a) => self::maintenanceSetting($a))->all(),
+            'testers' => self::testers(),
             'bg_palette' => collect(self::BG_PALETTE)->map(fn ($l, $hex) => ['hex' => $hex, 'label' => $l])->values()->all(),
         ];
     }

@@ -231,7 +231,8 @@ class ConfigController extends Controller
     }
 
     /**
-     * Section « apps » : chaque partie envoyée (fonctions, boutons, textes, bandeau, contacts) remplace la précédente,
+     * Section « apps » : chaque partie envoyée (fonctions, boutons, textes, bandeau, contacts, thème, public des fonctions,
+     * comptes de test, versions, maintenance) remplace la précédente,
      * les autres sont conservées. Clés inconnues refusées, contraste des couleurs vérifié.
      */
     private function appsValue(array $d): array
@@ -302,10 +303,57 @@ class ConfigController extends Controller
             if (! empty($b['enabled']) && empty($b['apps'])) {
                 $err['banner.apps'] = 'Choisissez au moins une application.';
             }
+            [$on, $e] = $this->untilCheck((bool) $b['enabled'], $b['until'] ?? null, $cur['banner']['until'] ?? null);
+            if ($e) {
+                $err['banner.until'] = $e;
+            }
+            $b['enabled'] = $on;
             $cur['banner'] = ['enabled' => (bool) $b['enabled'], 'text' => trim((string) ($b['text'] ?? '')), 'tone' => $b['tone'], 'apps' => array_values($b['apps'] ?? []), 'until' => $b['until'] ?? null];
         }
         if (array_key_exists('contacts', $d)) {
             $cur['contacts'] = array_map(fn ($v) => $v ?: null, array_intersect_key($d['contacts'] + ['phone' => null, 'whatsapp' => null, 'email' => null], array_flip(['phone', 'whatsapp', 'email'])));
+        }
+        if (array_key_exists('audience', $d)) {
+            $unknown = array_diff(array_keys($d['audience']), array_keys(AppConfig::FEATURES));
+            if ($unknown) {
+                throw DomainError::rule('unknown_feature', 'Fonction inconnue : '.implode(', ', $unknown).'.');
+            }
+            // seul l'essai est stocké ; « tout le monde » est la valeur d'origine
+            $cur['audience'] = array_filter($d['audience'], fn ($v) => $v === 'testers');
+        }
+        if (array_key_exists('testers', $d)) {
+            $cur['testers'] = array_values(array_unique(array_map(fn ($t) => str_contains($t, '@') ? mb_strtolower(trim($t)) : trim($t), $d['testers'])));
+        }
+        foreach (['update', 'maintenance'] as $part) {
+            if (array_key_exists($part, $d)) {
+                $unknown = array_diff(array_keys($d[$part]), array_keys(AppConfig::APPS));
+                if ($unknown) {
+                    throw DomainError::rule('unknown_app', 'Application inconnue : '.implode(', ', $unknown).'.');
+                }
+            }
+        }
+        if (array_key_exists('update', $d)) {
+            $cur['update'] = (array) ($cur['update'] ?? []);
+            foreach ($d['update'] as $app => $u) {
+                $min = (int) ($u['min_build'] ?? 0);
+                $rec = (int) ($u['recommended_build'] ?? 0);
+                if ($rec && $min && $rec < $min) {
+                    $err["update.$app.recommended_build"] = 'La version conseillée doit être au moins égale à la version minimale.';
+                }
+                $cur['update'][$app] = array_filter(['min_build' => $min, 'recommended_build' => $rec, 'message' => trim((string) ($u['message'] ?? '')) ?: null]);
+            }
+            $cur['update'] = array_filter($cur['update']);
+        }
+        if (array_key_exists('maintenance', $d)) {
+            $cur['maintenance'] = (array) ($cur['maintenance'] ?? []);
+            foreach ($d['maintenance'] as $app => $m) {
+                [$on, $e] = $this->untilCheck((bool) $m['enabled'], $m['until'] ?? null, $cur['maintenance'][$app]['until'] ?? null);
+                if ($e) {
+                    $err["maintenance.$app.until"] = $e;
+                }
+                $m['enabled'] = $on;
+                $cur['maintenance'][$app] = ['enabled' => (bool) $m['enabled'], 'message' => trim((string) ($m['message'] ?? '')) ?: null, 'until' => $m['until'] ?? null];
+            }
         }
         if (array_key_exists('theme', $d)) {
             $unknown = array_diff(array_keys($d['theme']), array_keys(AppConfig::APPS));
@@ -331,6 +379,22 @@ class ConfigController extends Controller
         return $cur + ['version' => $d['version'], 'confirm_sensitive' => $d['confirm_sensitive'] ?? null];
     }
 
+    /**
+     * Date de fin d'un bandeau ou d'une maintenance : une nouvelle date doit être future ; une date déjà enregistrée et
+     * passée (renvoyée telle quelle par la console) est acceptée et éteint l'élément. Retour : [actif, erreur].
+     */
+    private function untilCheck(bool $on, ?string $until, ?string $saved): array
+    {
+        if (! $until || \Illuminate\Support\Carbon::parse($until)->isFuture()) {
+            return [$on, null];
+        }
+        if ($saved && \Illuminate\Support\Carbon::parse($saved)->equalTo(\Illuminate\Support\Carbon::parse($until))) {
+            return [false, null];
+        }
+
+        return [$on, $on ? 'La date de fin doit être dans le futur.' : null];
+    }
+
     public function updateSettings(Request $r, string $section)
     {
         abort_unless(array_key_exists($section, Settings::DEFAULTS), 404);
@@ -348,9 +412,13 @@ class ConfigController extends Controller
                 'buttons' => 'sometimes|array', 'buttons.*' => 'array', 'buttons.*.visible' => 'sometimes|boolean', 'buttons.*.label' => 'nullable|string|max:40', 'buttons.*.color' => ['nullable', 'regex:/^#[0-9A-Fa-f]{6}$/'],
                 'texts' => 'sometimes|array', 'texts.*' => 'nullable|string|max:200',
                 'banner' => 'sometimes|array', 'banner.enabled' => 'required_with:banner|boolean', 'banner.text' => 'nullable|string|max:200', 'banner.tone' => ['required_with:banner', Rule::in(array_keys(AppConfig::TONES))],
-                'banner.apps' => 'required_with:banner|array', 'banner.apps.*' => Rule::in(array_keys(AppConfig::APPS)), 'banner.until' => 'nullable|date|after:now',
+                'banner.apps' => 'required_with:banner|array', 'banner.apps.*' => Rule::in(array_keys(AppConfig::APPS)), 'banner.until' => 'nullable|date',
                 'contacts' => 'sometimes|array', 'contacts.phone' => ['nullable', 'regex:/^\+225\d{10}$/'], 'contacts.whatsapp' => ['nullable', 'regex:/^\+225\d{10}$/'], 'contacts.email' => 'nullable|email|max:120',
-                'theme' => 'sometimes|array', 'theme.*' => 'array', 'theme.*.primary' => ['nullable', 'regex:/^#[0-9A-Fa-f]{6}$/'], 'theme.*.bg' => ['nullable', 'regex:/^#[0-9A-Fa-f]{6}$/']],
+                'theme' => 'sometimes|array', 'theme.*' => 'array', 'theme.*.primary' => ['nullable', 'regex:/^#[0-9A-Fa-f]{6}$/'], 'theme.*.bg' => ['nullable', 'regex:/^#[0-9A-Fa-f]{6}$/'],
+                'audience' => 'sometimes|array', 'audience.*' => 'in:all,testers',
+                'testers' => 'sometimes|array|max:50', 'testers.*' => ['string', 'max:120', 'regex:/^(\+225\d{10}|[^@\s]+@[^@\s]+\.[^@\s]+)$/'],
+                'update' => 'sometimes|array', 'update.*' => 'array', 'update.*.min_build' => 'nullable|integer|min:0|max:1000000', 'update.*.recommended_build' => 'nullable|integer|min:0|max:1000000', 'update.*.message' => 'nullable|string|max:200',
+                'maintenance' => 'sometimes|array', 'maintenance.*' => 'array', 'maintenance.*.enabled' => 'required|boolean', 'maintenance.*.message' => 'nullable|string|max:200', 'maintenance.*.until' => 'nullable|date'],
             'partners' => ['checklist' => 'required|array|min:1', 'checklist.*' => 'string|max:120', 'document_types' => 'required|array|min:1', 'document_types.*.label' => 'required|string|max:120', 'document_types.*.required' => 'boolean'],
         ][$section];
         $d = $r->validate($rules + ['version' => 'required|integer', 'confirm_sensitive' => 'nullable|boolean']);

@@ -39,7 +39,7 @@ trait MarketplaceSetup
 
     public function call($method, $uri, $parameters = [], $cookies = [], $files = [], $server = [], $content = null)
     {
-        if (preg_match('#^/api/v1/(merchant|courier|sender)#', $uri)) {
+        if (preg_match('#^/api/v1/(merchant|courier|sender|app-config)#', $uri)) {
             $this->app['auth']->forgetGuards();
             if ($this->bearer) {
                 $server['HTTP_AUTHORIZATION'] = 'Bearer '.$this->bearer;

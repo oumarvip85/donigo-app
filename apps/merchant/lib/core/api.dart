@@ -56,6 +56,16 @@ class Api {
   void Function(String token, DateTime? exp)? onToken;
   Future<void>? _refreshing;
 
+  /// Numéro de version de l'application (version code Android, fourni à la compilation) : envoyé au serveur
+  /// pour le contrôle de version minimale. 0 = inconnu (compilation de développement).
+  static int appBuild = int.tryParse(const String.fromEnvironment('APP_VERSION')) ?? 0;
+
+  /// Maintenance ou mise à jour obligatoire signalée par le serveur (la configuration est relue pour afficher l'écran).
+  static void Function(String code)? onGate;
+
+  /// Connexion ou fin de session : la configuration des applications est recalculée pour le compte.
+  static void Function()? onSession;
+
   static final _rnd = Random.secure();
   static String idemKey() => List.generate(16, (_) => _rnd.nextInt(256).toRadixString(16).padLeft(2, '0')).join();
 
@@ -69,6 +79,7 @@ class Api {
 
   Map<String, String> _headers({bool json = true, String? idem}) => {
     'Accept': 'application/json',
+    'X-App-Build': ?(appBuild > 0 ? '$appBuild' : null),
     if (json) 'Content-Type': 'application/json',
     'Authorization': ?(token == null ? null : 'Bearer $token'),
     'Idempotency-Key': ?idem,
@@ -76,7 +87,9 @@ class Api {
 
   void setToken(Map? t) {
     if (t == null) return;
+    final was = token;
     token = t['value'] as String?;
+    if (was == null && token != null) onSession?.call();
     expiresAt = t['expires_at'] != null ? DateTime.tryParse('${t['expires_at']}') : null;
     if (token != null) onToken?.call(token!, expiresAt);
   }
@@ -113,7 +126,10 @@ class Api {
     if (r.statusCode == 401 && token != null && sessionEnded(body)) {
       token = null;
       onUnauthorized?.call();
+      onSession?.call();
     }
+    final code = '${e?['code'] ?? ''}';
+    if (code == 'maintenance' || code == 'update_required') onGate?.call(code);
     throw ApiError(r.statusCode, '${e?['code'] ?? 'http_${r.statusCode}'}', '${e?['message'] ?? (r.statusCode >= 500 ? 'Erreur serveur. Réessayez.' : 'Requête refusée.')}', fields);
   }
 

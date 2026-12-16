@@ -64,7 +64,7 @@ class SenderController extends Controller
         }
     }
 
-    public function config()
+    public function config(Request $r)
     {
         $cfg = Marketplace::cfg();
 
@@ -79,7 +79,7 @@ class SenderController extends Controller
             'restrictions' => 'Interdits : armes, munitions, explosifs, produits inflammables, drogues et stupéfiants, médicaments sans ordonnance, animaux vivants, espèces et objets de valeur non déclarés, contrefaçons et tout objet illégal en Côte d\'Ivoire.',
             'delivery_code_available' => true,
             'group' => ['max_parcels' => Groups::maxStops(), 'vehicles' => Groups::vehicles() ?: null, 'payment_modes' => array_values(array_filter(['cash_pickup', 'cash_delivery'], fn ($m) => AppConfig::on($m === 'cash_pickup' ? 'pay_pickup' : 'pay_delivery')))],
-            'features' => AppConfig::forApp('expediteur')['features'],
+            'features' => AppConfig::forApp('expediteur', $r->user())['features'],
             'vehicles' => Vehicles::active(true),
             'sizes' => [['value' => 'small', 'label' => 'Petit (enveloppe, sac à main)'], ['value' => 'medium', 'label' => 'Moyen (carton à chaussures)'], ['value' => 'large', 'label' => 'Grand (carton, sac de voyage)']],
         ]]);

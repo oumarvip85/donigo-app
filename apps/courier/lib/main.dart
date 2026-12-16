@@ -156,6 +156,7 @@ class _DonigoLivreurState extends State<DonigoLivreur> with WidgetsBindingObserv
         title: 'Espace livreurs',
         debugShowCheckedModeBanner: false,
         theme: buildTheme(),
+        builder: (c, child) => AppGate(child: child ?? const SizedBox.shrink()),
         routerConfig: router,
         scaffoldMessengerKey: messenger,
         locale: const Locale('fr'),

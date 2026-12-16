@@ -123,4 +123,36 @@ void main() {
     expect(C.primary, C.defaultPrimary);
     expect(C.bg, C.defaultBg);
   });
+
+  testWidgets('écran bloquant : maintenance, mise à jour obligatoire, puis application ouverte', (t) async {
+    SharedPreferences.setMockInitialValues({});
+    Api.appBuild = 158;
+    addTearDown(() => Api.appBuild = 0);
+    AppConfig.instance.apply({
+      'features': {},
+      'maintenance': {'message': 'Maintenance du service', 'until': '2030-01-02T13:30:00Z'},
+    });
+    await t.pumpWidget(
+      AppConfigScope(
+        child: MaterialApp(
+          builder: (c, child) => AppGate(child: child!),
+          home: const Scaffold(body: Text('ACCUEIL')),
+        ),
+      ),
+    );
+    expect(find.byKey(const Key('gate-maintenance')), findsOneWidget);
+    expect(find.textContaining('Retour prévu le'), findsOneWidget);
+    AppConfig.instance.apply({
+      'features': {},
+      'update': {'min_build': 159, 'url': 'https://donigo.prix2gros.fr/telechargement/x.apk'},
+    });
+    await t.pump();
+    expect(find.byKey(const Key('gate-update')), findsOneWidget);
+    AppConfig.instance.apply({
+      'features': {},
+      'update': {'min_build': 158},
+    });
+    await t.pump();
+    expect(find.text('ACCUEIL'), findsOneWidget);
+  });
 }

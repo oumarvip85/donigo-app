@@ -80,6 +80,7 @@ class _DonigoEntrepriseState extends State<DonigoEntreprise> {
         title: 'DoniGo Entreprise',
         debugShowCheckedModeBanner: false,
         theme: buildTheme(),
+        builder: (c, child) => AppGate(child: child ?? const SizedBox.shrink()),
         routerConfig: router,
         scaffoldMessengerKey: messenger,
         locale: const Locale('fr'),

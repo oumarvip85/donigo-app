@@ -40,6 +40,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'mperm' => \App\Http\Middleware\RequireMerchantPermission::class,
             'token' => \App\Http\Middleware\TokenSession::class,
             'feature' => \App\Http\Middleware\RequireFeature::class,
+            'appgate' => \App\Http\Middleware\AppGate::class,
         ]);
         $middleware->trustProxies(at: '*');
     })
