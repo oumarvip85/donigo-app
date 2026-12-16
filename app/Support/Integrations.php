@@ -99,7 +99,8 @@ class Integrations
         }
         $pub = $i->public_config ?? [];
         foreach ($c['public'] as $k => $f) {
-            $v = trim((string) ($in['public'][$k] ?? ($pub[$k] ?? '')));
+            // champ envoyé vide = valeur effacée (la requête transforme "" en null) ; champ absent = valeur conservée
+            $v = trim((string) (array_key_exists($k, (array) ($in['public'] ?? [])) ? $in['public'][$k] : ($pub[$k] ?? '')));
             if ($v === '' && ! empty($f['required'])) {
                 $errors["public.$k"] = $f['label'].' : obligatoire.';
             } elseif (mb_strlen($v) > $f['max'] || (isset($f['regex']) && $v !== '' && ! preg_match($f['regex'], $v))) {

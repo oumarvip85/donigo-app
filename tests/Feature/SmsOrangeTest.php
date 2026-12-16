@@ -86,6 +86,15 @@ class SmsOrangeTest extends PlatformTestCase
         $this->as($o)->postJson('/api/v1/platform/integrations/sms/send-test', ['phone' => '+225 05 05 05 05 05'])->assertOk()->assertJsonPath('ok', false)->assertJsonPath('message', fn ($m) => str_contains($m, 'HTTP 400') && str_contains($m, 'SVC0002'));
         Http::assertSent(fn ($q) => str_contains($q->url(), 'smsmessaging') && ($q['outboundSMSMessageRequest']['senderName'] ?? null) === 'DoniGo');
         $this->assertSame('failed', DB::table('sms_messages')->latest('id')->value('status'));
+
+        // champ vidé dans la console : le nom est bien effacé, l'envoi repart sans senderName
+        $this->configure($o, '');
+        $this->assertNull(IntegrationConfig::where('key', 'sms')->first()->public_config['sender'] ?? null);
+        IntegrationConfig::where('key', 'sms')->update(['status' => 'active']);
+        Http::swap(new Factory);
+        $this->fakeOrange([]);
+        $this->as($o)->postJson('/api/v1/platform/integrations/sms/send-test', ['phone' => '0505050505'])->assertOk()->assertJsonPath('ok', true);
+        Http::assertSent(fn ($q) => str_contains($q->url(), 'smsmessaging') && ! isset($q['outboundSMSMessageRequest']['senderName']));
     }
 
     public function test_expired_token_is_renewed_once(): void
