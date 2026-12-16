@@ -78,6 +78,29 @@ class SmsChapChapSendTest extends PlatformTestCase
         $this->assertStringContainsString('aucun template', $msg);
     }
 
+    public function test_event_templates_are_checked(): void
+    {
+        $o = $this->platformUser();
+        $ev = '0199a1b2-aaaa-7c3d-9b20-5d2a1f6b7c91';
+        $this->configure($o, ['tpl_recipient_code' => $ev])->assertOk();
+        $test = ['template_id' => self::TPL, 'name' => 'Test console', 'required_variables' => []];
+        $this->fake([$test]);
+        $res = fn () => collect($this->as($o)->postJson('/api/v1/platform/integrations/sms', ['action' => 'test'])->assertOk()->json('integrations'))->firstWhere('key', 'sms');
+        $this->assertStringContainsString('livreur trouvé + code', $res()['last_test_result']);
+        $this->assertSame('configured', $res()['status']);
+
+        Http::swap(new Factory);
+        $this->fake([$test, ['template_id' => $ev, 'name' => 'Code', 'required_variables' => ['code', 'montant']]]);
+        $this->assertStringContainsString('montant', $res()['last_test_result']);
+
+        Http::swap(new Factory);
+        $this->fake([$test, ['template_id' => $ev, 'name' => 'Code', 'required_variables' => ['code', 'lien'], 'contact_variables' => ['prenom']]]);
+        $r = $res();
+        $this->assertSame('active', $r['status']);
+        $this->assertStringContainsString('SMS automatiques : livreur trouvé + code', $r['last_test_result']);
+        $this->assertSame('SMS livreur trouvé + code de remise', collect($r['public_fields'])->firstWhere('key', 'tpl_recipient_code')['short']);
+    }
+
     public function test_refusal_is_reported_and_diagnosed(): void
     {
         $o = $this->platformUser();

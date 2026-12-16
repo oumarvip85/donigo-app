@@ -125,6 +125,7 @@ class ShipmentFlow
     public static function event(Shipment $s, string $type, ?string $from, ?string $to, ?string $actorType, $actorId, ?string $note = null): void
     {
         ShipmentEvent::create(['shipment_id' => $s->id, 'type' => $type, 'from_status' => $from, 'to_status' => $to, 'actor_type' => $actorType, 'actor_id' => $actorId, 'note' => $note, 'occurred_at' => now()]);
+        \App\Support\SmsEvents::onTransition($s, $from, $to);
         $notify = ['COLLECTED' => 'collecté', 'DELIVERED' => 'livré', 'FAILED_ATTEMPT' => 'en échec de livraison', 'CANCELLED' => 'annulé', 'RETURNING' => 'en retour', 'RETURNED' => 'retourné'];
         if ($s->owner_type === 'merchant' && $to && $to !== $from && isset($notify[$to]) && $actorType !== 'merchant') {
             $kind = in_array($to, ['FAILED_ATTEMPT', 'CANCELLED', 'RETURNING'], true) ? 'incident' : 'shipment';

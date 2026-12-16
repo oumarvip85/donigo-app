@@ -27,19 +27,19 @@ class Sms
      *
      * @return array{0: bool, 1: string} [ok, identifiant fournisseur ou message d'erreur]
      */
-    public static function send(string $phone, string $text, string $purpose, bool $requireActive = true, ?array $template = null): array
+    public static function send(string $phone, string $text, string $purpose, bool $requireActive = true, ?array $template = null, ?string $ref = null): array
     {
         $i = IntegrationConfig::where('key', 'sms')->first();
         $to = self::ivorian($phone);
         if (! $i || ($requireActive && $i->status !== 'active')) {
-            return self::log($to ?? $phone, $purpose, $i?->provider, false, 'Service SMS inactif');
+            return self::log($to ?? $phone, $purpose, $i?->provider, false, 'Service SMS inactif', $ref);
         }
         if (! $to) {
-            return self::log($phone, $purpose, $i->provider, false, 'Numéro ivoirien attendu (+225 et 10 chiffres)');
+            return self::log($phone, $purpose, $i->provider, false, 'Numéro ivoirien attendu (+225 et 10 chiffres)', $ref);
         }
         $text = trim($text);
         if ($i->provider !== 'chapchapsend' && ($text === '' || mb_strlen($text) > 480)) {
-            return self::log($to, $purpose, $i->provider, false, 'Texte vide ou trop long');
+            return self::log($to, $purpose, $i->provider, false, 'Texte vide ou trop long', $ref);
         }
         try {
             [$ok, $res] = match ($i->provider) {
@@ -51,7 +51,7 @@ class Sms
             [$ok, $res] = [false, 'Échec de connexion : '.mb_substr($e->getMessage(), 0, 120)];
         }
 
-        return self::log($to, $purpose, $i->provider, $ok, $res);
+        return self::log($to, $purpose, $i->provider, $ok, $res, $ref);
     }
 
     /** +225 suivi de 10 chiffres, sinon null. */
@@ -296,10 +296,26 @@ class Sms
         if (! empty($tt['required_variables'])) {
             return [false, 'ChapChapSend : le template de test ne doit pas avoir de variable ('.implode(', ', (array) $tt['required_variables']).')'];
         }
+        $events = [];
+        foreach (SmsEvents::EVENTS as $e) {
+            $id = trim((string) ($i->public_config[$e['field']] ?? ''));
+            if ($id === '') {
+                continue;
+            }
+            $et = $items->firstWhere('template_id', $id);
+            if (! $et) {
+                return [false, 'ChapChapSend : template « '.$e['label'].' » non validé ou introuvable'];
+            }
+            $extra = array_diff((array) ($et['required_variables'] ?? []), $e['vars']);
+            if ($extra) {
+                return [false, 'ChapChapSend : template « '.$e['label'].' » : variable(s) inconnue(s) '.implode(', ', $extra).' (attendues : '.implode(', ', $e['vars']).')'];
+            }
+            $events[] = $e['label'];
+        }
         $c = self::ccs($i)->get(self::CCS.'/api/integrations/sms/credits');
         $credits = $c->ok() ? self::ccsCredits((array) $c->json()) : ($c->status() === 403 ? 'solde non lisible (permission credits:read absente)' : 'solde indisponible');
 
-        return [true, 'ChapChapSend : '.$items->count().' template(s) validé(s), template de test « '.mb_substr((string) ($tt['name'] ?? ''), 0, 40).' » prêt ; '.$credits];
+        return [true, 'ChapChapSend : '.$items->count().' template(s) validé(s), template de test « '.mb_substr((string) ($tt['name'] ?? ''), 0, 40).' » prêt ; SMS automatiques : '.($events ? implode(', ', $events) : 'aucun').' ; '.$credits];
     }
 
     /** Résumé lisible du solde (format non documenté en détail : valeurs numériques, Côte d'Ivoire en priorité). */
@@ -410,9 +426,9 @@ class Sms
         return 'HTTP '.$r->status().($txt !== '' ? ' — '.mb_substr($txt, 0, 140) : '');
     }
 
-    private static function log(string $to, string $purpose, ?string $provider, bool $ok, string $res): array
+    private static function log(string $to, string $purpose, ?string $provider, bool $ok, string $res, ?string $ref = null): array
     {
-        DB::table('sms_messages')->insert(['purpose' => mb_substr($purpose, 0, 40), 'to_masked' => self::mask($to), 'provider' => $provider, 'status' => $ok ? 'sent' : 'failed',
+        DB::table('sms_messages')->insert(['purpose' => mb_substr($purpose, 0, 40), 'ref' => $ref !== null ? mb_substr($ref, 0, 60) : null, 'to_masked' => self::mask($to), 'provider' => $provider, 'status' => $ok ? 'sent' : 'failed',
             'provider_id' => $ok ? mb_substr($res, 0, 120) : null, 'error' => $ok ? null : mb_substr($res, 0, 250), 'created_at' => now(), 'updated_at' => now()]);
 
         return [$ok, $res];
