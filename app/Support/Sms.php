@@ -305,24 +305,32 @@ class Sms
     /** Résumé lisible du solde (format non documenté en détail : valeurs numériques, Côte d'Ivoire en priorité). */
     private static function ccsCredits(array $j): string
     {
-        $leaves = [];
-        $walk = function ($v, string $path) use (&$walk, &$leaves) {
-            if (is_array($v)) {
-                foreach ($v as $k => $x) {
-                    $walk($x, $path === '' ? (string) $k : $path.'.'.$k);
-                }
-            } elseif (is_int($v) || is_float($v)) {
-                $leaves[$path] = $v;
+        // Format documenté : {"sms":[{"country_code":"CI","balance":20}],"whatsapp":200}
+        $sms = [];
+        foreach ((array) ($j['sms'] ?? []) as $k => $row) {
+            if (is_array($row) && isset($row['balance']) && is_numeric($row['balance'])) {
+                $sms[strtoupper((string) ($row['country_code'] ?? '?'))] = (int) $row['balance'];
+            } elseif (is_numeric($row) && is_string($k)) {
+                $sms[strtoupper($k)] = (int) $row;
             }
-        };
-        $walk($j, '');
-        if (! $leaves) {
-            return 'solde : réponse sans valeur chiffrée';
         }
-        $ci = array_filter($leaves, fn ($k) => preg_match('/\b(ci|civ)\b|ivoire|225/i', str_replace(['.', '_'], ' ', $k)), ARRAY_FILTER_USE_KEY);
-        $show = array_slice($ci ?: $leaves, 0, 4, true);
+        $parts = [];
+        if ($sms) {
+            $ci = $sms['CI'] ?? null;
+            unset($sms['CI']);
+            $parts[] = 'solde SMS Côte d\'Ivoire : '.($ci ?? 0);
+            $other = array_filter($sms);
+            if ($other) {
+                $parts[] = 'autres pays : '.implode(', ', array_map(fn ($c, $v) => $c.' '.$v, array_keys($other), $other));
+            }
+        } else {
+            $parts[] = 'solde SMS : non communiqué';
+        }
+        if (isset($j['whatsapp']) && is_numeric($j['whatsapp'])) {
+            $parts[] = 'WhatsApp : '.(int) $j['whatsapp'];
+        }
 
-        return 'solde '.implode(', ', array_map(fn ($k, $v) => $k.' = '.$v, array_keys($show), $show));
+        return implode(' ; ', $parts).' (crédits passerelle personnelle : voir le portail)';
     }
 
     /** Statut de livraison des SMS ChapChapSend récents (pas de rappel chez eux : interrogation à la lecture du journal). */

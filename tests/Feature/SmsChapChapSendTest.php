@@ -24,7 +24,7 @@ class SmsChapChapSendTest extends PlatformTestCase
     {
         Http::fake([
             'api.chapchapsend.com/api/integrations/sms/templates' => Http::response(['items' => $templates]),
-            'api.chapchapsend.com/api/integrations/sms/credits' => Http::response(['sms' => ['CI' => 18, 'SN' => 0], 'whatsapp' => 200]),
+            'api.chapchapsend.com/api/integrations/sms/credits' => Http::response(['sms' => [['country_code' => 'CI', 'balance' => 18], ['country_code' => 'SN', 'balance' => 0]], 'whatsapp' => 200]),
             'api.chapchapsend.com/api/integrations/sms/send-template' => $send === 201
                 ? Http::response(['message_id' => 'msg-42', 'to' => '+2250707070707', 'status' => 'sent', 'sender' => null], 201)
                 : Http::response(['detail' => 'Téléphone passerelle hors ligne.'], $send),
@@ -52,7 +52,7 @@ class SmsChapChapSendTest extends PlatformTestCase
         $this->assertStringNotContainsString(self::KEY, $r->getContent());
         $row = collect($r->json('integrations'))->firstWhere('key', 'sms');
         $this->assertSame(['active', true], [$row['status'], $row['send_test']]);
-        $this->assertStringContainsString('sms.CI = 18', $row['last_test_result']);
+        $this->assertStringContainsString("solde SMS Côte d'Ivoire : 18 ; WhatsApp : 200", $row['last_test_result']);
         Http::assertNotSent(fn ($q) => str_contains($q->url(), 'send-template'));
         Http::assertSent(fn ($q) => $q->hasHeader('X-Api-Key', self::KEY));
 
