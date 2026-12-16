@@ -9,7 +9,7 @@ $app = $home.'/donigo_app';
 $stage = __DIR__.'/__STAGE__';
 $step = $_GET['step'] ?? 'check';
 function rrmdir($d) { if (!is_dir($d) || is_link($d)) { @unlink($d); return; } foreach (array_diff(scandir($d), ['.', '..']) as $f) rrmdir("$d/$f"); @rmdir($d); }
-function pub($app) { foreach (['.htaccess', 'favicon.ico', 'robots.txt', 'favicon.svg', 'favicon-16.png', 'favicon-32.png', 'favicon-48.png', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png', 'maskable-512.png', 'site.webmanifest'] as $f) if (is_file($app.'/public/'.$f)) copy($app.'/public/'.$f, __DIR__.'/'.$f); foreach (['build', 'expediteur', 'livreur', 'entreprise', 'logo'] as $d) { rrmdir(__DIR__.'/'.$d); if (is_dir($app.'/public/'.$d)) rcopy($app.'/public/'.$d, __DIR__.'/'.$d); } }
+function pub($app) { foreach (['.htaccess', 'favicon.ico', 'robots.txt', 'favicon.svg', 'favicon-16.png', 'favicon-32.png', 'favicon-48.png', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png', 'maskable-512.png', 'site.webmanifest', 'suivi.js'] as $f) if (is_file($app.'/public/'.$f)) copy($app.'/public/'.$f, __DIR__.'/'.$f); foreach (['build', 'expediteur', 'livreur', 'entreprise', 'logo'] as $d) { rrmdir(__DIR__.'/'.$d); if (is_dir($app.'/public/'.$d)) rcopy($app.'/public/'.$d, __DIR__.'/'.$d); } }
 function rcopy($s, $t) { if (is_dir($s)) { @mkdir($t, 0755, true); foreach (array_diff(scandir($s), ['.', '..']) as $f) rcopy("$s/$f", "$t/$f"); } else { copy($s, $t); } }
 $out = ['step' => $step];
 if ($step === 'check') {
