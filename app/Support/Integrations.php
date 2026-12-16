@@ -49,11 +49,13 @@ class Integrations
         'payments.card' => ['label' => 'Carte bancaire (agrégateur agréé)', 'help' => 'Si différent de l\'agrégateur principal.', 'providers' => ['cinetpay' => 'CinetPay', 'paydunya' => 'PayDunya', 'paystack' => 'Paystack'],
             'public' => ['merchant_id' => ['label' => 'Identifiant marchand', 'max' => 120, 'required' => true]], 'secret' => ['api_key' => ['label' => 'Clé API', 'max' => 400, 'required' => true], 'secret_key' => ['label' => 'Clé secrète', 'max' => 400]], 'modes' => true, 'testable' => []],
         'sms' => [
-            'label' => 'SMS', 'help' => 'Alertes clients et codes. Orange SMS API Côte d\'Ivoire : Client ID et Client secret de l\'application (developer.orange.com). Nom d\'expéditeur : laisser vide tant qu\'Orange ne l\'a pas validé (nom par défaut du compte utilisé). Le test vérifie l\'authentification et le solde, sans consommer de SMS.',
-            'providers' => ['orange' => 'Orange SMS API (Côte d\'Ivoire)', 'twilio' => 'Twilio', 'infobip' => 'Infobip'],
-            'public' => ['sender' => ['label' => 'Nom d\'expéditeur validé (vide = défaut)', 'max' => 11, 'regex' => '/^[A-Za-z0-9 ]{3,11}$/'], 'account' => ['label' => 'Client ID (Orange) / SID (Twilio)', 'max' => 120, 'required' => true]],
-            'secret' => ['api_key' => ['label' => 'Client secret (Orange) / jeton', 'max' => 400, 'required' => true]],
-            'modes' => false, 'testable' => ['orange', 'twilio'], 'send_test' => ['orange'],
+            'label' => 'SMS', 'help' => 'Alertes clients et codes. Orange SMS API Côte d\'Ivoire : Client ID et Client secret (developer.orange.com). ChapChapSend : clé d\'API (portail › Développeurs › Clés d\'API, permissions sms:send, sms:template:read, credits:read, sms:history:read) et identifiant du template de test validé ; passerelle personnelle ou Pro choisie dans le portail ChapChapSend (SMS › Paramètres). Nom d\'expéditeur : laisser vide tant qu\'il n\'est pas validé. Le test vérifie la connexion et le solde, sans consommer de SMS.',
+            'providers' => ['orange' => 'Orange SMS API (Côte d\'Ivoire)', 'chapchapsend' => 'ChapChapSend (passerelle personnelle ou Pro)', 'twilio' => 'Twilio', 'infobip' => 'Infobip'],
+            'public' => ['sender' => ['label' => 'Nom d\'expéditeur validé (vide = défaut)', 'max' => 11, 'regex' => '/^[A-Za-z0-9 ]{3,11}$/'],
+                'account' => ['label' => 'Client ID (Orange) / SID (Twilio)', 'max' => 120, 'required' => true, 'only' => ['orange', 'twilio', 'infobip']],
+                'test_template' => ['label' => 'Identifiant du template de test validé (ChapChapSend, sans variable)', 'max' => 80, 'regex' => '/^[A-Za-z0-9-]{8,80}$/', 'required' => true, 'only' => ['chapchapsend']]],
+            'secret' => ['api_key' => ['label' => 'Client secret (Orange) / clé d\'API (ChapChapSend) / jeton (Twilio)', 'max' => 400, 'required' => true]],
+            'modes' => false, 'testable' => ['orange', 'chapchapsend', 'twilio'], 'send_test' => ['orange', 'chapchapsend'],
         ],
         'push' => [
             'label' => 'Notifications push (FCM / APNs)', 'help' => 'Projet Firebase : compte de service (JSON). iOS : clé APNs .p8, Key ID, Team ID.',
@@ -78,7 +80,7 @@ class Integrations
             'providers' => $c['providers'] ?? [], 'modes' => (bool) ($c['modes'] ?? false), 'server' => (bool) ($c['server'] ?? false),
             'testable' => $c ? in_array($i->provider ?? array_key_first($c['providers']), $c['testable'], true) : false,
             'send_test' => $c && in_array($i->provider, $c['send_test'] ?? [], true),
-            'public_fields' => collect($c['public'] ?? [])->map(fn ($f, $k) => ['key' => $k, 'label' => $f['label'], 'required' => (bool) ($f['required'] ?? false), 'value' => $i->public_config[$k] ?? null])->values(),
+            'public_fields' => collect($c['public'] ?? [])->map(fn ($f, $k) => ['key' => $k, 'label' => $f['label'], 'required' => (bool) ($f['required'] ?? false), 'only' => $f['only'] ?? null, 'value' => $i->public_config[$k] ?? null])->values(),
             'secret_fields' => collect($c['secret'] ?? [])->map(fn ($f, $k) => ['key' => $k, 'label' => $f['label'], 'required' => (bool) ($f['required'] ?? false), 'multiline' => (bool) ($f['multiline'] ?? false), 'set' => isset($sec[$k]), 'hint' => $hints[$k] ?? null])->values(),
             'last_test_at' => $i->last_test_at, 'last_test_result' => $i->last_test_result, 'configured_at' => $i->configured_at,
             'configured_by' => $i->configured_by ? User::whereKey($i->configured_by)->value('name') : null];
@@ -99,6 +101,10 @@ class Integrations
         }
         $pub = $i->public_config ?? [];
         foreach ($c['public'] as $k => $f) {
+            // champ propre à d'autres fournisseurs : ignoré (valeur conservée pour un retour en arrière)
+            if (isset($f['only']) && ! in_array($provider, $f['only'], true)) {
+                continue;
+            }
             // champ envoyé vide = valeur effacée (la requête transforme "" en null) ; champ absent = valeur conservée
             $v = trim((string) (array_key_exists($k, (array) ($in['public'] ?? [])) ? $in['public'][$k] : ($pub[$k] ?? '')));
             if ($v === '' && ! empty($f['required'])) {
@@ -159,6 +165,7 @@ class Integrations
                 $i->key === 'maps' && $i->provider === 'mapbox' => self::mapbox($s['server_key'] ?? ''),
                 $i->key === 'push' && $i->provider === 'firebase' => self::firebase($s['service_account'] ?? ''),
                 $i->key === 'sms' && $i->provider === 'orange' => Sms::orangeBalance($i),
+                $i->key === 'sms' && $i->provider === 'chapchapsend' => Sms::ccsCheck($i),
                 $i->key === 'sms' && $i->provider === 'twilio' => self::twilio($i->public_config['account'] ?? '', $s['api_key'] ?? ''),
                 default => [false, 'Clés enregistrées. Adaptateur '.($i->provider ?? 'fournisseur').' non encore intégré : fonction BLOQUÉE.'],
             };

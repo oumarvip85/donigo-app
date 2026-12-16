@@ -29,7 +29,7 @@
     <form class="stack" autocomplete="off" @submit.prevent="save">
       <Field v-model="f.provider" label="Fournisseur" required :options="Object.entries(f.providers).map(([value, label]) => ({ value, label }))" :error="errors.provider" />
       <Field v-if="f.modes" v-model="f.mode" label="Environnement" required :options="[{ value: 'test', label: 'Test (sandbox)' }, { value: 'live', label: 'Production' }]" :error="errors.mode" />
-      <Field v-for="p in f.public_fields" :key="p.key" v-model="f.public[p.key]" :label="p.label" :required="p.required" :error="errors['public.' + p.key]" />
+      <Field v-for="p in f.public_fields.filter((p) => !p.only || p.only.includes(f.provider))" :key="p.key" v-model="f.public[p.key]" :label="p.label" :required="p.required" :error="errors['public.' + p.key]" />
       <div v-for="p in f.secret_fields" :key="p.key" class="stack" style="gap:4px">
         <Field v-model="f.secret[p.key]" :label="p.label" :type="p.multiline ? 'textarea' : 'password'" :rows="6" autocomplete="new-password" :required="p.required && !p.set"
           :help="p.set ? 'Enregistré (' + (p.hint || '••••') + '). Laisser vide pour conserver.' : 'Non renseigné.'" :error="errors['secret.' + p.key]" />
@@ -57,7 +57,7 @@
       </template>
     </section>
     <form class="stack" autocomplete="off" @submit.prevent="sendSms">
-      <p class="small muted" style="margin:0">Un SMS est décompté du forfait Orange. Le numéro est masqué dans le journal.</p>
+      <p class="small muted" style="margin:0">{{ sms.provider === 'chapchapsend' ? 'Un crédit ChapChapSend est débité (template de test de la configuration). Passerelle personnelle : le SMS part de la SIM du téléphone passerelle.' : 'Un SMS est décompté du forfait Orange.' }} Le numéro est masqué dans le journal.</p>
       <Field v-model="sms.phone" label="Numéro du destinataire" type="tel" required help="Côte d’Ivoire, ex. 07 00 00 00 00" :error="errors.phone" />
       <p v-if="sms.result" :class="['alert', sms.result.ok ? 'alert-success' : 'alert-error']" style="margin:0">{{ sms.result.message }}</p>
     </form>
@@ -65,7 +65,7 @@
       <div class="row between"><h3 style="margin:0;font-size:15px">Derniers SMS</h3><Btn kind="t" sm @click="loadSmsLog">Actualiser</Btn></div>
       <p v-if="!sms.log.length" class="small muted" style="margin:0">Aucun SMS.</p>
       <table v-else class="small" style="width:100%">
-        <thead><tr><th align="left">Date</th><th align="left">Numéro</th><th align="left">Usage</th><th align="left">Envoi</th><th align="left">Réception (accusé Orange)</th></tr></thead>
+        <thead><tr><th align="left">Date</th><th align="left">Numéro</th><th align="left">Usage</th><th align="left">Envoi</th><th align="left">Réception ({{ sms.provider === 'chapchapsend' ? 'statut ChapChapSend' : 'accusé Orange' }})</th></tr></thead>
         <tbody><tr v-for="m in sms.log" :key="m.id">
           <td>{{ fmt.dt(m.created_at) }}</td><td>{{ m.to_masked }}</td><td>{{ m.purpose }}</td>
           <td>{{ m.status === 'sent' ? 'Accepté' : 'Refusé' }}<div v-if="m.error" class="muted">{{ m.error }}</div></td>
@@ -74,8 +74,9 @@
             <div v-if="m.provider_id" class="muted">réf. {{ m.provider_id }}</div></td>
         </tr></tbody>
       </table>
-      <p class="small muted" style="margin:0">Accusés de réception : sur developer.orange.com › My apps › DoniGo › Configure (API SMS) › « Configure Callback », coller cette URL dans l’e-mail pré-rempli et l’envoyer. Ne pas la publier.</p>
-      <div class="row" style="gap:8px"><code class="small" style="word-break:break-all;flex:1">{{ sms.dr_url || '…' }}</code><Btn kind="o" sm :disabled="!sms.dr_url" @click="copyDr">Copier</Btn></div>
+      <template v-if="sms.dr_url"><p class="small muted" style="margin:0">Accusés de réception : sur developer.orange.com › My apps › DoniGo › Configure (API SMS) › « Configure Callback », coller cette URL dans l’e-mail pré-rempli et l’envoyer. Ne pas la publier.</p>
+      <div class="row" style="gap:8px"><code class="small" style="word-break:break-all;flex:1">{{ sms.dr_url || '…' }}</code><Btn kind="o" sm :disabled="!sms.dr_url" @click="copyDr">Copier</Btn></div></template>
+      <p v-else-if="sms.provider === 'chapchapsend'" class="small muted" style="margin:0">Statuts relus chez ChapChapSend à chaque actualisation (3 derniers jours).</p>
     </div>
     <template #foot><Btn kind="o" @click="sms = null">Fermer</Btn><Btn kind="p" :loading="busy" @click="sendSms">Envoyer</Btn></template>
   </Modal>
@@ -113,7 +114,7 @@ async function notReceived(m) { try { const r = await post('/platform/integratio
 const STATE = { ok: { i: '✓', c: 'var(--success)', t: 'OK' }, warn: { i: '!', c: 'var(--warn)', t: 'Attention' }, fail: { i: '✕', c: 'var(--error)', t: 'Échec' }, info: { i: 'i', c: 'var(--info)', t: 'Info' } };
 function openSms() { errors.value = {}; sms.value = { phone: '', result: null, log: [], dr_url: '', diag: null, diagBusy: false }; loadSmsLog(); loadDiag(); }
 async function loadDiag() { if (!sms.value) return; sms.value.diagBusy = true; try { const r = await get('/platform/integrations/sms/diagnostic'); if (sms.value) sms.value.diag = r; } catch (e) { notify(e.message, true); } finally { if (sms.value) sms.value.diagBusy = false; } }
-async function loadSmsLog() { try { const r = await get('/platform/integrations/sms/log'); if (sms.value) { sms.value.log = r.data; sms.value.dr_url = r.dr_url; } } catch (e) { notify(e.message, true); } }
+async function loadSmsLog() { try { const r = await get('/platform/integrations/sms/log'); if (sms.value) { sms.value.log = r.data; sms.value.dr_url = r.dr_url; sms.value.provider = r.provider; } } catch (e) { notify(e.message, true); } }
 async function copyDr() { try { await navigator.clipboard.writeText(sms.value.dr_url); notify('URL copiée.'); } catch { notify('Copie impossible : sélectionnez le texte.', true); } }
 async function sendSms() {
   try { const r = await run(() => post('/platform/integrations/sms/send-test', { phone: sms.value.phone })); sms.value.result = r; notify(r.ok ? 'SMS de test envoyé.' : 'Échec : ' + r.message, !r.ok); loadSmsLog(); loadDiag(); } catch {}

@@ -523,15 +523,20 @@ class ConfigController extends Controller
         [$ok, $res] = Sms::send($d['phone'], config('donigo.brand_name').' : SMS de test envoye depuis la console. Aucune action requise.', 'console_test');
         Platform::audit($r->user(), 'integration.sms_test', 'integration', 'sms', null, ['to' => Sms::mask((string) Sms::ivorian($d['phone'])), 'ok' => $ok]);
 
-        return response()->json(['ok' => $ok, 'message' => $ok ? 'SMS accepté par Orange (réf. '.$res.'). Réception sous quelques secondes.' : $res]);
+        $who = $int->provider === 'chapchapsend' ? 'ChapChapSend' : 'Orange';
+
+        return response()->json(['ok' => $ok, 'message' => $ok ? 'SMS accepté par '.$who.' (réf. '.$res.'). Réception sous quelques secondes'.($int->provider === 'chapchapsend' ? ' (passerelle personnelle : téléphone passerelle allumé et en ligne).' : '.') : $res]);
     }
 
     /** Derniers SMS (numéros masqués) + URL d'accusés de réception à déclarer chez Orange. */
     public function smsLog()
     {
+        Sms::ccsRefresh();
+        $provider = IntegrationConfig::where('key', 'sms')->value('provider');
         $rows = DB::table('sms_messages')->latest('id')->limit(20)->get(['id', 'purpose', 'to_masked', 'provider', 'status', 'provider_id', 'delivery_status', 'delivery_at', 'error', 'created_at']);
 
-        return response()->json(['dr_url' => Sms::drUrl(), 'data' => $rows]);
+        // URL d'accusés propre à Orange (ChapChapSend : statut interrogé, pas de rappel)
+        return response()->json(['provider' => $provider, 'dr_url' => $provider === 'orange' ? Sms::drUrl() : null, 'data' => $rows]);
     }
 
     /** Signalement manuel « non reçu » (en l'absence d'accusé Orange). */

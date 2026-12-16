@@ -9,8 +9,8 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 
 /**
- * Envoi de SMS via l'intégration « sms » (adaptateur Orange SMS API Côte d'Ivoire).
- * Jeton OAuth2 mis en cache (~55 min), renouvelé sur 401. Journal sms_messages : numéro masqué, jamais le texte.
+ * Envoi de SMS via l'intégration « sms » : Orange SMS API Côte d'Ivoire (texte) ou ChapChapSend (template validé + variables,
+ * passerelle personnelle ou Pro choisie dans leur portail, même API). Journal sms_messages : numéro masqué, jamais le texte.
  */
 class Sms
 {
@@ -19,8 +19,15 @@ class Sms
     /** Expéditeur technique Orange CI (numéro court du contrat). */
     public const ORANGE_SENDER = 'tel:+2250000';
 
-    /** @return array{0: bool, 1: string} [ok, identifiant fournisseur ou message d'erreur] */
-    public static function send(string $phone, string $text, string $purpose, bool $requireActive = true): array
+    public const CCS = 'https://api.chapchapsend.com';
+
+    /**
+     * $template : ['id' => identifiant ChapChapSend, 'vars' => [...]] (ChapChapSend n'envoie que des templates validés ;
+     * le texte sert aux fournisseurs à texte libre). Test console : template de test de la configuration.
+     *
+     * @return array{0: bool, 1: string} [ok, identifiant fournisseur ou message d'erreur]
+     */
+    public static function send(string $phone, string $text, string $purpose, bool $requireActive = true, ?array $template = null): array
     {
         $i = IntegrationConfig::where('key', 'sms')->first();
         $to = self::ivorian($phone);
@@ -31,12 +38,13 @@ class Sms
             return self::log($phone, $purpose, $i->provider, false, 'Numéro ivoirien attendu (+225 et 10 chiffres)');
         }
         $text = trim($text);
-        if ($text === '' || mb_strlen($text) > 480) {
+        if ($i->provider !== 'chapchapsend' && ($text === '' || mb_strlen($text) > 480)) {
             return self::log($to, $purpose, $i->provider, false, 'Texte vide ou trop long');
         }
         try {
             [$ok, $res] = match ($i->provider) {
                 'orange' => self::orangeSend($i, $to, $text),
+                'chapchapsend' => self::ccsSend($i, $to, $template ?? ($purpose === 'console_test' ? ['id' => $i->public_config['test_template'] ?? null] : null)),
                 default => [false, 'Adaptateur '.$i->provider.' non intégré'],
             };
         } catch (\Throwable $e) {
@@ -106,6 +114,9 @@ class Sms
             $c[] = ['label' => $label, 'state' => $state, 'detail' => $detail];
         };
         $i = IntegrationConfig::where('key', 'sms')->first();
+        if ($i && $i->provider === 'chapchapsend') {
+            return self::ccsDiagnose($i, $add, $c);
+        }
         if (! $i || $i->provider !== 'orange') {
             $add('Fournisseur', 'fail', 'Orange SMS API non sélectionné.');
 
@@ -182,6 +193,159 @@ class Sms
         }
 
         return ['checks' => $c, 'verdict' => ['state' => $v[0], 'title' => $v[1], 'actions' => $actions]];
+    }
+
+    // ---------------- ChapChapSend ----------------
+
+    private static function ccsDiagnose(IntegrationConfig $i, callable $add, array &$c): array
+    {
+        $hasKey = ($i->secrets()['api_key'] ?? '') !== '';
+        $add('Fournisseur', 'info', 'ChapChapSend : passerelle personnelle (SIM du téléphone Android, numéro affiché, ~200 SMS/h) ou Pro (nom d\'expéditeur), choisie dans leur portail.');
+        $add('Clé d\'API', $hasKey ? 'ok' : 'fail', $hasKey ? 'Enregistrée.' : 'Manquante.');
+        $add('Service', $i->status === 'active' ? 'ok' : 'warn', $i->status === 'active' ? 'Actif : les envois sont autorisés.' : 'Inactif : lancez « Tester la connexion ».');
+        $conn = null;
+        if ($hasKey) {
+            try {
+                [$conn, $msg] = self::ccsCheck($i);
+                $add('Connexion et template de test', $conn ? 'ok' : 'fail', $msg);
+            } catch (\Throwable $e) {
+                $conn = false;
+                $add('Connexion', 'fail', mb_substr($e->getMessage(), 0, 160));
+            }
+        }
+        self::ccsRefresh();
+        $log = DB::table('sms_messages')->where('provider', 'chapchapsend');
+        $sent = (clone $log)->where('status', 'sent')->count();
+        $failed = (clone $log)->where('status', 'failed')->count();
+        $ok = (clone $log)->where('delivery_status', 'DeliveredToTerminal')->count();
+        $ko = (clone $log)->whereIn('delivery_status', ['DeliveryImpossible', 'ReportedNotReceived'])->count();
+        $lastErr = (clone $log)->where('status', 'failed')->latest('id')->value('error');
+        $add('Envois DoniGo', $sent ? 'info' : 'warn', $sent.' accepté(s), '.$failed.' refusé(s)'.($lastErr ? ' — dernier refus : '.$lastErr : '').'.');
+        $add('Livraison', $ok ? 'ok' : 'info', $ok.' livré(s), '.$ko.' en échec ou signalé(s) non reçu(s) (statut lu chez ChapChapSend).');
+        $actions = [];
+        if (! $hasKey || $conn === false) {
+            $v = ['fail', 'Connexion à ChapChapSend impossible'];
+            $actions[] = 'Vérifier la clé d\'API et ses permissions, et que le template de test est validé (portail › SMS › Templates).';
+        } elseif ($lastErr && str_contains($lastErr, '409')) {
+            $v = ['fail', 'Envoi refusé par ChapChapSend'];
+            $actions[] = 'Passerelle personnelle : ouvrir l\'application ChapChapSend SMS Gateway, vérifier réseau, batterie (exemption d\'optimisation) et que la passerelle n\'est pas en pause.';
+        } elseif ($lastErr && str_contains($lastErr, '402')) {
+            $v = ['fail', 'Crédits ChapChapSend épuisés'];
+            $actions[] = 'Réclamer les crédits du mois ou recharger (portail › SMS › Facturation).';
+        } elseif ($ok > 0) {
+            $v = ['ok', 'Les SMS arrivent sur les téléphones'];
+        } else {
+            $v = [$i->status === 'active' ? 'ok' : 'warn', $i->status === 'active' ? ($sent ? 'SMS acceptés, livraison en attente de confirmation' : 'Prêt : aucun envoi encore') : 'Lancer « Tester la connexion »'];
+        }
+
+        return ['checks' => $c, 'verdict' => ['state' => $v[0], 'title' => $v[1], 'actions' => $actions]];
+    }
+
+    private static function ccs(IntegrationConfig $i): \Illuminate\Http\Client\PendingRequest
+    {
+        $key = (string) ($i->secrets()['api_key'] ?? '');
+        if ($key === '') {
+            throw new \RuntimeException('Clé d\'API ChapChapSend requise');
+        }
+
+        return Http::withHeaders(['X-Api-Key' => $key])->acceptJson()->timeout(30);
+    }
+
+    private static function ccsError(Response $r): string
+    {
+        $d = $r->json('detail');
+        $txt = is_string($d) ? $d : (is_array($d) ? json_encode($d, JSON_UNESCAPED_UNICODE) : '');
+
+        return 'ChapChapSend : HTTP '.$r->status().($txt !== '' ? ' — '.mb_substr($txt, 0, 160) : '');
+    }
+
+    private static function ccsSend(IntegrationConfig $i, string $to, ?array $tpl): array
+    {
+        $id = trim((string) ($tpl['id'] ?? ''));
+        if ($id === '') {
+            return [false, 'ChapChapSend : aucun template validé associé à cet envoi'];
+        }
+        $body = ['to' => $to, 'template_id' => $id];
+        if ($vars = array_map('strval', (array) ($tpl['vars'] ?? []))) {
+            $body['variables'] = $vars;
+        }
+        if ($name = trim((string) ($i->public_config['sender'] ?? ''))) {
+            $body['sender_name'] = $name;
+        }
+        $r = self::ccs($i)->post(self::CCS.'/api/integrations/sms/send-template', $body);
+        if (! $r->successful() || ! $r->json('message_id')) {
+            return [false, self::ccsError($r)];
+        }
+
+        return [true, (string) $r->json('message_id')];
+    }
+
+    /** Test de connexion : clé, templates validés (dont celui de test), solde. Aucun SMS consommé. */
+    public static function ccsCheck(IntegrationConfig $i): array
+    {
+        $t = self::ccs($i)->get(self::CCS.'/api/integrations/sms/templates');
+        if (! $t->ok()) {
+            return [false, self::ccsError($t).($t->status() === 403 ? ' (ajoutez la permission sms:template:read à la clé)' : '')];
+        }
+        $items = collect((array) $t->json('items'));
+        $test = (string) ($i->public_config['test_template'] ?? '');
+        $tt = $items->firstWhere('template_id', $test);
+        if (! $tt) {
+            return [false, 'ChapChapSend : clé valide, mais le template de test n\'est pas validé ou introuvable ('.$items->count().' template(s) validé(s))'];
+        }
+        if (! empty($tt['required_variables'])) {
+            return [false, 'ChapChapSend : le template de test ne doit pas avoir de variable ('.implode(', ', (array) $tt['required_variables']).')'];
+        }
+        $c = self::ccs($i)->get(self::CCS.'/api/integrations/sms/credits');
+        $credits = $c->ok() ? self::ccsCredits((array) $c->json()) : ($c->status() === 403 ? 'solde non lisible (permission credits:read absente)' : 'solde indisponible');
+
+        return [true, 'ChapChapSend : '.$items->count().' template(s) validé(s), template de test « '.mb_substr((string) ($tt['name'] ?? ''), 0, 40).' » prêt ; '.$credits];
+    }
+
+    /** Résumé lisible du solde (format non documenté en détail : valeurs numériques, Côte d'Ivoire en priorité). */
+    private static function ccsCredits(array $j): string
+    {
+        $leaves = [];
+        $walk = function ($v, string $path) use (&$walk, &$leaves) {
+            if (is_array($v)) {
+                foreach ($v as $k => $x) {
+                    $walk($x, $path === '' ? (string) $k : $path.'.'.$k);
+                }
+            } elseif (is_int($v) || is_float($v)) {
+                $leaves[$path] = $v;
+            }
+        };
+        $walk($j, '');
+        if (! $leaves) {
+            return 'solde : réponse sans valeur chiffrée';
+        }
+        $ci = array_filter($leaves, fn ($k) => preg_match('/\b(ci|civ)\b|ivoire|225/i', str_replace(['.', '_'], ' ', $k)), ARRAY_FILTER_USE_KEY);
+        $show = array_slice($ci ?: $leaves, 0, 4, true);
+
+        return 'solde '.implode(', ', array_map(fn ($k, $v) => $k.' = '.$v, array_keys($show), $show));
+    }
+
+    /** Statut de livraison des SMS ChapChapSend récents (pas de rappel chez eux : interrogation à la lecture du journal). */
+    public static function ccsRefresh(int $max = 20): void
+    {
+        $i = IntegrationConfig::where('key', 'sms')->first();
+        if (! $i || $i->provider !== 'chapchapsend' || ! ($i->secrets()['api_key'] ?? null)) {
+            return;
+        }
+        $rows = DB::table('sms_messages')->where('provider', 'chapchapsend')->where('status', 'sent')->whereNotNull('provider_id')->whereNull('delivery_status')
+            ->where('created_at', '>=', now()->subDays(3))->latest('id')->limit($max)->get(['id', 'provider_id']);
+        foreach ($rows as $m) {
+            try {
+                $r = self::ccs($i)->timeout(10)->get(self::CCS.'/api/integrations/sms/messages/'.rawurlencode($m->provider_id));
+            } catch (\Throwable) {
+                return;
+            }
+            $st = $r->ok() ? $r->json('status') : null;
+            $map = ['delivered' => 'DeliveredToTerminal', 'read' => 'DeliveredToTerminal', 'failed' => 'DeliveryImpossible'];
+            if (isset($map[$st])) {
+                DB::table('sms_messages')->where('id', $m->id)->update(['delivery_status' => $map[$st], 'delivery_at' => now(), 'updated_at' => now()]);
+            }
+        }
     }
 
     private static function orangeSend(IntegrationConfig $i, string $to, string $text): array
