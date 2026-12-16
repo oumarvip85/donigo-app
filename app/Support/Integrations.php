@@ -52,9 +52,9 @@ class Integrations
             'label' => 'SMS', 'help' => 'Alertes clients et codes. Orange SMS API Côte d\'Ivoire : Client ID et Client secret (developer.orange.com). ChapChapSend : clé d\'API (portail › Développeurs › Clés d\'API, permissions sms:send, sms:template:read, credits:read, sms:history:read) et identifiant du template de test validé ; passerelle personnelle ou Pro choisie dans le portail ChapChapSend (SMS › Paramètres). Nom d\'expéditeur : laisser vide tant qu\'il n\'est pas validé. Le test vérifie la connexion et le solde, sans consommer de SMS.',
             'providers' => ['orange' => 'Orange SMS API (Côte d\'Ivoire)', 'chapchapsend' => 'ChapChapSend (passerelle personnelle ou Pro)', 'twilio' => 'Twilio', 'infobip' => 'Infobip'],
             'public' => ['sender' => ['label' => 'Nom d\'expéditeur validé (vide = défaut)', 'max' => 11, 'regex' => '/^[A-Za-z0-9 ]{3,11}$/'],
-                'account' => ['label' => 'Client ID (Orange) / SID (Twilio)', 'max' => 120, 'required' => true, 'only' => ['orange', 'twilio', 'infobip']],
-                'test_template' => ['label' => 'Identifiant du template de test validé (ChapChapSend, sans variable)', 'max' => 80, 'regex' => '/^[A-Za-z0-9-]{8,80}$/', 'required' => true, 'only' => ['chapchapsend']]],
-            'secret' => ['api_key' => ['label' => 'Client secret (Orange) / clé d\'API (ChapChapSend) / jeton (Twilio)', 'max' => 400, 'required' => true]],
+                'account' => ['label' => 'Client ID (Orange) / SID (Twilio)', 'labels' => ['orange' => 'Client ID', 'twilio' => 'SID'], 'max' => 120, 'required' => true, 'only' => ['orange', 'twilio', 'infobip']],
+                'test_template' => ['label' => 'Identifiant du template de test validé (ChapChapSend, sans variable)', 'labels' => ['chapchapsend' => 'Template de test'], 'max' => 80, 'regex' => '/^[A-Za-z0-9-]{8,80}$/', 'required' => true, 'only' => ['chapchapsend']]],
+            'secret' => ['api_key' => ['label' => 'Client secret (Orange) / clé d\'API (ChapChapSend) / jeton (Twilio)', 'labels' => ['orange' => 'Client secret', 'chapchapsend' => 'Clé d\'API', 'twilio' => 'Jeton', 'infobip' => 'Clé d\'API'], 'max' => 400, 'required' => true]],
             'modes' => false, 'testable' => ['orange', 'chapchapsend', 'twilio'], 'send_test' => ['orange', 'chapchapsend'],
         ],
         'push' => [
@@ -80,8 +80,8 @@ class Integrations
             'providers' => $c['providers'] ?? [], 'modes' => (bool) ($c['modes'] ?? false), 'server' => (bool) ($c['server'] ?? false),
             'testable' => $c ? in_array($i->provider ?? array_key_first($c['providers']), $c['testable'], true) : false,
             'send_test' => $c && in_array($i->provider, $c['send_test'] ?? [], true),
-            'public_fields' => collect($c['public'] ?? [])->map(fn ($f, $k) => ['key' => $k, 'label' => $f['label'], 'required' => (bool) ($f['required'] ?? false), 'only' => $f['only'] ?? null, 'value' => $i->public_config[$k] ?? null])->values(),
-            'secret_fields' => collect($c['secret'] ?? [])->map(fn ($f, $k) => ['key' => $k, 'label' => $f['label'], 'required' => (bool) ($f['required'] ?? false), 'multiline' => (bool) ($f['multiline'] ?? false), 'set' => isset($sec[$k]), 'hint' => $hints[$k] ?? null])->values(),
+            'public_fields' => collect($c['public'] ?? [])->map(fn ($f, $k) => ['key' => $k, 'label' => $f['label'], 'required' => (bool) ($f['required'] ?? false), 'only' => $f['only'] ?? null, 'short' => $f['labels'][$i->provider] ?? null, 'value' => $i->public_config[$k] ?? null])->values(),
+            'secret_fields' => collect($c['secret'] ?? [])->map(fn ($f, $k) => ['key' => $k, 'label' => $f['label'], 'required' => (bool) ($f['required'] ?? false), 'multiline' => (bool) ($f['multiline'] ?? false), 'short' => $f['labels'][$i->provider] ?? null, 'set' => isset($sec[$k]), 'hint' => $hints[$k] ?? null])->values(),
             'last_test_at' => $i->last_test_at, 'last_test_result' => $i->last_test_result, 'configured_at' => $i->configured_at,
             'configured_by' => $i->configured_by ? User::whereKey($i->configured_by)->value('name') : null];
     }

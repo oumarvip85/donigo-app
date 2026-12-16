@@ -11,8 +11,8 @@
       <p class="small muted" style="margin:0">{{ i.help }}</p>
       <dl class="kv small">
         <dt>Fournisseur</dt><dd>{{ i.provider ? (i.providers[i.provider] || i.provider) : '—' }}<template v-if="i.mode"> · {{ i.mode === 'live' ? 'Production' : 'Test' }}</template></dd>
-        <template v-for="f in i.public_fields" :key="f.key"><dt>{{ f.label }}</dt><dd>{{ f.value || '—' }}</dd></template>
-        <template v-for="f in i.secret_fields" :key="f.key"><dt>{{ f.label }}</dt><dd>{{ f.set ? (f.hint || 'Enregistré') : 'Non renseigné' }}</dd></template>
+        <template v-for="f in i.public_fields.filter((f) => !f.only || f.only.includes(i.provider))" :key="f.key"><dt>{{ f.short || f.label }}</dt><dd>{{ f.value || '—' }}</dd></template>
+        <template v-for="f in i.secret_fields" :key="f.key"><dt>{{ f.short || f.label }}</dt><dd>{{ f.set ? (f.hint || 'Enregistré') : 'Non renseigné' }}</dd></template>
         <dt>Dernier test</dt><dd>{{ i.last_test_at ? fmt.dt(i.last_test_at) : '—' }}<div v-if="i.last_test_result" class="muted">{{ i.last_test_result }}</div></dd>
         <template v-if="i.configured_at"><dt>Modifié</dt><dd>{{ fmt.dt(i.configured_at) }} · {{ i.configured_by }}</dd></template>
       </dl>

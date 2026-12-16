@@ -209,6 +209,7 @@ pre.json { background: var(--bg); padding: 10px; border-radius: 8px; font-size: 
 @media (max-width: 1024px) { .split { grid-template-columns: 1fr; } }
 .grid2 { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 16px; }
 @media (max-width: 520px) { .grid2 { grid-template-columns: 1fr; } }
-.kv { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 0; }
+.kv { display: grid; grid-template-columns: fit-content(45%) minmax(0, 1fr); gap: 4px 14px; margin: 0; }
 .kv dt { color: var(--muted, #626777); }
-.kv dd { margin: 0; overflow-wrap: anywhere; }
+.kv dt { overflow-wrap: anywhere; }
+.kv dd { margin: 0; overflow-wrap: anywhere; min-width: 0; }
