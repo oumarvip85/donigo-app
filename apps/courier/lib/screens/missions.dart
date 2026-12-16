@@ -170,6 +170,7 @@ const actionLabels = {
   'deliver': ('Colis livré (photo)', Icons.check_circle),
   'fail_attempt': ('Livraison impossible', Icons.report_problem),
   'start_return': ('Je rapporte le colis', Icons.undo),
+  'complete_return': ('Colis rendu à l’expéditeur (photo)', Icons.assignment_return),
 };
 
 /// Détail d'une mission : adresses, contacts, navigation, encaissement, étapes.
@@ -270,6 +271,22 @@ class _MissionScreenState extends State<MissionScreen> {
       final r = await _ask('Livraison impossible', 'Indiquez le motif (destinataire absent, adresse introuvable…).', 'Motif');
       if (r == null) return;
       extra['reason'] = r;
+    } else if (a == 'complete_return') {
+      // retour : photo du colis rendu à l'expéditeur, prise avec l'appareil photo
+      photo = await _cameraPhoto('Photo de retour obligatoire', 'Photographiez le colis remis à l’expéditeur avec l’appareil photo (la galerie n’est pas acceptée).');
+      if (photo == null) return;
+      final r = m['return'] as Map?;
+      if (r?['mode'] == 'now' && ((r?['price_xof'] ?? 0) as num) > 0) {
+        if (!mounted) return;
+        final ok = await confirm(
+          context,
+          title: 'Frais de retour',
+          body: 'Confirmez avoir reçu ${Fmt.xof(r!['price_xof'])} en espèces de l’expéditeur pour le retour.',
+          ok: 'Montant reçu',
+          danger: false,
+        );
+        if (!ok) return;
+      }
     } else if (a == 'deliver' && m['station'] != null) {
       final st = m['station'] as Map;
       if (st['pending'] != null) {
@@ -329,16 +346,24 @@ class _MissionScreenState extends State<MissionScreen> {
     }
     if (!mounted) return;
     setState(() => busy = a);
-    final r = await act(context, () async {
-      final ph = photo;
-      if (ph != null) {
-        final bytes = await ph.readAsBytes();
-        final base = a == 'collect' ? 'colis' : (m['station'] != null ? 'recu' : 'remise');
-        final name = ph.name.toLowerCase().endsWith('.png') ? '$base.png' : '$base.jpg';
-        return api.multipart('/courier/missions/${widget.id}/actions', {'action': a, ...extra}, [UploadFile('photo', name, bytes)]);
-      }
-      return api.post('/courier/missions/${widget.id}/actions', {'action': a, ...extra});
-    }, success: a == 'deliver' ? (m['station'] != null ? 'Dépôt en gare confirmé. Reçu envoyé à l’expéditeur.' : 'Livraison confirmée. Bravo !') : 'Étape enregistrée.');
+    final r = await act(
+      context,
+      () async {
+        final ph = photo;
+        if (ph != null) {
+          final bytes = await ph.readAsBytes();
+          final base = a == 'collect' ? 'colis' : (a == 'complete_return' ? 'retour' : (m['station'] != null ? 'recu' : 'remise'));
+          final name = ph.name.toLowerCase().endsWith('.png') ? '$base.png' : '$base.jpg';
+          return api.multipart('/courier/missions/${widget.id}/actions', {'action': a, ...extra}, [UploadFile('photo', name, bytes)]);
+        }
+        return api.post('/courier/missions/${widget.id}/actions', {'action': a, ...extra});
+      },
+      success: a == 'complete_return'
+          ? 'Retour confirmé. Colis rendu à l’expéditeur.'
+          : a == 'deliver'
+          ? (m['station'] != null ? 'Dépôt en gare confirmé. Reçu envoyé à l’expéditeur.' : 'Livraison confirmée. Bravo !')
+          : 'Étape enregistrée.',
+    );
     if (mounted) setState(() => busy = null);
     if (r != null) {
       key.currentState?.reload();

@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:donigo_pro/core/api.dart';
+import 'package:donigo_pro/core/files.dart';
 import 'package:donigo_pro/core/session.dart';
 import 'package:donigo_pro/core/session_store.dart';
 import 'package:donigo_pro/router.dart';
@@ -104,6 +105,20 @@ void main() {
     expect(shared!.text, contains('N° du reçu : B-12'));
     expect(shared!.files!.single.mimeType, 'image/png');
     expect(shared!.fileNameOverrides, ['recu-LIV-1.png']);
+
+    // téléchargement du reçu sur le téléphone
+    String? savedName;
+    saveToDevice = (b, n, m) async {
+      savedName = n;
+      return true;
+    };
+    await t.ensureVisible(find.byKey(const Key('download-receipt')));
+    await t.tap(find.byKey(const Key('download-receipt')));
+    await t.runAsync(() => Future.delayed(const Duration(milliseconds: 100)));
+    await t.pump();
+    expect(savedName, 'recu-LIV-1.png');
+    expect(find.text('Reçu enregistré sur le téléphone.'), findsOneWidget);
+    await t.pump(const Duration(seconds: 5));
 
     await t.ensureVisible(find.byKey(const Key('picked-up')));
     await t.tap(find.byKey(const Key('picked-up')));

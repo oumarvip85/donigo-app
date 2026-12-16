@@ -27,6 +27,12 @@ const _reqStatus = {
   'cancelled': ('Annulée', Tone.error),
 };
 const _shipStatus = shipStatusFr;
+const _eventFr = {
+  'fare_requested': 'Nouveau montant demandé par la compagnie',
+  'fare_adjusted': 'Nouveau montant confirmé',
+  'fare_refused': 'Nouveau montant refusé',
+  'station_picked_up': 'Colis récupéré en gare',
+};
 const _veh = {'foot': 'À pied', 'bike': 'Vélo', 'moto': 'Moto', 'car': 'Voiture', 'van': 'Camionnette'};
 const _pay = {'cash_pickup': 'Espèces à la collecte', 'cash_delivery': 'Espèces à la livraison', 'prepaid': 'Payé en ligne'};
 
@@ -2625,7 +2631,7 @@ class _RequestScreenState extends State<RequestScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(_shipStatus[ev[i]['to_status']] ?? '${ev[i]['to_status'] ?? ev[i]['type']}', style: const TextStyle(fontWeight: FontWeight.w600)),
+                      Text(_shipStatus[ev[i]['to_status']] ?? _eventFr[ev[i]['type']] ?? '${ev[i]['to_status'] ?? ev[i]['type']}', style: const TextStyle(fontWeight: FontWeight.w600)),
                       Text([Fmt.dt(ev[i]['occurred_at']), if (ev[i]['note'] != null) '${ev[i]['note']}'].join(' · '), style: const TextStyle(color: C.muted, fontSize: 12)),
                     ],
                   ),
@@ -2669,6 +2675,18 @@ class _RequestScreenState extends State<RequestScreen> {
         AuthImage('/sender/requests/${widget.id}/proofs/${p.last['id']}', label: 'Photo du colis à la collecte', height: 170),
       ]),
     ];
+  }
+
+  /// Enregistre la photo du reçu de la compagnie sur le téléphone.
+  Future<void> _downloadReceipt(String ref, Map proof) async {
+    final f = await act(context, () => context.session.api.download('/sender/requests/${widget.id}/proofs/${proof['id']}'));
+    if (f == null || !mounted) return;
+    final name = f.mime.contains('png') ? 'recu-$ref.png' : 'recu-$ref.jpg';
+    try {
+      if (await saveToDevice(f.bytes, name, f.mime) && mounted) toast(context, 'Reçu enregistré sur le téléphone.');
+    } catch (_) {
+      if (mounted) toast(context, 'Enregistrement impossible. Réessayez.', error: true);
+    }
   }
 
   /// Envoi en gare : compagnie, frais de car, nouveau montant à confirmer, reçu de la compagnie après dépôt.
@@ -2744,6 +2762,10 @@ class _RequestScreenState extends State<RequestScreen> {
       if (st['deposited_at'] != null) ...[
         const SizedBox(height: 12),
         Btn('Partager le reçu', key: const Key('share-receipt'), icon: Icons.share_outlined, onPressed: () => _shareReceipt(st, ref, receipt.isEmpty ? null : receipt.first)),
+        if (receipt.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Btn('Télécharger le reçu', key: const Key('download-receipt'), kind: K.o, icon: Icons.download_outlined, onPressed: () => _downloadReceipt(ref, receipt.first)),
+        ],
         const Padding(
           padding: EdgeInsets.only(top: 4),
           child: Text('Envoyez la photo et le numéro du reçu au destinataire (WhatsApp ou autre).', style: TextStyle(color: C.muted, fontSize: 12)),

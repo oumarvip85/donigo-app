@@ -618,5 +618,13 @@ String statusFr(dynamic s, {bool station = false}) =>
       'RETURNING': 'Retour en cours',
       'RETURNED': 'Retournée',
       'CANCELLED': 'Annulée',
+      // événements sans changement de statut
+      'fare_requested': 'Nouveau montant demandé par la compagnie',
+      'fare_adjusted': 'Nouveau montant confirmé',
+      'fare_refused': 'Nouveau montant refusé',
+      'station_picked_up': 'Colis récupéré en gare',
+      'return_price_proposed': 'Prix du retour proposé',
+      'return_price_accepted': 'Prix du retour accepté',
+      'return_price_refused': 'Prix du retour refusé',
     }[s] ??
     '$s';

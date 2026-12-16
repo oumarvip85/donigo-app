@@ -104,6 +104,70 @@ void main() {
     expect(posts['/api/v1/courier/missions/M1/station-fare'], {'amount_xof': 3500});
   });
 
+  testWidgets('retour : libellé français, demande la photo au lieu d’une erreur', (t) async {
+    t.view.physicalSize = const Size(1080, 4200);
+    t.view.devicePixelRatio = 2.6;
+    addTearDown(t.view.reset);
+    FlutterSecureStorage.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({});
+    var posted = 0;
+    final mission = {
+      'id': 'M1',
+      'reference': 'LIV-1',
+      'status': 'RETURNING',
+      'active': true,
+      'actions': ['complete_return'],
+      'pickup': {'label': 'Riviera', 'commune': 'Cocody', 'phone': '+2250102030405'},
+      'dropoff': {'label': 'Gare', 'commune': 'Adjamé'},
+      'parcel': {'description': 'Carton'},
+      'price_xof': 2000,
+      'commission_xof': 200,
+      'payment_mode': 'cash_pickup',
+      'payment_status': 'paid',
+      'proof_policy': ['photo'],
+      'return': {'mode': 'later'},
+      'events': [
+        {'type': 'fare_requested', 'to_status': null, 'occurred_at': '2026-12-16T09:24:00Z', 'note': 'Compagnie : 500 F CFA'},
+      ],
+    };
+    final s = Session(
+      Api(
+        base: 'http://api.test',
+        client: MockClient((r) async {
+          if (r.method == 'POST') posted++;
+          if (r.url.path.endsWith('/courier/missions/M1')) return json({'data': mission});
+          return json({'ok': true});
+        }),
+      ),
+      storage: SessionStore('st'),
+    );
+    s.api.setToken({'value': 'T', 'expires_at': null});
+    s.setMe({'name': 'Awa', 'status': 'approved', 'email_verified': true}, persist: false);
+    GuidanceScreen.autoOpened.add('M1:${legOf('RETURNING')!.name}'); // pas d'ouverture auto de la navigation
+    await t.pumpWidget(
+      SessionScope(
+        session: s,
+        child: const MaterialApp(home: MissionScreen(id: 'M1')),
+      ),
+    );
+    await t.pump(const Duration(milliseconds: 500));
+    await t.pump(const Duration(milliseconds: 500));
+    expect(find.text('complete_return'), findsNothing);
+    expect(find.text('fare_requested'), findsNothing);
+    expect(find.text('Nouveau montant demandé par la compagnie'), findsOneWidget);
+    await t.ensureVisible(find.text('Colis rendu à l’expéditeur (photo)'));
+    await t.pump();
+    await t.tap(find.text('Colis rendu à l’expéditeur (photo)'));
+    await t.pump(const Duration(milliseconds: 500));
+    await t.pump(const Duration(milliseconds: 500));
+    expect(find.text('Photo de retour obligatoire'), findsOneWidget);
+    expect(find.text('Prendre la photo'), findsOneWidget);
+    await t.tap(find.text('Annuler'));
+    await t.pump(const Duration(milliseconds: 500));
+    await t.pump(const Duration(milliseconds: 500));
+    expect(posted, 0); // rien n'est envoyé sans photo
+  });
+
   testWidgets('écran d’appel : expédition en gare annoncée avant d’accepter', (t) async {
     FlutterSecureStorage.setMockInitialValues({});
     SharedPreferences.setMockInitialValues({});
