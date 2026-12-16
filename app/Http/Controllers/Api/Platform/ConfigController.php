@@ -224,10 +224,94 @@ class ConfigController extends Controller
         return response()->json(['sections' => $sections, 'integrations' => $this->integrations()]);
     }
 
-    /** Console : catalogue des fonctions des applications, état et version. */
+    /** Console : catalogue des fonctions, boutons, textes, bandeau et contacts des applications, version. */
     public function apps()
     {
-        return response()->json(['data' => ['apps' => AppConfig::APPS, 'features' => AppConfig::catalog(), 'version' => Settings::version('apps')]]);
+        return response()->json(['data' => ['apps' => AppConfig::APPS, 'features' => AppConfig::catalog(), 'version' => Settings::version('apps')] + AppConfig::design()]);
+    }
+
+    /**
+     * Section « apps » : chaque partie envoyée (fonctions, boutons, textes, bandeau, contacts) remplace la précédente,
+     * les autres sont conservées. Clés inconnues refusées, contraste des couleurs vérifié.
+     */
+    private function appsValue(array $d): array
+    {
+        $cur = Settings::get('apps');
+        $err = [];
+        if (array_key_exists('features', $d)) {
+            $unknown = array_diff(array_keys($d['features']), array_keys(AppConfig::FEATURES));
+            if ($unknown) {
+                throw DomainError::rule('unknown_feature', 'Fonction inconnue : '.implode(', ', $unknown).'.');
+            }
+            $cur['features'] = array_map(fn ($x) => (bool) $x, $d['features']) + AppConfig::features();
+        }
+        $f = $cur['features'] + AppConfig::features();
+        if (! $f['pay_pickup'] && ! $f['pay_delivery']) {
+            throw DomainError::rule('payment_required', 'Gardez au moins un mode de paiement en espèces (collecte ou livraison).');
+        }
+        if (array_key_exists('buttons', $d)) {
+            $unknown = array_diff(array_keys($d['buttons']), array_keys(AppConfig::BUTTONS));
+            if ($unknown) {
+                throw DomainError::rule('unknown_button', 'Bouton inconnu : '.implode(', ', $unknown).'.');
+            }
+            $cur['buttons'] = [];
+            foreach ($d['buttons'] as $k => $b) {
+                $o = [];
+                if (array_key_exists('visible', $b) && ! $b['visible']) {
+                    if (! AppConfig::BUTTONS[$k][4]) {
+                        $err["buttons.$k.visible"] = 'Ce bouton est indispensable au parcours : il ne peut pas être masqué.';
+                    }
+                    $o['visible'] = false;
+                }
+                $label = trim((string) ($b['label'] ?? ''));
+                if ($label !== '' && $label !== AppConfig::BUTTONS[$k][1]) {
+                    $o['label'] = $label;
+                }
+                $color = strtoupper((string) ($b['color'] ?? ''));
+                if ($color !== '' && $color !== AppConfig::BUTTONS[$k][5]) {
+                    if ($issue = AppConfig::colorIssue($k, $color)) {
+                        $err["buttons.$k.color"] = $issue;
+                    }
+                    $o['color'] = $color;
+                }
+                if ($o) {
+                    $cur['buttons'][$k] = $o;
+                }
+            }
+        }
+        if (array_key_exists('texts', $d)) {
+            $cur['texts'] = [];
+            foreach ($d['texts'] as $k => $t) {
+                if (! isset(AppConfig::TEXTS[$k])) {
+                    throw DomainError::rule('unknown_text', 'Texte inconnu : '.$k.'.');
+                }
+                $t = trim((string) $t);
+                if (mb_strlen($t) > AppConfig::TEXTS[$k][3]) {
+                    $err["texts.$k"] = 'Maximum '.AppConfig::TEXTS[$k][3].' caractères.';
+                }
+                if ($t !== '' && $t !== AppConfig::TEXTS[$k][1]) {
+                    $cur['texts'][$k] = $t;
+                }
+            }
+        }
+        if (array_key_exists('banner', $d)) {
+            $b = $d['banner'];
+            if (! empty($b['enabled']) && trim((string) ($b['text'] ?? '')) === '') {
+                $err['banner.text'] = 'Texte du bandeau obligatoire pour l’afficher.';
+            }
+            if (! empty($b['enabled']) && empty($b['apps'])) {
+                $err['banner.apps'] = 'Choisissez au moins une application.';
+            }
+            $cur['banner'] = ['enabled' => (bool) $b['enabled'], 'text' => trim((string) ($b['text'] ?? '')), 'tone' => $b['tone'], 'apps' => array_values($b['apps'] ?? []), 'until' => $b['until'] ?? null];
+        }
+        if (array_key_exists('contacts', $d)) {
+            $cur['contacts'] = array_map(fn ($v) => $v ?: null, array_intersect_key($d['contacts'] + ['phone' => null, 'whatsapp' => null, 'email' => null], array_flip(['phone', 'whatsapp', 'email'])));
+        }
+        if ($err) {
+            throw \Illuminate\Validation\ValidationException::withMessages($err);
+        }
+
+        return $cur + ['version' => $d['version'], 'confirm_sensitive' => $d['confirm_sensitive'] ?? null];
     }
 
     public function updateSettings(Request $r, string $section)
@@ -243,19 +327,17 @@ class ConfigController extends Controller
                 'gps_stale_minutes' => 'required|integer|min:1|max:60', 'search_minutes' => 'required|integer|min:2|max:240', 'booking_min_minutes' => 'required|integer|min:15|max:10080',
                 'reminder_minutes' => 'array|max:5', 'reminder_minutes.*' => 'integer|min:5|max:1440', 'max_active_missions' => 'required|integer|min:1|max:10',
                 'group_max_stops' => 'sometimes|integer|min:2|max:30', 'group_vehicles' => 'sometimes|array|max:20', 'group_vehicles.*' => ['string', Rule::in(\App\Support\Vehicles::codes())]],
-            'apps' => ['features' => 'required|array', 'features.*' => 'boolean'],
+            'apps' => ['features' => 'sometimes|array', 'features.*' => 'boolean',
+                'buttons' => 'sometimes|array', 'buttons.*' => 'array', 'buttons.*.visible' => 'sometimes|boolean', 'buttons.*.label' => 'nullable|string|max:40', 'buttons.*.color' => ['nullable', 'regex:/^#[0-9A-Fa-f]{6}$/'],
+                'texts' => 'sometimes|array', 'texts.*' => 'nullable|string|max:200',
+                'banner' => 'sometimes|array', 'banner.enabled' => 'required_with:banner|boolean', 'banner.text' => 'nullable|string|max:200', 'banner.tone' => ['required_with:banner', Rule::in(array_keys(AppConfig::TONES))],
+                'banner.apps' => 'required_with:banner|array', 'banner.apps.*' => Rule::in(array_keys(AppConfig::APPS)), 'banner.until' => 'nullable|date|after:now',
+                'contacts' => 'sometimes|array', 'contacts.phone' => ['nullable', 'regex:/^\+225\d{10}$/'], 'contacts.whatsapp' => ['nullable', 'regex:/^\+225\d{10}$/'], 'contacts.email' => 'nullable|email|max:120'],
             'partners' => ['checklist' => 'required|array|min:1', 'checklist.*' => 'string|max:120', 'document_types' => 'required|array|min:1', 'document_types.*.label' => 'required|string|max:120', 'document_types.*.required' => 'boolean'],
         ][$section];
         $d = $r->validate($rules + ['version' => 'required|integer', 'confirm_sensitive' => 'nullable|boolean']);
         if ($section === 'apps') {
-            $unknown = array_diff(array_keys($d['features']), array_keys(AppConfig::FEATURES));
-            if ($unknown) {
-                throw DomainError::rule('unknown_feature', 'Fonction inconnue : '.implode(', ', $unknown).'.');
-            }
-            $d['features'] = array_map(fn ($x) => (bool) $x, $d['features']) + AppConfig::features();
-            if (! $d['features']['pay_pickup'] && ! $d['features']['pay_delivery']) {
-                throw DomainError::rule('payment_required', 'Gardez au moins un mode de paiement en espèces (collecte ou livraison).');
-            }
+            $d = $this->appsValue($d);
         }
         if (in_array($section, ['finance', 'security', 'marketplace', 'apps'], true) && ! $r->boolean('confirm_sensitive')) {
             throw DomainError::rule('confirmation_required', 'Ce changement sensible doit être confirmé.');

@@ -159,9 +159,13 @@ class _SenderHomeScreenState extends State<SenderHomeScreen> {
   /// Panneau du bas : appel à l'action principal en couleur DoniGo.
   Widget _cta(bool open) {
     // fonctions réglées depuis le tableau de bord
-    final single = AppConfig.on('immediate', context) || AppConfig.on('scheduled', context);
-    final group = AppConfig.on('group', context) && AppConfig.on('immediate', context); // envoi groupé : immédiat uniquement
-    final station = AppConfig.on('station', context);
+    final single = (AppConfig.on('immediate', context) || AppConfig.on('scheduled', context)) && AppConfig.shown('home_send', context);
+    final group = AppConfig.on('group', context) && AppConfig.on('immediate', context) && AppConfig.shown('home_group', context); // envoi groupé : immédiat uniquement
+    final station = AppConfig.on('station', context) && AppConfig.shown('home_station', context);
+    // couleurs réglées depuis le tableau de bord (sinon couleurs d'origine)
+    final sendBg = AppConfig.color('home_send') ?? C.primary, sendFg = AppConfig.onColor('home_send') ?? Colors.white;
+    final groupFg = AppConfig.color('home_group') ?? C.primary;
+    final gareBg = AppConfig.color('home_station') ?? C.info, gareFg = AppConfig.onColor('home_station') ?? Colors.white;
     return Container(
       padding: const EdgeInsets.fromLTRB(18, 16, 18, 14),
       decoration: const BoxDecoration(
@@ -173,10 +177,13 @@ class _SenderHomeScreenState extends State<SenderHomeScreen> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(open ? 'Proposez votre prix aux livreurs proches' : 'Service bientôt disponible', style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
+          Text(
+            open ? AppConfig.text('home_title', 'Proposez votre prix aux livreurs proches', context) : 'Service bientôt disponible',
+            style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800),
+          ),
           const SizedBox(height: 2),
           Text(
-            open ? 'Le premier qui accepte vient chercher votre colis.' : 'Les livreurs à la demande ne sont pas encore ouverts. Revenez bientôt.',
+            open ? AppConfig.text('home_subtitle', 'Le premier qui accepte vient chercher votre colis.', context) : 'Les livreurs à la demande ne sont pas encore ouverts. Revenez bientôt.',
             style: const TextStyle(color: C.muted, fontSize: 14.5),
           ),
           const SizedBox(height: 12),
@@ -190,10 +197,10 @@ class _SenderHomeScreenState extends State<SenderHomeScreen> {
                     height: 58,
                     child: FilledButton(
                       onPressed: open ? () => context.push('/demandes/nouvelle') : null,
-                      style: FilledButton.styleFrom(backgroundColor: C.primary, foregroundColor: Colors.white, shape: const StadiumBorder(), padding: const EdgeInsets.symmetric(horizontal: 14)),
-                      child: const FittedBox(
+                      style: FilledButton.styleFrom(backgroundColor: sendBg, foregroundColor: sendFg, shape: const StadiumBorder(), padding: const EdgeInsets.symmetric(horizontal: 14)),
+                      child: FittedBox(
                         fit: BoxFit.scaleDown,
-                        child: Text('Envoyer un colis', maxLines: 1, style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
+                        child: Text(AppConfig.label('home_send', 'Envoyer un colis', context), maxLines: 1, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
                       ),
                     ),
                   ),
@@ -208,18 +215,18 @@ class _SenderHomeScreenState extends State<SenderHomeScreen> {
                       key: const Key('envoi-groupe'),
                       onPressed: () => context.push('/groupes/nouveau'),
                       style: OutlinedButton.styleFrom(
-                        foregroundColor: C.primary,
-                        side: const BorderSide(color: C.primary, width: 2),
+                        foregroundColor: groupFg,
+                        side: BorderSide(color: groupFg, width: 2),
                         shape: const StadiumBorder(),
                         padding: const EdgeInsets.symmetric(horizontal: 10),
                       ),
-                      child: const FittedBox(
+                      child: FittedBox(
                         fit: BoxFit.scaleDown,
                         child: Text(
-                          'Plusieurs\ncolis',
+                          AppConfig.label('home_group', 'Plusieurs\ncolis', context),
                           maxLines: 2,
                           textAlign: TextAlign.center,
-                          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, height: 1.1),
+                          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, height: 1.1),
                         ),
                       ),
                     ),
@@ -237,11 +244,11 @@ class _SenderHomeScreenState extends State<SenderHomeScreen> {
                 key: const Key('envoi-gare'),
                 onPressed: () => context.push('/demandes/nouvelle?type=gare'),
                 icon: const Icon(Icons.directions_bus, size: 24),
-                label: const FittedBox(
+                label: FittedBox(
                   fit: BoxFit.scaleDown,
-                  child: Text('Expédition à l’intérieur', maxLines: 1, style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
+                  child: Text(AppConfig.label('home_station', 'Expédition à l’intérieur', context), maxLines: 1, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
                 ),
-                style: FilledButton.styleFrom(backgroundColor: C.info, foregroundColor: Colors.white, shape: const StadiumBorder()),
+                style: FilledButton.styleFrom(backgroundColor: gareBg, foregroundColor: gareFg, shape: const StadiumBorder()),
               ),
             ),
           ],
@@ -354,12 +361,18 @@ class _SenderHomeScreenState extends State<SenderHomeScreen> {
                                 left: 12,
                                 right: 12,
                                 top: 8,
-                                child: AnimatedSize(
-                                  duration: const Duration(milliseconds: 220),
-                                  curve: Curves.easeOut,
-                                  child: searching
-                                      ? Material(color: Colors.transparent, elevation: 4, shadowColor: Colors.black26, borderRadius: BorderRadius.circular(30), child: _searchCard())
-                                      : const SizedBox(width: double.infinity),
+                                child: Column(
+                                  children: [
+                                    // bandeau d'information réglé depuis le tableau de bord
+                                    const AppBanner(padding: EdgeInsets.only(bottom: 8)),
+                                    AnimatedSize(
+                                      duration: const Duration(milliseconds: 220),
+                                      curve: Curves.easeOut,
+                                      child: searching
+                                          ? Material(color: Colors.transparent, elevation: 4, shadowColor: Colors.black26, borderRadius: BorderRadius.circular(30), child: _searchCard())
+                                          : const SizedBox(width: double.infinity),
+                                    ),
+                                  ],
                                 ),
                               ),
                             ],
@@ -1513,7 +1526,7 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
                 bottom: switch (step) {
                   0 => Btn('Suivant', onPressed: locating ? null : next),
                   1 => Btn('Suivant', onPressed: step1Ok ? next : null),
-                  _ => Btn(later ? 'Réserver un livreur' : 'Chercher un livreur', loading: busy, onPressed: step2Ok ? submit : null),
+                  _ => Btn(later ? 'Réserver un livreur' : 'Chercher un livreur', cfg: later ? 'form_book' : 'form_search', loading: busy, onPressed: step2Ok ? submit : null),
                 },
                 children: [
                   if (err != null) Alert(err!, tone: Tone.error),
@@ -1976,7 +1989,7 @@ class _RequestScreenState extends State<RequestScreen> {
                       const SizedBox(height: 14),
                       if (AppConfig.on('raise_price', context)) grp?['searching'] == true ? _groupOfferPanel(d, grp!, locked: counters.isNotEmpty) : _offerPanel(d, locked: counters.isNotEmpty),
                       const SizedBox(height: 8),
-                      Btn('Annuler la recherche', kind: K.o, onPressed: busy ? null : cancel),
+                      Btn('Annuler la recherche', cfg: 'search_cancel', kind: K.o, onPressed: busy ? null : cancel),
                     ],
                   ),
                 ),
@@ -2435,7 +2448,7 @@ class _RequestScreenState extends State<RequestScreen> {
     final review = after?['can_review'] == true && done && AppConfig.on('reviews', context);
     final rating = courier['rating'] as num?;
     final pos = courier['position'] as Map?;
-    final call = courier['phone'] != null && !done;
+    final call = courier['phone'] != null && !done && AppConfig.shown('courier_call', context);
     return _card('Votre livreur', [
       Row(
         children: [
@@ -2512,7 +2525,7 @@ class _RequestScreenState extends State<RequestScreen> {
               )
             else if (call)
               Expanded(
-                child: Btn('Appeler', icon: Icons.call_outlined, small: true, onPressed: () => _open(context, 'tel:${courier['phone']}')),
+                child: Btn('Appeler', cfg: 'courier_call', icon: Icons.call_outlined, small: true, onPressed: () => _open(context, 'tel:${courier['phone']}')),
               ),
             if ((review || call) && chat) const SizedBox(width: 10),
             if (chat)
@@ -2893,7 +2906,7 @@ class _RequestScreenState extends State<RequestScreen> {
           ? Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Btn('Réexpédier', icon: Icons.replay, onPressed: () => context.push('/demandes/nouvelle?depuis=${widget.id}')),
+                Btn('Réexpédier', cfg: 'resend', icon: Icons.replay, onPressed: () => context.push('/demandes/nouvelle?depuis=${widget.id}')),
                 const SizedBox(height: 4),
                 const Text('Créer une nouvelle demande à partir de cette livraison.', style: TextStyle(color: C.muted, fontSize: 12)),
               ],

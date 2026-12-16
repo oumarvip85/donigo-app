@@ -1922,6 +1922,24 @@ class _HelpScreenState extends State<HelpScreen> {
               value: cat,
               onChanged: (v) => setState(() => cat = v),
             ),
+            // contacts du service client réglés depuis le tableau de bord
+            SupportContacts(
+              builder: (c, actions) => Box(
+                key: const Key('support-contacts'),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('Contacter le service client', style: TextStyle(fontWeight: FontWeight.w800)),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [for (final a in actions) OutlinedButton.icon(onPressed: () => SupportContacts.open(a.$3), icon: Icon(a.$2, size: 18), label: Text(a.$1))],
+                    ),
+                  ],
+                ),
+              ),
+            ),
             if (items.isEmpty) const Empty(title: 'Aucune réponse', text: 'Posez votre question à l’assistance.', icon: Icons.help_outline),
             for (final f in items)
               Box(

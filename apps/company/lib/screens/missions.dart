@@ -295,6 +295,7 @@ class MissionScreen extends StatelessWidget {
                           const SizedBox(height: 12),
                           Btn(
                             m['courier'] == null ? 'Attribuer un livreur' : 'Réattribuer',
+                            cfg: m['courier'] == null ? 'company_assign' : null,
                             icon: Icons.person_add_alt,
                             kind: m['courier'] == null ? K.p : K.o,
                             onPressed: () async {

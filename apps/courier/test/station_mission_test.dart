@@ -243,6 +243,17 @@ void main() {
     await t.pump();
     expect(find.text('Proposer un autre prix'), findsNothing);
     expect(find.text('Accepter'), findsOneWidget);
+    // libellé et couleur réglés depuis le tableau de bord
+    AppConfig.instance.apply({
+      'features': {},
+      'buttons': {
+        'offer_accept': {'visible': true, 'label': 'Je prends', 'color': '#00695C', 'on_color': '#FFFFFF'},
+      },
+    });
+    await t.pump();
+    expect(find.text('Je prends'), findsOneWidget);
+    expect(find.text('Accepter'), findsNothing);
+    expect(find.text('Proposer un autre prix'), findsOneWidget);
     AppConfig.instance.reset();
     await t.pumpWidget(const SizedBox());
   });

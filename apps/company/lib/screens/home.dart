@@ -37,9 +37,9 @@ class HomeScreen extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text('${s.company['name'] ?? 'Entreprise'}', maxLines: 1, overflow: TextOverflow.ellipsis),
-                  const Text(
-                    'Espace entreprise',
-                    style: TextStyle(fontSize: 12, color: C.muted, fontWeight: FontWeight.w500),
+                  Text(
+                    AppConfig.text('company_home_subtitle', 'Espace entreprise', context),
+                    style: const TextStyle(fontSize: 12, color: C.muted, fontWeight: FontWeight.w500),
                   ),
                 ],
               ),
@@ -73,6 +73,7 @@ class HomeScreen extends StatelessWidget {
           return ListView(
             padding: const EdgeInsets.all(16),
             children: [
+              const AppBanner(padding: EdgeInsets.only(bottom: 12)),
               if (s.company['status'] == 'suspended')
                 const Padding(
                   padding: EdgeInsets.only(bottom: 12),

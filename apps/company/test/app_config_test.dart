@@ -16,13 +16,14 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// Fonctions de l'application entreprise réglées depuis le tableau de bord super administrateur.
 void main() {
   var features = <String, bool>{};
+  var extra = <String, dynamic>{};
   final api = Api(
     base: 'http://api.test',
     client: MockClient((r) async {
       if (r.url.path == '/api/v1/app-config/entreprise') {
         return http.Response(
           jsonEncode({
-            'data': {'app': 'entreprise', 'version': 1, 'features': features},
+            'data': {'app': 'entreprise', 'version': 1, 'features': features, ...extra},
           }),
           200,
           headers: {'content-type': 'application/json'},
@@ -61,5 +62,46 @@ void main() {
     await t.pump();
     expect(find.text('Carte en direct'), findsNothing);
     expect(find.text('Réclamations'), findsNothing);
+  });
+
+  testWidgets('compte : contacts du service client réglés depuis le tableau de bord', (t) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({});
+    final s = Session(api, storage: SessionStore('cfg2'));
+    s.me = {
+      'name': 'Awa Koné',
+      'permissions': ['dashboard.read'],
+      'company': {'name': 'Rapide CI'},
+    };
+    features = {};
+    extra = {
+      'contacts': {'phone': '+2250700000000', 'whatsapp': '+2250500000000', 'email': null},
+      'banner': {'text': 'Maintenance ce soir à 22 h', 'tone': 'warning', 'id': 'm1'},
+    };
+    await t.runAsync(() => AppConfig.instance.start(api));
+    await t.pumpWidget(
+      SessionScope(
+        session: s,
+        child: AppConfigScope(
+          child: const MaterialApp(
+            home: Scaffold(
+              body: Column(
+                children: [
+                  AppBanner(),
+                  Expanded(child: AccountScreen()),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await t.pump();
+    expect(find.text('Maintenance ce soir à 22 h'), findsOneWidget);
+    await t.scrollUntilVisible(find.byKey(const Key('support-contacts')), 200, scrollable: find.byType(Scrollable).last);
+    expect(find.text('Service client DoniGo'), findsOneWidget);
+    expect(find.text('WhatsApp'), findsOneWidget);
+    expect(find.text('E-mail'), findsNothing);
+    extra = {};
   });
 }

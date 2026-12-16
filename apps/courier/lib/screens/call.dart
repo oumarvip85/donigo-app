@@ -252,8 +252,20 @@ class _IncomingOfferScreenState extends State<IncomingOfferScreen> with SingleTi
                             Row(
                               mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                               children: [
-                                _round(Icons.call_end, 'Refuser', C.error, busy ? null : () => _answer('decline')),
-                                _round(Icons.check, 'Accepter', C.success, busy ? null : () => _answer('accept')),
+                                _round(
+                                  Icons.call_end,
+                                  AppConfig.label('offer_decline', 'Refuser', context),
+                                  AppConfig.color('offer_decline') ?? C.error,
+                                  busy ? null : () => _answer('decline'),
+                                  fg: AppConfig.onColor('offer_decline'),
+                                ),
+                                _round(
+                                  Icons.check,
+                                  AppConfig.label('offer_accept', 'Accepter', context),
+                                  AppConfig.color('offer_accept') ?? C.success,
+                                  busy ? null : () => _answer('accept'),
+                                  fg: AppConfig.onColor('offer_accept'),
+                                ),
                               ],
                             ),
                             const SizedBox(height: 28),
@@ -290,7 +302,7 @@ class _IncomingOfferScreenState extends State<IncomingOfferScreen> with SingleTi
         child: InkWell(
           borderRadius: BorderRadius.circular(30),
           onTap: busy ? null : _counter,
-          child: const SizedBox(
+          child: SizedBox(
             height: 56,
             width: double.infinity,
             child: FittedBox(
@@ -298,11 +310,11 @@ class _IncomingOfferScreenState extends State<IncomingOfferScreen> with SingleTi
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Icon(Icons.sell_outlined, color: Colors.black),
-                  SizedBox(width: 10),
+                  Icon(Icons.sell_outlined, color: AppConfig.color('offer_counter') ?? Colors.black),
+                  const SizedBox(width: 10),
                   Text(
-                    'Proposer un autre prix',
-                    style: TextStyle(color: Colors.black, fontWeight: FontWeight.w900, fontSize: 17),
+                    AppConfig.label('offer_counter', 'Proposer un autre prix', context),
+                    style: TextStyle(color: AppConfig.color('offer_counter') ?? Colors.black, fontWeight: FontWeight.w900, fontSize: 17),
                   ),
                 ],
               ),
@@ -366,7 +378,7 @@ class _IncomingOfferScreenState extends State<IncomingOfferScreen> with SingleTi
     ),
   );
 
-  Widget _round(IconData icon, String label, Color color, VoidCallback? onTap) => Column(
+  Widget _round(IconData icon, String label, Color color, VoidCallback? onTap, {Color? fg}) => Column(
     children: [
       Semantics(
         button: true,
@@ -378,7 +390,7 @@ class _IncomingOfferScreenState extends State<IncomingOfferScreen> with SingleTi
           child: InkWell(
             customBorder: const CircleBorder(),
             onTap: onTap,
-            child: SizedBox(width: 74, height: 74, child: Icon(icon, color: Colors.white, size: 34)),
+            child: SizedBox(width: 74, height: 74, child: Icon(icon, color: fg ?? Colors.white, size: 34)),
           ),
         ),
       ),

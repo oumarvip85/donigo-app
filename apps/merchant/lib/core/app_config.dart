@@ -2,7 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/widgets.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api.dart';
@@ -17,6 +18,12 @@ class AppConfig extends ChangeNotifier with WidgetsBindingObserver {
   static const _key = 'app_config_v1';
 
   Map<String, bool> features = const {};
+
+  /// Phase 2 : boutons (visible, libellé, couleur), textes, bandeau d'information, contacts de l'assistance.
+  Map<String, Map> buttons = const {};
+  Map<String, String> texts = const {};
+  Map? banner;
+  Map contacts = const {};
   Api? _api;
   Timer? _timer;
 
@@ -26,12 +33,41 @@ class AppConfig extends ChangeNotifier with WidgetsBindingObserver {
     return instance.features[key] ?? true;
   }
 
+  /// Bouton affiché ? (les boutons indispensables le sont toujours côté serveur)
+  static bool shown(String key, [BuildContext? context]) {
+    if (context != null) context.dependOnInheritedWidgetOfExactType<AppConfigScope>();
+    return instance.buttons[key]?['visible'] != false;
+  }
+
+  /// Libellé réglé depuis le tableau de bord, sinon celui d'origine.
+  static String label(String key, String fallback, [BuildContext? context]) {
+    if (context != null) context.dependOnInheritedWidgetOfExactType<AppConfigScope>();
+    final v = instance.buttons[key]?['label'];
+    return v is String && v.trim().isNotEmpty ? v : fallback;
+  }
+
+  /// Couleur du bouton (null : couleur d'origine) et couleur lisible du texte posé dessus.
+  static Color? color(String key) => _hex(instance.buttons[key]?['color']);
+  static Color? onColor(String key) => _hex(instance.buttons[key]?['on_color']);
+
+  /// Texte réglé depuis le tableau de bord, sinon celui d'origine.
+  static String text(String key, String fallback, [BuildContext? context]) {
+    if (context != null) context.dependOnInheritedWidgetOfExactType<AppConfigScope>();
+    final v = instance.texts[key];
+    return v != null && v.trim().isNotEmpty ? v : fallback;
+  }
+
+  static Color? _hex(Object? v) {
+    if (v is! String || !RegExp(r'^#[0-9A-Fa-f]{6}$').hasMatch(v)) return null;
+    return Color(int.parse('FF${v.substring(1)}', radix: 16));
+  }
+
   Future<void> start(Api api) async {
     if (_api != null) return;
     _api = api;
     try {
       final raw = (await SharedPreferences.getInstance()).getString(_key);
-      if (raw != null) set(jsonDecode(raw) as Map);
+      if (raw != null) apply(jsonDecode(raw) as Map);
     } catch (_) {}
     WidgetsBinding.instance.addObserver(this);
     _timer = Timer.periodic(const Duration(minutes: 5), (_) => refresh());
@@ -47,17 +83,33 @@ class AppConfig extends ChangeNotifier with WidgetsBindingObserver {
     final api = _api;
     if (api == null) return;
     try {
-      final f = (((await api.get('/app-config/$app')) as Map)['data'] as Map)['features'] as Map;
-      set(f);
-      (await SharedPreferences.getInstance()).setString(_key, jsonEncode(f));
+      final data = ((await api.get('/app-config/$app')) as Map)['data'] as Map;
+      apply(data);
+      (await SharedPreferences.getInstance()).setString(_key, jsonEncode(data));
     } catch (_) {
       // hors ligne ou serveur indisponible : la dernière configuration connue reste en place
     }
   }
 
-  void set(Map f) {
+  /// Configuration complète reçue du serveur (ou mémorisée). L'ancien format (fonctions seules) reste accepté.
+  void apply(Map data) {
+    if (!data.containsKey('features')) return set(data);
+    final b = {for (final e in ((data['buttons'] as Map?) ?? const {}).entries) '${e.key}': (e.value as Map?) ?? const {}};
+    final t = {
+      for (final e in ((data['texts'] as Map?) ?? const {}).entries)
+        if (e.value is String) '${e.key}': e.value as String,
+    };
+    final changed = jsonEncode([b, t, data['banner'], data['contacts']]) != jsonEncode([buttons, texts, banner, contacts]);
+    buttons = b;
+    texts = t;
+    banner = data['banner'] as Map?;
+    contacts = (data['contacts'] as Map?) ?? const {};
+    set((data['features'] as Map?) ?? const {}, force: changed);
+  }
+
+  void set(Map f, {bool force = false}) {
     final n = {for (final e in f.entries) '${e.key}': e.value == true};
-    if (mapEquals(n, features)) return;
+    if (mapEquals(n, features) && !force) return;
     features = n;
     notifyListeners();
   }
@@ -65,6 +117,10 @@ class AppConfig extends ChangeNotifier with WidgetsBindingObserver {
   @visibleForTesting
   void reset() {
     features = const {};
+    buttons = const {};
+    texts = const {};
+    banner = null;
+    contacts = const {};
     notifyListeners();
   }
 
@@ -78,4 +134,118 @@ class AppConfig extends ChangeNotifier with WidgetsBindingObserver {
 /// Reconstruit les écrans qui lisent la configuration quand elle change.
 class AppConfigScope extends InheritedNotifier<AppConfig> {
   AppConfigScope({super.key, required super.child}) : super(notifier: AppConfig.instance);
+}
+
+/// Bandeau d'information réglé depuis le tableau de bord (accueil). Fermé par l'utilisateur : masqué jusqu'à un nouveau texte.
+class AppBanner extends StatefulWidget {
+  const AppBanner({super.key, this.padding = const EdgeInsets.fromLTRB(16, 8, 16, 4)});
+  final EdgeInsets padding;
+  @override
+  State<AppBanner> createState() => _AppBannerState();
+}
+
+class _AppBannerState extends State<AppBanner> {
+  static const _k = 'app_banner_closed';
+  String? closed;
+
+  @override
+  void initState() {
+    super.initState();
+    SharedPreferences.getInstance()
+        .then((p) {
+          if (mounted) setState(() => closed = p.getString(_k));
+        })
+        .catchError((_) {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    context.dependOnInheritedWidgetOfExactType<AppConfigScope>();
+    final b = AppConfig.instance.banner;
+    if (b == null || '${b['text'] ?? ''}'.isEmpty || b['id'] == closed) return const SizedBox.shrink();
+    final (bg, fg, icon) = switch (b['tone']) {
+      'warning' => (const Color(0xFFFFF2CC), const Color(0xFF805500), Icons.warning_amber_rounded),
+      'success' => (const Color(0xFFE0F5EC), const Color(0xFF087D5D), Icons.check_circle_outline),
+      _ => (const Color(0xFFEAF1FF), const Color(0xFF2458A6), Icons.info_outline),
+    };
+    return Padding(
+      padding: widget.padding,
+      child: Semantics(
+        liveRegion: true,
+        container: true,
+        child: Container(
+          key: const Key('app-banner'),
+          padding: const EdgeInsets.fromLTRB(12, 10, 4, 10),
+          decoration: BoxDecoration(
+            color: bg,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: fg.withValues(alpha: .25)),
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(top: 1),
+                child: Icon(icon, color: fg, size: 20),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  '${b['text']}',
+                  style: TextStyle(color: fg, fontWeight: FontWeight.w600, fontSize: 14, height: 1.3),
+                ),
+              ),
+              Semantics(
+                button: true,
+                label: 'Fermer le bandeau',
+                excludeSemantics: true,
+                child: GestureDetector(
+                  key: const Key('app-banner-close'),
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () async {
+                    final id = '${b['id']}';
+                    setState(() => closed = id);
+                    try {
+                      (await SharedPreferences.getInstance()).setString(_k, id);
+                    } catch (_) {}
+                  },
+                  child: Padding(
+                    padding: const EdgeInsets.all(8),
+                    child: Icon(Icons.close, color: fg, size: 18),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Contacts de l'assistance réglés depuis le tableau de bord : Appeler, WhatsApp, E-mail (rien si aucun contact).
+class SupportContacts extends StatelessWidget {
+  const SupportContacts({super.key, required this.builder});
+
+  /// Construit l'affichage à partir des actions disponibles : (libellé, icône, lien).
+  final Widget Function(BuildContext context, List<(String, IconData, Uri)> actions) builder;
+
+  static List<(String, IconData, Uri)> actions() {
+    final c = AppConfig.instance.contacts;
+    final phone = '${c['phone'] ?? ''}', wa = '${c['whatsapp'] ?? ''}', mail = '${c['email'] ?? ''}';
+    return [
+      if (phone.isNotEmpty) ('Appeler', Icons.call_outlined, Uri.parse('tel:$phone')),
+      if (wa.isNotEmpty) ('WhatsApp', Icons.chat_outlined, Uri.parse('https://wa.me/${wa.replaceAll(RegExp(r'\D'), '')}')),
+      if (mail.isNotEmpty) ('E-mail', Icons.mail_outline, Uri.parse('mailto:$mail')),
+    ];
+  }
+
+  static Future<void> open(Uri u) => launchUrl(u, mode: LaunchMode.externalApplication);
+
+  @override
+  Widget build(BuildContext context) {
+    context.dependOnInheritedWidgetOfExactType<AppConfigScope>();
+    final a = actions();
+    return a.isEmpty ? const SizedBox.shrink() : builder(context, a);
+  }
 }

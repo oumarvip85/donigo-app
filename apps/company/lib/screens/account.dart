@@ -84,6 +84,16 @@ class AccountScreen extends StatelessWidget {
               ),
             ],
           ),
+          // contacts du service client réglés depuis le tableau de bord
+          SupportContacts(
+            builder: (c, actions) => ProCard(
+              key: const Key('support-contacts'),
+              title: 'Service client DoniGo',
+              icon: Icons.support_agent,
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+              children: [for (final a in actions) MenuTile(a.$2, a.$1, onTap: () => SupportContacts.open(a.$3))],
+            ),
+          ),
           if (others) ...[
             Btn(
               'Changer d’entreprise',

@@ -265,6 +265,7 @@ class _HomeScreenState extends State<HomeScreen> {
         },
         child: PageBody(
           children: [
+            const AppBanner(padding: EdgeInsets.only(bottom: 12)),
             if (pollError != null) Alert(pollError!, tone: Tone.warn),
             const InvitationsBox(),
             ..._status(s.me),
@@ -275,8 +276,8 @@ class _HomeScreenState extends State<HomeScreen> {
                 padding: const EdgeInsets.only(top: 4, bottom: 10),
                 child: Row(
                   children: [
-                    const Expanded(
-                      child: Text('Demandes à proximité', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+                    Expanded(
+                      child: Text(AppConfig.text('courier_home_title', 'Demandes à proximité', context), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
                     ),
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
@@ -589,13 +590,13 @@ class _HomeScreenState extends State<HomeScreen> {
         if (countered)
           Alert('Contre-offre de ${Fmt.xof(o['counter_price_xof'])} envoyée : en attente de la réponse de l’expéditeur.', tone: Tone.info)
         else ...[
-          Btn('Accepter', kind: K.g, icon: Icons.check, onPressed: sec > 0 ? () => accept(o) : null),
+          Btn('Accepter', cfg: 'offer_accept', kind: K.g, icon: Icons.check, onPressed: sec > 0 ? () => accept(o) : null),
           if (AppConfig.on('counter_offer', context)) ...[
             const SizedBox(height: 10),
-            Btn('Proposer un autre prix', kind: K.o, icon: Icons.sell_outlined, onPressed: sec > 0 ? () => counter(o) : null),
+            Btn('Proposer un autre prix', cfg: 'offer_counter', kind: K.o, icon: Icons.sell_outlined, onPressed: sec > 0 ? () => counter(o) : null),
           ],
           Center(
-            child: Btn('Refuser', kind: K.t, full: false, small: true, onPressed: sec > 0 ? () => respond(o, 'decline') : null),
+            child: Btn('Refuser', cfg: 'offer_decline', kind: K.t, full: false, small: true, onPressed: sec > 0 ? () => respond(o, 'decline') : null),
           ),
         ],
       ],

@@ -130,7 +130,7 @@ class _CouriersScreenState extends State<CouriersScreen> {
                       icon: Icons.groups_outlined,
                     ),
                     if (filter == 'approved' && s.can('couriers.invite') && AppConfig.on('company_invite', context))
-                      Btn('Ajouter un livreur', icon: Icons.person_add_alt_1, onPressed: () => _invite(context)),
+                      Btn('Ajouter un livreur', cfg: 'company_invite', icon: Icons.person_add_alt_1, onPressed: () => _invite(context)),
                   ],
                 ),
               for (final c in rows)

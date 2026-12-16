@@ -4,6 +4,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../core/app_config.dart';
 import '../core/api.dart';
 import '../core/pro.dart';
 import '../core/theme.dart';
@@ -240,12 +241,12 @@ class _CourierGroupScreenState extends State<CourierGroupScreen> {
                   Row(
                     children: [
                       Expanded(
-                        child: Btn('Suivre l’itinéraire', icon: Icons.navigation_outlined, small: true, onPressed: guidePickup),
+                        child: Btn('Suivre l’itinéraire', cfg: 'mission_route', icon: Icons.navigation_outlined, small: true, onPressed: guidePickup),
                       ),
-                      if (pk['phone'] != null) ...[
+                      if (pk['phone'] != null && AppConfig.shown('mission_call', context)) ...[
                         const SizedBox(width: 10),
                         Expanded(
-                          child: Btn('Appeler', icon: Icons.call_outlined, kind: K.o, small: true, onPressed: () => call('${pk['phone']}')),
+                          child: Btn('Appeler', cfg: 'mission_call', icon: Icons.call_outlined, kind: K.o, small: true, onPressed: () => call('${pk['phone']}')),
                         ),
                       ],
                     ],

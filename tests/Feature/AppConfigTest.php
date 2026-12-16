@@ -85,4 +85,74 @@ class AppConfigTest extends TenantTestCase
         $this->getJson('/api/v1/mobile/tenant/claims', $h)->assertStatus(403);
         $this->getJson('/api/v1/mobile/tenant/dashboard', $h)->assertOk();
     }
+
+    private function putApps(array $body, int $status = 200)
+    {
+        $v = $this->as($this->owner)->getJson('/api/v1/platform/apps-config')->json('data.version');
+
+        return $this->as($this->owner)->putJson('/api/v1/platform/settings/apps', $body + ['version' => $v, 'confirm_sensitive' => true])->assertStatus($status);
+    }
+
+    public function test_buttons_texts_banner_and_contacts(): void
+    {
+        $this->settings();
+        $d = $this->as($this->owner)->getJson('/api/v1/platform/apps-config')->assertOk()->json('data');
+        $this->assertSame('Envoyer un colis', collect($d['buttons'])->firstWhere('key', 'home_send')['default_label']);
+        $this->assertCount(8, $d['palette']);
+        $this->getJson('/api/v1/app-config/expediteur')->assertJsonPath('data.buttons.home_send.visible', true)->assertJsonPath('data.buttons.home_send.label', null)
+            ->assertJsonPath('data.banner', null)->assertJsonPath('data.texts.home_title', null)->assertJsonMissingPath('data.buttons.offer_accept');
+
+        // garde-fous : bouton indispensable non masquable, couleur illisible refusée, texte trop long, bandeau sans texte
+        $e = $this->putApps(['buttons' => ['offer_accept' => ['visible' => false], 'home_group' => ['color' => '#FFD600'], 'home_send' => ['color' => '#888888']], 'texts' => ['home_title' => str_repeat('a', 61)],
+            'banner' => ['enabled' => true, 'text' => '', 'tone' => 'info', 'apps' => ['expediteur']]], 422)->json('error.fields');
+        $this->assertSame('Ce bouton est indispensable au parcours : il ne peut pas être masqué.', $e['buttons.offer_accept.visible'][0]);
+        $this->assertSame('Maximum 60 caractères.', $e['texts.home_title'][0]);
+        $this->assertSame('Texte du bandeau obligatoire pour l’afficher.', $e['banner.text'][0]);
+        $this->assertArrayNotHasKey('buttons.home_send.color', $e); // gris moyen : texte foncé lisible (4,8:1)
+        $e = $this->putApps(['buttons' => ['home_group' => ['color' => '#FFD600']]], 422)->json('error.fields');
+        $this->assertStringContainsString('Couleur trop peu contrastée (1,4:1', $e['buttons.home_group.color'][0]);
+        $this->putApps(['buttons' => ['xx' => ['visible' => true]]], 422)->assertJsonPath('error.code', 'unknown_button');
+
+        // réglage valide : couleur claire avec texte foncé choisi automatiquement
+        $this->putApps(['features' => ['station' => false]]);
+        $this->putApps([
+            'buttons' => ['home_send' => ['label' => 'Expédier maintenant', 'color' => '#FFD600'], 'home_group' => ['visible' => false], 'offer_accept' => ['label' => 'Je prends', 'color' => '#00695C'], 'resend' => ['label' => 'Réexpédier', 'color' => '#4A1640']],
+            'texts' => ['home_title' => 'Livraison rapide à Abidjan', 'courier_home_title' => 'Courses autour de vous'],
+            'banner' => ['enabled' => true, 'text' => 'Service réduit ce dimanche.', 'tone' => 'warning', 'apps' => ['expediteur', 'livreur'], 'until' => now()->addDays(2)->toIso8601String()],
+            'contacts' => ['phone' => '+2250700000001', 'whatsapp' => '+2250700000002', 'email' => 'aide@donigo.ci'],
+        ]);
+        $this->getJson('/api/v1/app-config/expediteur')
+            ->assertJsonPath('data.features.station', false) // parties non envoyées conservées
+            ->assertJsonPath('data.buttons.home_send.label', 'Expédier maintenant')->assertJsonPath('data.buttons.home_send.color', '#FFD600')->assertJsonPath('data.buttons.home_send.on_color', '#191B26')
+            ->assertJsonPath('data.buttons.home_group.visible', false)
+            ->assertJsonPath('data.buttons.resend.label', null)->assertJsonPath('data.buttons.resend.color', null) // valeurs d'origine non stockées
+            ->assertJsonPath('data.texts.home_title', 'Livraison rapide à Abidjan')->assertJsonPath('data.texts.home_subtitle', null)
+            ->assertJsonPath('data.banner.text', 'Service réduit ce dimanche.')->assertJsonPath('data.banner.tone', 'warning')
+            ->assertJsonPath('data.contacts.whatsapp', '+2250700000002');
+        $this->getJson('/api/v1/app-config/livreur')->assertJsonPath('data.buttons.offer_accept.label', 'Je prends')->assertJsonPath('data.buttons.offer_accept.on_color', '#FFFFFF')
+            ->assertJsonPath('data.texts.courier_home_title', 'Courses autour de vous')->assertJsonPath('data.banner.tone', 'warning');
+        $this->getJson('/api/v1/app-config/entreprise')->assertJsonPath('data.banner', null); // bandeau non destiné à l'entreprise
+
+        // bandeau échu : plus affiché
+        $this->travel(3)->days();
+        $this->getJson('/api/v1/app-config/expediteur')->assertJsonPath('data.banner', null);
+    }
+
+    /** Corps complet envoyé par la console (tous les boutons, textes vides, bandeau masqué) : accepté tel quel. */
+    public function test_console_full_payload_accepted(): void
+    {
+        $this->settings();
+        $d = $this->as($this->owner)->getJson('/api/v1/platform/apps-config')->json('data');
+        $body = [
+            'features' => collect($d['features'])->mapWithKeys(fn ($f) => [$f['key'] => $f['enabled']])->all(),
+            'buttons' => collect($d['buttons'])->mapWithKeys(fn ($b) => [$b['key'] => ['visible' => $b['visible'], 'label' => null, 'color' => $b['default_color']]])->all(),
+            'texts' => collect($d['texts'])->mapWithKeys(fn ($t) => [$t['key'] => null])->all(),
+            'banner' => ['enabled' => false, 'text' => null, 'tone' => 'info', 'apps' => ['expediteur', 'livreur', 'entreprise'], 'until' => null],
+            'contacts' => ['phone' => '+2250700000000', 'whatsapp' => null, 'email' => null],
+        ];
+        $body['buttons']['home_send'] = ['visible' => true, 'label' => 'Expédier', 'color' => '#087D5D'];
+        $this->putApps($body);
+        $this->getJson('/api/v1/app-config/expediteur')->assertJsonPath('data.buttons.home_send.label', 'Expédier')->assertJsonPath('data.buttons.home_group.color', null)
+            ->assertJsonPath('data.banner', null)->assertJsonPath('data.contacts.phone', '+2250700000000');
+    }
 }

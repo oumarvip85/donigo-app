@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 
+import 'app_config.dart';
 import 'api.dart';
 import 'theme.dart';
 
@@ -42,8 +43,11 @@ class Fmt {
 enum K { p, o, t, g, r }
 
 class Btn extends StatelessWidget {
-  const Btn(this.label, {super.key, this.onPressed, this.kind = K.p, this.loading = false, this.icon, this.full = true, this.small = false});
+  const Btn(this.label, {super.key, this.onPressed, this.kind = K.p, this.loading = false, this.icon, this.full = true, this.small = false, this.cfg});
   final String label;
+
+  /// Bouton réglable depuis le tableau de bord (visible, libellé, couleur) : clé du catalogue.
+  final String? cfg;
   final VoidCallback? onPressed;
   final K kind;
   final bool loading;
@@ -53,14 +57,24 @@ class Btn extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final cfg = this.cfg;
+    if (cfg != null && !AppConfig.shown(cfg, context)) return const SizedBox.shrink();
+    final label = cfg == null ? this.label : AppConfig.label(cfg, this.label, context);
+    final custom = cfg == null ? null : AppConfig.color(cfg);
     final enabled = onPressed != null && !loading;
-    final (bg, fg, side) = switch (kind) {
+    var (bg, fg, side) = switch (kind) {
       K.p => (C.primary, Colors.white, BorderSide.none),
       K.g => (C.success, Colors.white, BorderSide.none),
       K.r => (C.error, Colors.white, BorderSide.none),
       K.o => (C.surface, C.primaryDark, const BorderSide(color: C.border)),
       K.t => (Colors.transparent, C.primaryDark, BorderSide.none),
     };
+    if (custom != null) {
+      // couleur du tableau de bord : fond coloré et texte lisible, ou texte et bordure colorés pour les boutons secondaires
+      (bg, fg, side) = kind == K.o || kind == K.t
+          ? (bg, custom, kind == K.o ? BorderSide(color: custom, width: 1.5) : BorderSide.none)
+          : (custom, AppConfig.onColor(cfg!) ?? Colors.white, BorderSide.none);
+    }
     final child = loading
         ? SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: kind == K.o || kind == K.t ? C.primary : Colors.white))
         : Row(
@@ -85,7 +99,7 @@ class Btn extends StatelessWidget {
         minimumSize: Size(small ? 44 : 48, small ? 40 : 52),
         padding: EdgeInsets.symmetric(horizontal: small ? 12 : 18),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10), side: enabled ? side : BorderSide.none),
-        backgroundBuilder: kind == K.p ? gradientBackground : null, // bouton principal : dégradé de marque
+        backgroundBuilder: kind == K.p && custom == null ? gradientBackground : null, // bouton principal : dégradé de marque
       ),
       child: child,
     );

@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../core/app_config.dart';
 import '../core/api.dart';
 import '../core/pro.dart';
 import '../core/theme.dart';
@@ -179,6 +180,14 @@ class AccountScreen extends StatelessWidget {
               const Divider(height: 1),
               MenuTile(Icons.account_balance_wallet_outlined, 'Mes gains', subtitle: 'Jour, semaine, mois et commission due', onTap: () => context.go('/gains')),
             ],
+          ),
+          // contacts du service client réglés depuis le tableau de bord
+          SupportContacts(
+            builder: (c, actions) => ProCard(
+              key: const Key('support-contacts'),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+              children: [for (final a in actions) MenuTile(a.$2, 'Service client : ${a.$1}', onTap: () => SupportContacts.open(a.$3))],
+            ),
           ),
           const SizedBox(height: 4),
           Btn(

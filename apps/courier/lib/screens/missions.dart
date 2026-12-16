@@ -566,17 +566,17 @@ class _MissionScreenState extends State<MissionScreen> {
           children: [
             Expanded(
               child: routeOpen(status, pickup)
-                  ? Btn('Suivre l’itinéraire', icon: Icons.navigation_outlined, small: true, onPressed: guide)
+                  ? Btn('Suivre l’itinéraire', cfg: 'mission_route', icon: Icons.navigation_outlined, small: true, onPressed: guide)
                   : Semantics(
                       label: pickup ? 'Itinéraire de collecte verrouillé : colis déjà collecté' : 'Itinéraire de livraison verrouillé jusqu’à la collecte',
                       excludeSemantics: true,
                       child: Btn(pickup ? 'Collecte terminée' : 'Après la collecte', icon: Icons.lock_outline, kind: K.o, small: true),
                     ),
             ),
-            if (p['phone'] != null) ...[
+            if (p['phone'] != null && AppConfig.shown('mission_call', context)) ...[
               const SizedBox(width: 10),
               Expanded(
-                child: Btn('Appeler', icon: Icons.call_outlined, kind: K.o, small: true, onPressed: () => open('tel:${p['phone']}')),
+                child: Btn('Appeler', cfg: 'mission_call', icon: Icons.call_outlined, kind: K.o, small: true, onPressed: () => open('tel:${p['phone']}')),
               ),
             ],
           ],

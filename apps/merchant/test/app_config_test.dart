@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:donigo_pro/core/api.dart';
 import 'package:donigo_pro/core/app_config.dart';
+import 'package:donigo_pro/core/ui.dart';
 import 'package:donigo_pro/core/session.dart';
 import 'package:donigo_pro/core/session_store.dart';
 import 'package:donigo_pro/router.dart';
@@ -19,6 +20,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 void main() {
   HomeMap.locator = () async => throw 'Localisation désactivée : activez le GPS.';
   var features = <String, bool>{};
+  var extra = <String, dynamic>{};
   var down = false;
   final api = Api(
     base: 'http://api.test',
@@ -27,7 +29,7 @@ void main() {
         if (down) return http.Response('{"error":{"code":"server_error","message":"Panne"}}', 500, headers: {'content-type': 'application/json'});
         return http.Response(
           jsonEncode({
-            'data': {'app': 'expediteur', 'version': 3, 'features': features},
+            'data': {'app': 'expediteur', 'version': 3, 'features': features, ...extra},
           }),
           200,
           headers: {'content-type': 'application/json'},
@@ -39,6 +41,7 @@ void main() {
     }),
   );
   tearDown(() {
+    extra = {};
     AppConfig.instance.stop();
     AppConfig.instance.reset();
   });
@@ -119,5 +122,107 @@ void main() {
     await t.tap(find.byKey(const Key('return-later')));
     await t.pumpAndSettle();
     expect(mode, 'later');
+  });
+
+  testWidgets('accueil : libellés, couleurs, textes et bandeau réglés depuis le tableau de bord', (t) async {
+    t.view.physicalSize = const Size(1080, 2340);
+    t.view.devicePixelRatio = 2.75;
+    addTearDown(t.view.reset);
+    FlutterSecureStorage.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({});
+    final s = Session(api, storage: SessionStore('cfg2'));
+    s.stage = Stage.personal;
+    features = {};
+    extra = {
+      'buttons': {
+        'home_send': {'visible': true, 'label': 'Expédier maintenant', 'color': '#087D5D', 'on_color': '#FFFFFF'},
+        'home_group': {'visible': false},
+      },
+      'texts': {'home_title': 'Livraison express à Abidjan'},
+      'banner': {'text': 'Service réduit ce dimanche', 'tone': 'warning', 'id': 'abc123'},
+      'contacts': {'phone': '+2250700000000'},
+    };
+    await t.runAsync(() => AppConfig.instance.start(api));
+    await t.pumpWidget(
+      SessionScope(
+        session: s,
+        child: AppConfigScope(
+          child: MaterialApp.router(
+            routerConfig: GoRouter(
+              routes: [GoRoute(path: '/', builder: (c, st) => const SenderHomeScreen())],
+            ),
+          ),
+        ),
+      ),
+    );
+    for (var i = 0; i < 6; i++) {
+      await t.pump(const Duration(milliseconds: 50));
+    }
+    expect(find.text('Expédier maintenant'), findsOneWidget);
+    expect(find.text('Envoyer un colis'), findsNothing);
+    expect(find.text('Livraison express à Abidjan'), findsOneWidget);
+    expect(find.byKey(const Key('envoi-groupe')), findsNothing);
+    expect(find.byKey(const Key('envoi-gare')), findsOneWidget);
+    final btn = t.widget<FilledButton>(find.ancestor(of: find.text('Expédier maintenant'), matching: find.byType(FilledButton)));
+    expect(btn.style!.backgroundColor!.resolve({}), const Color(0xFF087D5D));
+    // bandeau : affiché puis fermé, reste fermé pour ce texte
+    expect(find.text('Service réduit ce dimanche'), findsOneWidget);
+    await t.tap(find.byKey(const Key('app-banner-close')));
+    await t.pump();
+    expect(find.byKey(const Key('app-banner')), findsNothing);
+    final prefs = await t.runAsync(SharedPreferences.getInstance);
+    expect(prefs!.getString('app_banner_closed'), 'abc123');
+    // retour aux réglages d'origine sans redémarrer
+    extra = {};
+    await t.runAsync(() => AppConfig.instance.refresh());
+    await t.pump();
+    expect(find.text('Envoyer un colis'), findsOneWidget);
+    expect(find.byKey(const Key('envoi-groupe')), findsOneWidget);
+    expect(find.text('Proposez votre prix aux livreurs proches'), findsOneWidget);
+  });
+
+  testWidgets('Btn : bouton masqué, libellé et couleur réglés', (t) async {
+    AppConfig.instance.apply({
+      'features': {},
+      'buttons': {
+        'form_search': {'visible': true, 'label': 'Trouver un livreur', 'color': '#B42336', 'on_color': '#FFFFFF'},
+        'courier_call': {'visible': false},
+      },
+    });
+    await t.pumpWidget(
+      AppConfigScope(
+        child: MaterialApp(
+          home: Scaffold(
+            body: Column(
+              children: [
+                Btn('Chercher un livreur', cfg: 'form_search', onPressed: () {}),
+                Btn('Appeler', cfg: 'courier_call', onPressed: () {}),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(find.text('Trouver un livreur'), findsOneWidget);
+    expect(find.text('Appeler'), findsNothing);
+  });
+
+  testWidgets('aide : contacts du service client', (t) async {
+    AppConfig.instance.apply({
+      'features': {},
+      'contacts': {'phone': '+2250700000000', 'whatsapp': '+2250500000000', 'email': null},
+    });
+    await t.pumpWidget(
+      AppConfigScope(
+        child: MaterialApp(
+          home: Scaffold(
+            body: SupportContacts(builder: (c, a) => Column(children: [for (final x in a) Text(x.$1)])),
+          ),
+        ),
+      ),
+    );
+    expect(find.text('Appeler'), findsOneWidget);
+    expect(find.text('WhatsApp'), findsOneWidget);
+    expect(find.text('E-mail'), findsNothing);
   });
 }
