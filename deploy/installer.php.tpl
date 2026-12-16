@@ -57,7 +57,7 @@ if ($step === 'check') {
   try { $t = Illuminate\Support\Facades\Mail::mailer()->getSymfonyTransport(); $t->start(); $t->stop(); $out += ['ok' => true, 'mailer' => config('mail.default')]; }
   catch (Throwable $e) { $out += ['ok' => false, 'error' => mb_substr(preg_replace('/\S+@\S+/', '***', $e->getMessage()), 0, 300)]; }
 } elseif ($step === 'artisan') {
-  $cmd = ['migrate' => ['migrate', ['--force' => true]], 'seed' => ['db:seed', ['--force' => true]], 'optimize' => ['optimize', []], 'clear' => ['optimize:clear', []], 'status' => ['migrate:status', []], 'diag' => ['push:diagnose', []], 'rtdb' => ['tracking:rtdb-setup', []], 'crash' => ['diagnostics:recent', []], 'track' => ['tracking:recent', []]][$_GET['cmd'] ?? ''] ?? null;
+  $cmd = ['migrate' => ['migrate', ['--force' => true]], 'seed' => ['db:seed', ['--force' => true]], 'optimize' => ['optimize', []], 'clear' => ['optimize:clear', []], 'status' => ['migrate:status', []], 'diag' => ['push:diagnose', []], 'rtdb' => ['tracking:rtdb-setup', []], 'crash' => ['diagnostics:recent', []], 'track' => ['tracking:recent', []], 'sms' => ['sms:diagnose', []]][$_GET['cmd'] ?? ''] ?? null;
   if (!$cmd) { http_response_code(400); exit; }
   require $app.'/vendor/autoload.php';
   $a = require $app.'/bootstrap/app.php';
