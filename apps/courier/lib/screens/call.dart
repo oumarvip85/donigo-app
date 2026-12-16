@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../core/app_config.dart';
 import '../core/api.dart';
 import '../core/call.dart';
 import '../core/price.dart';
@@ -244,7 +245,7 @@ class _IncomingOfferScreenState extends State<IncomingOfferScreen> with SingleTi
                               ),
                             ),
                             const SizedBox(height: 12),
-                            _counterButton(),
+                            if (AppConfig.on('counter_offer', context)) _counterButton(),
                             const Spacer(),
                             Text('Répondez dans ${left ~/ 60}:${(left % 60).toString().padLeft(2, '0')}', style: const TextStyle(fontSize: 15)),
                             const SizedBox(height: 18),

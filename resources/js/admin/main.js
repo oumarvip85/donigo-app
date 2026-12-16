@@ -48,6 +48,7 @@ const routes = isPublic
       { path: '/admin/journal', component: v('Audit'), meta: { title: 'Journal global', perm: 'audit.read' } },
       { path: '/admin/systeme', component: v('System'), meta: { title: 'État du système', perm: 'system.read' } },
       { path: '/admin/parametres', component: v('Settings'), meta: { title: 'Paramètres plateforme', perm: 'settings.read' } },
+      { path: '/admin/applications', component: v('Applications'), meta: { title: 'Applications', perm: 'settings.read' } },
       { path: '/admin/place-de-marche', component: v('Marketplace'), meta: { title: 'Place de marché', perm: 'shipments.read' } },
       { path: '/admin/suivi-direct', component: v('LiveTracking'), meta: { title: 'Suivi en direct', perm: 'shipments.read' } },
       { path: '/admin/integrations', component: v('Integrations'), meta: { title: 'Intégrations', perm: 'settings.read' } },

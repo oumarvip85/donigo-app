@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:donigo_livreur/core/api.dart';
+import 'package:donigo_livreur/core/app_config.dart';
 import 'package:donigo_livreur/core/session.dart';
 import 'package:donigo_livreur/core/session_store.dart';
 import 'package:donigo_livreur/router.dart';
@@ -216,7 +217,7 @@ void main() {
     await t.pumpWidget(
       SessionScope(
         session: s,
-        child: MaterialApp.router(routerConfig: router),
+        child: AppConfigScope(child: MaterialApp.router(routerConfig: router)),
       ),
     );
     router.push('/appel');
@@ -237,6 +238,12 @@ void main() {
       // écran courant (360 × 780) : tout tient sans défiler, boutons compris
       if (size.height == 2340) expect(t.getRect(find.text('Accepter')).bottom, lessThanOrEqualTo(780));
     }
+    // contre-offre désactivée depuis le tableau de bord : le bouton disparaît, accepter reste possible
+    AppConfig.instance.set({'counter_offer': false});
+    await t.pump();
+    expect(find.text('Proposer un autre prix'), findsNothing);
+    expect(find.text('Accepter'), findsOneWidget);
+    AppConfig.instance.reset();
     await t.pumpWidget(const SizedBox());
   });
 }

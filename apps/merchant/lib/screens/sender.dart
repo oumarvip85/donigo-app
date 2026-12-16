@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../core/app_config.dart';
 import '../core/api.dart';
 import '../core/files.dart';
 import '../core/contacts.dart';
@@ -1904,7 +1905,7 @@ class _HelpScreenState extends State<HelpScreen> {
         refreshPath: '/aide',
         load: () async => ((await context.session.api.get('/sender/tickets')) as Map)['data'],
         builder: (c, tickets, reload) => PageBody(
-          bottom: Btn('Discuter avec l’assistance', icon: Icons.support_agent, onPressed: () => context.push('/aide/nouvelle')),
+          bottom: AppConfig.on('support', context) ? Btn('Discuter avec l’assistance', icon: Icons.support_agent, onPressed: () => context.push('/aide/nouvelle')) : null,
           children: [
             if (widget.section == 'legal')
               const Alert(

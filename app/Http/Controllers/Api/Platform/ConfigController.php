@@ -20,6 +20,7 @@ use App\Support\DomainError;
 use App\Support\Health;
 use App\Support\Integrations;
 use App\Support\Platform;
+use App\Support\AppConfig;
 use App\Support\Settings;
 use App\Support\Sms;
 use Carbon\Carbon;
@@ -223,6 +224,12 @@ class ConfigController extends Controller
         return response()->json(['sections' => $sections, 'integrations' => $this->integrations()]);
     }
 
+    /** Console : catalogue des fonctions des applications, état et version. */
+    public function apps()
+    {
+        return response()->json(['data' => ['apps' => AppConfig::APPS, 'features' => AppConfig::catalog(), 'version' => Settings::version('apps')]]);
+    }
+
     public function updateSettings(Request $r, string $section)
     {
         abort_unless(array_key_exists($section, Settings::DEFAULTS), 404);
@@ -236,10 +243,21 @@ class ConfigController extends Controller
                 'gps_stale_minutes' => 'required|integer|min:1|max:60', 'search_minutes' => 'required|integer|min:2|max:240', 'booking_min_minutes' => 'required|integer|min:15|max:10080',
                 'reminder_minutes' => 'array|max:5', 'reminder_minutes.*' => 'integer|min:5|max:1440', 'max_active_missions' => 'required|integer|min:1|max:10',
                 'group_max_stops' => 'sometimes|integer|min:2|max:30', 'group_vehicles' => 'sometimes|array|max:20', 'group_vehicles.*' => ['string', Rule::in(\App\Support\Vehicles::codes())]],
+            'apps' => ['features' => 'required|array', 'features.*' => 'boolean'],
             'partners' => ['checklist' => 'required|array|min:1', 'checklist.*' => 'string|max:120', 'document_types' => 'required|array|min:1', 'document_types.*.label' => 'required|string|max:120', 'document_types.*.required' => 'boolean'],
         ][$section];
         $d = $r->validate($rules + ['version' => 'required|integer', 'confirm_sensitive' => 'nullable|boolean']);
-        if (in_array($section, ['finance', 'security', 'marketplace'], true) && ! $r->boolean('confirm_sensitive')) {
+        if ($section === 'apps') {
+            $unknown = array_diff(array_keys($d['features']), array_keys(AppConfig::FEATURES));
+            if ($unknown) {
+                throw DomainError::rule('unknown_feature', 'Fonction inconnue : '.implode(', ', $unknown).'.');
+            }
+            $d['features'] = array_map(fn ($x) => (bool) $x, $d['features']) + AppConfig::features();
+            if (! $d['features']['pay_pickup'] && ! $d['features']['pay_delivery']) {
+                throw DomainError::rule('payment_required', 'Gardez au moins un mode de paiement en espèces (collecte ou livraison).');
+            }
+        }
+        if (in_array($section, ['finance', 'security', 'marketplace', 'apps'], true) && ! $r->boolean('confirm_sensitive')) {
             throw DomainError::rule('confirmation_required', 'Ce changement sensible doit être confirmé.');
         }
         $value = collect($d)->except(['version', 'confirm_sensitive'])->all();

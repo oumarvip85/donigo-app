@@ -39,6 +39,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'merchant' => \App\Http\Middleware\MerchantSession::class,
             'mperm' => \App\Http\Middleware\RequireMerchantPermission::class,
             'token' => \App\Http\Middleware\TokenSession::class,
+            'feature' => \App\Http\Middleware\RequireFeature::class,
         ]);
         $middleware->trustProxies(at: '*');
     })

@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../core/app_config.dart';
 import '../core/api.dart';
 import '../core/contacts.dart';
 import '../core/geo.dart';
@@ -467,7 +468,9 @@ class _ParcelEditorState extends State<ParcelEditor> {
           onStep: (d) => setState(() => price.text = '${stepPrice(_typed, d, p.min ?? 0)}'),
         ),
         const H('Paiement de ce colis'),
-        for (final m in payLabels.entries)
+        // mode de paiement désactivé depuis le tableau de bord : on bascule sur l'autre
+        ..._fixPay(p, context),
+        for (final m in payLabels.entries.where((m) => AppConfig.on(m.key == 'cash_pickup' ? 'pay_pickup' : 'pay_delivery', context)))
           Choice(
             key: Key('pay-${m.key}'),
             title: m.value,
@@ -478,6 +481,12 @@ class _ParcelEditorState extends State<ParcelEditor> {
       ],
     ),
   );
+}
+
+/// Mode de paiement désactivé depuis le tableau de bord : le colis bascule sur l'autre mode (évalué avant les choix).
+List<Widget> _fixPay(dynamic p, BuildContext context) {
+  if (!AppConfig.on(p.payment == 'cash_pickup' ? 'pay_pickup' : 'pay_delivery', context)) p.payment = p.payment == 'cash_pickup' ? 'cash_delivery' : 'cash_pickup';
+  return const [];
 }
 
 const _groupStatus = {

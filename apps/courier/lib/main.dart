@@ -3,6 +3,7 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter_web_plugins/url_strategy.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'core/app_config.dart';
 import 'core/api.dart';
 import 'core/call.dart';
 import 'core/push.dart';
@@ -20,6 +21,7 @@ void main() {
   final session = Session(Api());
   runApp(DonigoLivreur(session: session));
   session.restore();
+  AppConfig.instance.start(session.api); // fonctions réglées depuis le tableau de bord
 }
 
 class DonigoLivreur extends StatefulWidget {
@@ -149,15 +151,17 @@ class _DonigoLivreurState extends State<DonigoLivreur> with WidgetsBindingObserv
   @override
   Widget build(BuildContext context) => SessionScope(
     session: widget.session,
-    child: MaterialApp.router(
-      title: 'Espace livreurs',
-      debugShowCheckedModeBanner: false,
-      theme: buildTheme(),
-      routerConfig: router,
-      scaffoldMessengerKey: messenger,
-      locale: const Locale('fr'),
-      supportedLocales: const [Locale('fr')],
-      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+    child: AppConfigScope(
+      child: MaterialApp.router(
+        title: 'Espace livreurs',
+        debugShowCheckedModeBanner: false,
+        theme: buildTheme(),
+        routerConfig: router,
+        scaffoldMessengerKey: messenger,
+        locale: const Locale('fr'),
+        supportedLocales: const [Locale('fr')],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      ),
     ),
   );
 }

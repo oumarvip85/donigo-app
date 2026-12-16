@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\Courier;
 
+use App\Support\AppConfig;
 use App\Domain\Couriers;
 use App\Domain\Station;
 use App\Domain\Dispatch;
@@ -421,6 +422,9 @@ class CourierController extends Controller
     {
         $c = $this->c($r);
         $d = $r->validate(['action' => 'required|in:accept,decline,counter', 'price_xof' => 'nullable|integer|min:1|max:10000000', 'prices' => 'nullable|array|max:30', 'prices.*' => 'integer|min:1|max:10000000']);
+        if ($d['action'] === 'counter') {
+            AppConfig::require('counter_offer');
+        }
         if ($d['action'] === 'counter' && empty($d['price_xof']) && empty($d['prices'])) {
             throw DomainError::rule('counter_too_low', 'Indiquez votre prix.');
         }

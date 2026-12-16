@@ -1,6 +1,7 @@
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../core/app_config.dart';
 import '../core/api.dart';
 import '../core/pro.dart';
 import '../core/session.dart';
@@ -29,7 +30,10 @@ class _CouriersScreenState extends State<CouriersScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Livreurs'),
-        actions: [if (s.can('couriers.invite')) IconButton(tooltip: 'Ajouter un livreur', icon: const Icon(Icons.person_add_alt_1), onPressed: () => _invite(context))],
+        actions: [
+          if (s.can('couriers.invite') && AppConfig.on('company_invite', context))
+            IconButton(tooltip: 'Ajouter un livreur', icon: const Icon(Icons.person_add_alt_1), onPressed: () => _invite(context)),
+        ],
       ),
       body: Loader(
         key: key,
@@ -58,7 +62,7 @@ class _CouriersScreenState extends State<CouriersScreen> {
                         Expanded(child: PinkStat('Suspendus', '${k['suspended']}')),
                       ],
                     ),
-                    if (s.can('dashboard.read')) ...[
+                    if (s.can('dashboard.read') && AppConfig.on('company_map', context)) ...[
                       const SizedBox(height: 14),
                       SizedBox(
                         width: double.infinity,
@@ -125,7 +129,8 @@ class _CouriersScreenState extends State<CouriersScreen> {
                       text: filter == 'suspended' ? null : 'Ajoutez un livreur avec son e-mail ou son numéro. Il doit être inscrit dans l’application DoniGo Livreur et approuvé par la plateforme ; il accepte ensuite votre invitation.',
                       icon: Icons.groups_outlined,
                     ),
-                    if (filter == 'approved' && s.can('couriers.invite')) Btn('Ajouter un livreur', icon: Icons.person_add_alt_1, onPressed: () => _invite(context)),
+                    if (filter == 'approved' && s.can('couriers.invite') && AppConfig.on('company_invite', context))
+                      Btn('Ajouter un livreur', icon: Icons.person_add_alt_1, onPressed: () => _invite(context)),
                   ],
                 ),
               for (final c in rows)

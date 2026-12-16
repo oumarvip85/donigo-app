@@ -16,6 +16,9 @@ use Illuminate\Support\Facades\Route;
 Route::get('vehicle-types', [VehicleTypeController::class, 'index'])->middleware('throttle:120,1,marketplace:vehicle-types');
 Route::get('vehicle-types/{code}/image', [VehicleTypeController::class, 'image'])->where('code', '[a-z][a-z0-9_]{0,29}')->middleware('throttle:300,1,marketplace:vehicle-image');
 
+// configuration publique des applications (fonctions activées par le super administrateur)
+Route::get('app-config/{app}', [\App\Http\Controllers\Api\AppConfigController::class, 'show'])->whereIn('app', array_keys(\App\Support\AppConfig::APPS))->middleware('throttle:120,1,marketplace:app-config');
+
 // accusé de sonnerie du téléphone livreur (application fermée : pas de session, clé signée propre à chaque envoi)
 Route::post('push/ack', [PushAckController::class, 'store'])->middleware('throttle:240,1,marketplace:push-ack');
 
@@ -53,7 +56,7 @@ Route::prefix('courier')->group(function () {
         Route::post('missions/{id}/tracking', [Cou::class, 'trackingPosition'])->middleware('throttle:240,1,marketplace:c-tracking-pos');
         Route::post('missions/{id}/tracking/route', [Cou::class, 'trackingRoute'])->middleware('throttle:60,1,marketplace:c-tracking-route');
         Route::post('missions/{id}/station-fare', [Cou::class, 'stationFare'])->middleware('throttle:10,1,marketplace:c-station-fare');
-        Route::post('missions/{id}/return-price', [Cou::class, 'returnPrice'])->middleware('throttle:10,1,marketplace:c-return-price');
+        Route::post('missions/{id}/return-price', [Cou::class, 'returnPrice'])->middleware(['feature:return_now', 'throttle:10,1,marketplace:c-return-price']);
         Route::get('groups/{id}', [Cou::class, 'group'])->middleware('throttle:120,1,marketplace:c-group');
         Route::post('groups/{id}/order', [Cou::class, 'groupOrder'])->middleware('throttle:30,1,marketplace:c-group-order');
         Route::post('groups/{id}/actions', [Cou::class, 'groupAction'])->middleware('throttle:30,1,marketplace:c-group-actions');
@@ -64,7 +67,7 @@ Route::prefix('courier')->group(function () {
         Route::post('devices', [DeviceController::class, 'store'])->defaults('app', 'courier')->middleware('throttle:20,1,marketplace:c-devices');
         Route::delete('devices', [DeviceController::class, 'destroy'])->defaults('app', 'courier');
         Route::get('missions/{id}/messages', [Cou::class, 'messages'])->middleware('throttle:120,1,marketplace:c-messages');
-        Route::post('missions/{id}/messages', [Cou::class, 'sendMessage'])->middleware('throttle:30,1,marketplace:c-messages-send');
+        Route::post('missions/{id}/messages', [Cou::class, 'sendMessage'])->middleware(['feature:chat', 'throttle:30,1,marketplace:c-messages-send']);
         Route::get('missions/{id}/messages/{msg}/attachment', [Cou::class, 'messageAttachment']);
     });
 });
@@ -78,26 +81,26 @@ Route::prefix('sender')->middleware('token:sender')->group(function () {
     Route::get('geo/route', [Geo::class, 'route'])->middleware('throttle:30,1,marketplace:s-geo-route');
     Route::get('quote', [Snd::class, 'quote'])->middleware('throttle:60,1,marketplace:s-quote');
     Route::get('requests', [Snd::class, 'index'])->middleware('throttle:120,1,marketplace:requests');
-    Route::post('groups', [Snd::class, 'storeGroup'])->middleware('throttle:10,1,marketplace:groups');
+    Route::post('groups', [Snd::class, 'storeGroup'])->middleware(['feature:group', 'throttle:10,1,marketplace:groups']);
     Route::get('groups/{id}', [Snd::class, 'showGroup'])->middleware('throttle:120,1,marketplace:groups-id');
-    Route::post('groups/{id}/raise', [Snd::class, 'raiseGroup'])->middleware('throttle:20,1,marketplace:groups-raise');
+    Route::post('groups/{id}/raise', [Snd::class, 'raiseGroup'])->middleware(['feature:raise_price', 'throttle:20,1,marketplace:groups-raise']);
     Route::post('groups/{id}/cancel', [Snd::class, 'cancelGroup'])->middleware('throttle:10,1,marketplace:groups-cancel');
     Route::post('groups/{id}/counters/{offer}/{decision}', [Snd::class, 'groupCounter'])->whereIn('decision', ['accept', 'reject'])->middleware('throttle:20,1,marketplace:groups-counter');
     Route::post('requests', [Snd::class, 'store'])->middleware('throttle:20,1,marketplace:requests');
     Route::get('requests/{id}', [Snd::class, 'show'])->middleware('throttle:120,1,marketplace:requests-id');
     Route::get('requests/{id}/tracking', [Snd::class, 'tracking'])->middleware('throttle:240,1,marketplace:s-tracking');
-    Route::post('requests/{id}/raise', [Snd::class, 'raise'])->middleware('throttle:20,1,marketplace:requests-id-raise');
+    Route::post('requests/{id}/raise', [Snd::class, 'raise'])->middleware(['feature:raise_price', 'throttle:20,1,marketplace:requests-id-raise']);
     Route::post('requests/{id}/counters/{offer}/accept', [Snd::class, 'acceptCounter'])->middleware('throttle:20,1,marketplace:requests-id-counters-offer-accept');
     Route::post('requests/{id}/counters/{offer}/reject', [Snd::class, 'rejectCounter'])->middleware('throttle:60,1,marketplace:requests-id-counters-offer-reject');
     Route::post('requests/{id}/cancel', [Snd::class, 'cancel'])->middleware('throttle:20,1,marketplace:requests-id-cancel');
     Route::get('requests/{id}/messages', [Snd::class, 'messages'])->middleware('throttle:120,1,marketplace:s-messages');
-    Route::post('requests/{id}/messages', [Snd::class, 'sendMessage'])->middleware('throttle:30,1,marketplace:s-messages-send');
+    Route::post('requests/{id}/messages', [Snd::class, 'sendMessage'])->middleware(['feature:chat', 'throttle:30,1,marketplace:s-messages-send']);
     Route::get('requests/{id}/messages/{msg}/attachment', [Snd::class, 'messageAttachment']);
     Route::post('requests/{id}/station-picked-up', [Snd::class, 'stationPickedUp'])->middleware('throttle:10,1,marketplace:s-station-picked');
-    Route::get('stations', [Snd::class, 'stations'])->middleware('throttle:60,1,marketplace:s-stations');
+    Route::get('stations', [Snd::class, 'stations'])->middleware(['feature:station', 'throttle:60,1,marketplace:s-stations']);
     Route::post('requests/{id}/station-fare/{decision}', [Snd::class, 'stationFare'])->whereIn('decision', ['accept', 'reject'])->middleware('throttle:20,1,marketplace:s-station-fare');
     Route::get('requests/{id}/proofs/{proof}', [Snd::class, 'proof']);
-    Route::post('requests/{id}/review', [Snd::class, 'review'])->middleware('throttle:10,1,marketplace:s-review');
+    Route::post('requests/{id}/review', [Snd::class, 'review'])->middleware(['feature:reviews', 'throttle:10,1,marketplace:s-review']);
     Route::get('requests/{id}/receipt', [Snd::class, 'receipt'])->middleware('throttle:20,1,marketplace:s-receipt');
     Route::post('requests/{id}/attempt', [Snd::class, 'attempt'])->middleware('throttle:10,1,marketplace:s-attempt');
     Route::post('requests/{id}/return-price/{decision}', [Snd::class, 'returnPrice'])->whereIn('decision', ['accept', 'reject'])->middleware('throttle:10,1,marketplace:s-return-price');
@@ -111,11 +114,11 @@ Route::prefix('sender')->middleware('token:sender')->group(function () {
     Route::put('recipients/{id}', [Acc::class, 'saveRecipient'])->middleware('throttle:30,1,marketplace:s-rcp');
     Route::delete('recipients/{id}', [Acc::class, 'deleteRecipient']);
     Route::get('claims', [Acc::class, 'claims']);
-    Route::post('claims', [Acc::class, 'openClaim'])->middleware('throttle:10,1,marketplace:s-claim');
+    Route::post('claims', [Acc::class, 'openClaim'])->middleware(['feature:claims', 'throttle:10,1,marketplace:s-claim']);
     Route::get('claims/{id}', [Acc::class, 'claim']);
     Route::post('claims/{id}/info', [Acc::class, 'addClaimInfo'])->middleware('throttle:10,1,marketplace:s-claim-info');
     Route::get('tickets', [Acc::class, 'tickets']);
-    Route::post('tickets', [Acc::class, 'openTicket'])->middleware('throttle:10,1,marketplace:s-ticket');
+    Route::post('tickets', [Acc::class, 'openTicket'])->middleware(['feature:support', 'throttle:10,1,marketplace:s-ticket']);
     Route::get('tickets/{id}', [Acc::class, 'ticket']);
     Route::post('tickets/{id}/reply', [Acc::class, 'replyTicket'])->middleware('throttle:20,1,marketplace:s-ticket-reply');
     Route::post('tickets/{id}/close', [Acc::class, 'closeTicket']);

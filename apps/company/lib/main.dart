@@ -3,6 +3,7 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter_web_plugins/url_strategy.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'core/app_config.dart';
 import 'core/api.dart';
 import 'core/push.dart';
 import 'core/session.dart';
@@ -18,6 +19,7 @@ void main() {
   final session = Session(Api());
   runApp(DonigoEntreprise(session: session));
   session.restore();
+  AppConfig.instance.start(session.api); // fonctions réglées depuis le tableau de bord
 }
 
 class DonigoEntreprise extends StatefulWidget {
@@ -73,15 +75,17 @@ class _DonigoEntrepriseState extends State<DonigoEntreprise> {
   @override
   Widget build(BuildContext context) => SessionScope(
     session: widget.session,
-    child: MaterialApp.router(
-      title: 'DoniGo Entreprise',
-      debugShowCheckedModeBanner: false,
-      theme: buildTheme(),
-      routerConfig: router,
-      scaffoldMessengerKey: messenger,
-      locale: const Locale('fr'),
-      supportedLocales: const [Locale('fr')],
-      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+    child: AppConfigScope(
+      child: MaterialApp.router(
+        title: 'DoniGo Entreprise',
+        debugShowCheckedModeBanner: false,
+        theme: buildTheme(),
+        routerConfig: router,
+        scaffoldMessengerKey: messenger,
+        locale: const Locale('fr'),
+        supportedLocales: const [Locale('fr')],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      ),
     ),
   );
 }

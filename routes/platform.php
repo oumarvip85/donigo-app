@@ -119,6 +119,7 @@ Route::middleware('platform')->prefix('platform')->group(function () {
     Route::get('marketplace/requests/{id}/dispatch', [\App\Http\Controllers\Api\Platform\MarketplaceController::class, 'dispatch'])->middleware('perm:shipments.read');
     Route::post('marketplace/network', [\App\Http\Controllers\Api\Platform\MarketplaceController::class, 'createNetwork'])->middleware('perm:partners.approve');
     Route::put('settings/{section}', [Cfg::class, 'updateSettings'])->middleware('perm:settings.update');
+    Route::get('apps-config', [Cfg::class, 'apps'])->middleware('perm:settings.read');
     Route::post('settings/logo', [Cfg::class, 'uploadLogo'])->middleware('perm:settings.update');
     Route::post('integrations/{key}', [Cfg::class, 'updateIntegration'])->middleware('perm:settings.update');
     Route::post('integrations/sms/send-test', [Cfg::class, 'smsTest'])->middleware(['perm:settings.update', 'throttle:5,1']);

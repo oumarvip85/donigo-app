@@ -1,6 +1,7 @@
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../core/app_config.dart';
 import '../core/pro.dart';
 import '../core/session.dart';
 import '../core/theme.dart';
@@ -290,7 +291,7 @@ class MissionScreen extends StatelessWidget {
                               ],
                             ),
                           ),
-                        if (m['can_assign'] == true && s.can('missions.assign')) ...[
+                        if (m['can_assign'] == true && s.can('missions.assign') && AppConfig.on('company_assign', context)) ...[
                           const SizedBox(height: 12),
                           Btn(
                             m['courier'] == null ? 'Attribuer un livreur' : 'Réattribuer',

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../core/app_config.dart';
 import '../core/api.dart';
 import '../core/call.dart';
 import '../core/presence.dart';
@@ -589,8 +590,10 @@ class _HomeScreenState extends State<HomeScreen> {
           Alert('Contre-offre de ${Fmt.xof(o['counter_price_xof'])} envoyée : en attente de la réponse de l’expéditeur.', tone: Tone.info)
         else ...[
           Btn('Accepter', kind: K.g, icon: Icons.check, onPressed: sec > 0 ? () => accept(o) : null),
-          const SizedBox(height: 10),
-          Btn('Proposer un autre prix', kind: K.o, icon: Icons.sell_outlined, onPressed: sec > 0 ? () => counter(o) : null),
+          if (AppConfig.on('counter_offer', context)) ...[
+            const SizedBox(height: 10),
+            Btn('Proposer un autre prix', kind: K.o, icon: Icons.sell_outlined, onPressed: sec > 0 ? () => counter(o) : null),
+          ],
           Center(
             child: Btn('Refuser', kind: K.t, full: false, small: true, onPressed: sec > 0 ? () => respond(o, 'decline') : null),
           ),

@@ -1,6 +1,7 @@
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../core/app_config.dart';
 import '../core/pro.dart';
 import '../core/session.dart';
 import '../core/theme.dart';
@@ -60,11 +61,14 @@ class AccountScreen extends StatelessWidget {
                   await context.push('/notifications');
                 },
               ),
-              if (s.can('dashboard.read')) ...[
+              if (s.can('dashboard.read') && AppConfig.on('company_map', context)) ...[
                 const Divider(height: 1),
                 MenuTile(Icons.map_outlined, 'Carte en direct', subtitle: 'Livreurs et missions en cours', onTap: () => context.push('/carte')),
               ],
-              if (s.can('claims.read')) ...[const Divider(height: 1), MenuTile(Icons.gavel_outlined, 'Réclamations', subtitle: 'Demandes des clients', onTap: () => context.push('/reclamations'))],
+              if (s.can('claims.read') && AppConfig.on('company_claims', context)) ...[
+                const Divider(height: 1),
+                MenuTile(Icons.gavel_outlined, 'Réclamations', subtitle: 'Demandes des clients', onTap: () => context.push('/reclamations')),
+              ],
             ],
           ),
           ProCard(

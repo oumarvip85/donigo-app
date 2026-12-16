@@ -1,6 +1,7 @@
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../core/app_config.dart';
 import '../core/pro.dart';
 import '../core/session.dart';
 import '../core/theme.dart';
@@ -99,32 +100,33 @@ class HomeScreen extends StatelessWidget {
                   ],
                 ),
               ),
-              ProCard(
-                onTap: () => context.push('/carte'),
-                children: [
-                  Row(
-                    children: [
-                      Container(
-                        width: 48,
-                        height: 48,
-                        decoration: BoxDecoration(color: C.primarySoft, borderRadius: BorderRadius.circular(14)),
-                        child: const Icon(Icons.map_outlined, color: C.primary, size: 26),
-                      ),
-                      const SizedBox(width: 12),
-                      const Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text('Carte en direct', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
-                            Text('Positions des livreurs et missions en cours', style: TextStyle(color: C.muted, fontSize: 13)),
-                          ],
+              if (AppConfig.on('company_map', context))
+                ProCard(
+                  onTap: () => context.push('/carte'),
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          width: 48,
+                          height: 48,
+                          decoration: BoxDecoration(color: C.primarySoft, borderRadius: BorderRadius.circular(14)),
+                          child: const Icon(Icons.map_outlined, color: C.primary, size: 26),
                         ),
-                      ),
-                      const Icon(Icons.chevron_right, color: C.muted),
-                    ],
-                  ),
-                ],
-              ),
+                        const SizedBox(width: 12),
+                        const Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text('Carte en direct', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+                              Text('Positions des livreurs et missions en cours', style: TextStyle(color: C.muted, fontSize: 13)),
+                            ],
+                          ),
+                        ),
+                        const Icon(Icons.chevron_right, color: C.muted),
+                      ],
+                    ),
+                  ],
+                ),
               ProCard(
                 title: 'À traiter',
                 icon: Icons.checklist,
@@ -147,7 +149,7 @@ class HomeScreen extends StatelessWidget {
                       onTap: () => context.go('/missions?onglet=incidents'),
                     ),
                   ],
-                  if (s.can('claims.read')) ...[
+                  if (s.can('claims.read') && AppConfig.on('company_claims', context)) ...[
                     const Divider(height: 1),
                     MenuTile(Icons.gavel_outlined, 'Réclamations nouvelles', subtitle: _count(todo['claims']), badge: n(todo['claims']), onTap: () => context.push('/reclamations')),
                   ],

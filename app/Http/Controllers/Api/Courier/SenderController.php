@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\Courier;
 
+use App\Support\AppConfig;
 use App\Domain\Dispatch;
 use App\Domain\Groups;
 use App\Domain\Marketplace;
@@ -54,6 +55,15 @@ class SenderController extends Controller
     }
 
     /** Paramètres utiles au formulaire : ouverture, prix minimum, modes de paiement disponibles. */
+    /** Mode de paiement en espèces désactivable depuis la console (le prépaiement dépend de l'intégration de paiement). */
+    private static function requirePayment(string $mode): void
+    {
+        $key = ['cash_pickup' => 'pay_pickup', 'cash_delivery' => 'pay_delivery'][$mode] ?? null;
+        if ($key) {
+            AppConfig::require($key);
+        }
+    }
+
     public function config()
     {
         $cfg = Marketplace::cfg();
@@ -61,14 +71,15 @@ class SenderController extends Controller
         return response()->json(['data' => [
             'open' => $cfg['enabled'] && $cfg['commission_bps'] !== null, 'min_price_xof' => $cfg['min_price_xof'], 'booking_min_minutes' => $cfg['booking_min_minutes'],
             'payment_modes' => [
-                ['value' => 'cash_delivery', 'label' => 'Espèces à la livraison', 'available' => true],
-                ['value' => 'cash_pickup', 'label' => 'Espèces à la collecte', 'available' => true],
+                ['value' => 'cash_delivery', 'label' => 'Espèces à la livraison', 'available' => AppConfig::on('pay_delivery')],
+                ['value' => 'cash_pickup', 'label' => 'Espèces à la collecte', 'available' => AppConfig::on('pay_pickup')],
                 ['value' => 'prepaid', 'label' => 'Paiement avant expédition (mobile money)', 'available' => IntegrationConfig::where('key', 'payments.aggregator')->where('status', 'active')->exists()],
             ],
             'categories' => collect(self::CATEGORIES)->map(fn ($l, $v) => ['value' => $v, 'label' => $l])->values(),
             'restrictions' => 'Interdits : armes, munitions, explosifs, produits inflammables, drogues et stupéfiants, médicaments sans ordonnance, animaux vivants, espèces et objets de valeur non déclarés, contrefaçons et tout objet illégal en Côte d\'Ivoire.',
             'delivery_code_available' => true,
-            'group' => ['max_parcels' => Groups::maxStops(), 'vehicles' => Groups::vehicles() ?: null, 'payment_modes' => ['cash_pickup', 'cash_delivery']],
+            'group' => ['max_parcels' => Groups::maxStops(), 'vehicles' => Groups::vehicles() ?: null, 'payment_modes' => array_values(array_filter(['cash_pickup', 'cash_delivery'], fn ($m) => AppConfig::on($m === 'cash_pickup' ? 'pay_pickup' : 'pay_delivery')))],
+            'features' => AppConfig::forApp('expediteur')['features'],
             'vehicles' => Vehicles::active(true),
             'sizes' => [['value' => 'small', 'label' => 'Petit (enveloppe, sac à main)'], ['value' => 'medium', 'label' => 'Moyen (carton à chaussures)'], ['value' => 'large', 'label' => 'Grand (carton, sac de voyage)']],
         ]]);
@@ -100,6 +111,13 @@ class SenderController extends Controller
         ], ['recipient_name.required_if' => 'Nom du destinataire obligatoire pour une expédition en gare.', 'station_company.required_if' => 'Nom de la compagnie de car obligatoire.', 'station_city.required_if' => 'Ville de destination obligatoire.',
             'station_fare_xof.required_if' => 'Montant à remettre pour la compagnie obligatoire.', 'station_fare_xof.min' => 'Montant minimum : 100 F CFA.','pickup_phone.regex' => 'Format attendu : +225 suivi de 10 chiffres.', 'recipient_phone.regex' => 'Format attendu : +225 suivi de 10 chiffres.']
             + array_fill_keys(['pickup_lat.between', 'pickup_lng.between', 'dropoff_lat.between', 'dropoff_lng.between'], 'Adresse hors de Côte d\'Ivoire : le service n\'est disponible qu\'en Côte d\'Ivoire.'));
+        // fonctions réglées par le super administrateur
+        AppConfig::require(empty($d['scheduled_at']) ? 'immediate' : 'scheduled');
+        if (($d['kind'] ?? null) === 'station') {
+            AppConfig::require('station');
+        } else {
+            self::requirePayment($d['payment_mode']);
+        }
         foreach (['pickup_phone', 'recipient_phone'] as $k) {
             $d[$k] = '+225'.preg_replace('/\D/', '', substr($d[$k], 4));
         }
@@ -142,6 +160,10 @@ class SenderController extends Controller
             'parcels.*.content_category' => 'nullable|in:'.implode(',', array_keys(self::CATEGORIES)), 'parcels.*.declared_value_xof' => 'nullable|integer|min:0|max:100000000', 'parcels.*.require_delivery_code' => 'boolean',
             'parcels.*.proposed_price_xof' => 'required|integer|min:1|max:10000000', 'parcels.*.payment_mode' => 'required|in:cash_pickup,cash_delivery',
         ], $msg);
+        AppConfig::require(empty($d['scheduled_at']) ? 'immediate' : 'scheduled');
+        foreach ($d['parcels'] as $p) {
+            self::requirePayment($p['payment_mode']);
+        }
         $d['pickup_phone'] = '+225'.preg_replace('/\D/', '', substr($d['pickup_phone'], 4));
         $parcels = array_map(function ($p) use ($d) {
             $p['recipient_phone'] = '+225'.preg_replace('/\D/', '', substr($p['recipient_phone'], 4));
@@ -441,6 +463,9 @@ class SenderController extends Controller
             }
 
             $mode = $d['return_mode'] ?? 'later';
+            if ($mode === 'now') {
+                AppConfig::require('return_now');
+            }
             $note = ($mode === 'now' ? 'Retour immédiat demandé (prix à fixer par le livreur)' : 'Retour gratuit au prochain passage du livreur').(! empty($d['note']) ? ' — '.$d['note'] : '');
 
             return ShipmentFlow::move($s, 'RETURN_PENDING', 'return_requested', 'sender', $r->user()->id, $note, ['return_reason' => $d['note'] ?? 'Demande de l\'expéditeur', 'return_address' => $s->origin_label,

@@ -20,14 +20,14 @@ Route::get('search', [Ops::class, 'search']);
 
 // Opérations
 Route::get('dashboard', [Ops::class, 'dashboard'])->middleware('tperm:dashboard.read');
-Route::get('map', [Ops::class, 'map'])->middleware('tperm:dashboard.read');
+Route::get('map', [Ops::class, 'map'])->middleware(['feature:company_map,mobile', 'tperm:dashboard.read']);
 Route::get('geo/config', [GeoController::class, 'config'])->middleware('tperm:dashboard.read'); // fond de carte (clé publique de la plateforme demandée)
 Route::get('missions', [Ops::class, 'missions'])->middleware('tperm:missions.read');
 Route::get('missions/{id}', [Ops::class, 'show'])->middleware('tperm:missions.read');
 Route::get('missions/{id}/proofs/{proof}', [Ops::class, 'proof'])->middleware('tperm:missions.read');
 Route::post('missions/{id}/actions', [Ops::class, 'action'])->middleware('tperm:missions.read');
-Route::get('missions/{id}/candidates', [Ops::class, 'candidates'])->middleware('tperm:missions.assign');
-Route::post('missions/{id}/assign', [Ops::class, 'assign'])->middleware('tperm:missions.assign');
+Route::get('missions/{id}/candidates', [Ops::class, 'candidates'])->middleware(['feature:company_assign,mobile', 'tperm:missions.assign']);
+Route::post('missions/{id}/assign', [Ops::class, 'assign'])->middleware(['feature:company_assign,mobile', 'tperm:missions.assign']);
 Route::get('incidents', [Ops::class, 'incidents'])->middleware('tperm:incidents.read');
 Route::get('incidents/{id}', [Ops::class, 'incident'])->middleware('tperm:incidents.read');
 Route::post('incidents/{id}/actions', [Ops::class, 'incidentAction'])->middleware('tperm:incidents.read');
@@ -39,7 +39,7 @@ Route::post('tours/{id}/assign', [Ops::class, 'assignTour'])->middleware(['tperm
 
 // Flotte
 Route::get('couriers', [Flt::class, 'couriers'])->middleware('tperm:couriers.read');
-Route::post('couriers/invitations', [Flt::class, 'inviteCourier'])->middleware('tperm:couriers.invite');
+Route::post('couriers/invitations', [Flt::class, 'inviteCourier'])->middleware(['feature:company_invite,mobile', 'tperm:couriers.invite']);
 Route::delete('couriers/invitations/{id}', [Flt::class, 'cancelInvitation'])->middleware('tperm:couriers.invite');
 Route::get('couriers/{id}', [Flt::class, 'courierShow'])->middleware('tperm:couriers.read');
 Route::post('couriers/{id}/release', [Flt::class, 'releaseCourier'])->middleware('tperm:couriers.suspend');
@@ -73,10 +73,10 @@ Route::post('merchants/{id}/payout-account/verify', [Cli::class, 'verifyPayoutAc
 Route::get('shippers', [Cli::class, 'shippers'])->middleware('tperm:shippers.read');
 Route::get('shippers/{id}', [Cli::class, 'shipper'])->middleware('tperm:shippers.read');
 Route::post('shippers/{id}/restriction', [Cli::class, 'restrictShipper'])->middleware('tperm:shippers.restrict');
-Route::get('claims', [Cli::class, 'claims'])->middleware('tperm:claims.read');
-Route::get('claims/{id}', [Cli::class, 'claim'])->middleware('tperm:claims.read');
+Route::get('claims', [Cli::class, 'claims'])->middleware(['feature:company_claims,mobile', 'tperm:claims.read']);
+Route::get('claims/{id}', [Cli::class, 'claim'])->middleware(['feature:company_claims,mobile', 'tperm:claims.read']);
 Route::get('claims/{id}/attachments/{index}', [Cli::class, 'claimAttachment'])->whereNumber('index')->middleware('tperm:claims.read');
-Route::post('claims/{id}/actions', [Cli::class, 'claimAction'])->middleware('tperm:claims.decide');
+Route::post('claims/{id}/actions', [Cli::class, 'claimAction'])->middleware(['feature:company_claims,mobile', 'tperm:claims.decide']);
 Route::get('reviews', [Cli::class, 'reviews'])->middleware('tperm:reviews.read');
 Route::post('reviews/{id}/moderation', [Cli::class, 'moderateReview'])->middleware('tperm:reviews.moderate');
 Route::get('tickets', [Cli::class, 'tickets'])->middleware('tperm:tickets.read');

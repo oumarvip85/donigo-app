@@ -10,6 +10,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../core/api.dart';
 import '../core/brand.dart';
 import '../core/contacts.dart';
+import '../core/app_config.dart';
 import '../core/files.dart';
 import '../core/geo.dart';
 import '../core/theme.dart';
@@ -156,91 +157,98 @@ class _SenderHomeScreenState extends State<SenderHomeScreen> {
   );
 
   /// Panneau du bas : appel à l'action principal en couleur DoniGo.
-  Widget _cta(bool open) => Container(
-    padding: const EdgeInsets.fromLTRB(18, 16, 18, 14),
-    decoration: const BoxDecoration(
-      color: C.surface,
-      borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
-      boxShadow: [BoxShadow(color: Color(0x1F000000), blurRadius: 18, offset: Offset(0, -4))],
-    ),
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(open ? 'Proposez votre prix aux livreurs proches' : 'Service bientôt disponible', style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
-        const SizedBox(height: 2),
-        Text(
-          open ? 'Le premier qui accepte vient chercher votre colis.' : 'Les livreurs à la demande ne sont pas encore ouverts. Revenez bientôt.',
-          style: const TextStyle(color: C.muted, fontSize: 14.5),
-        ),
-        const SizedBox(height: 12),
-        // « Envoyer un colis » et, à côté, l'envoi groupé (plusieurs colis, un seul livreur) : la carte garde sa hauteur
-        Row(
-          children: [
-            Expanded(
-              flex: 3,
-              child: SizedBox(
-                height: 58,
-                child: FilledButton(
-                  onPressed: open ? () => context.push('/demandes/nouvelle') : null,
-                  style: FilledButton.styleFrom(backgroundColor: C.primary, foregroundColor: Colors.white, shape: const StadiumBorder(), padding: const EdgeInsets.symmetric(horizontal: 14)),
-                  child: const FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text('Envoyer un colis', maxLines: 1, style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
-                  ),
-                ),
-              ),
-            ),
-            if (open) ...[
-              const SizedBox(width: 10),
-              Expanded(
-                flex: 2,
-                child: SizedBox(
-                  height: 58,
-                  child: OutlinedButton(
-                    key: const Key('envoi-groupe'),
-                    onPressed: () => context.push('/groupes/nouveau'),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: C.primary,
-                      side: const BorderSide(color: C.primary, width: 2),
-                      shape: const StadiumBorder(),
-                      padding: const EdgeInsets.symmetric(horizontal: 10),
-                    ),
-                    child: const FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(
-                        'Plusieurs\ncolis',
-                        maxLines: 2,
-                        textAlign: TextAlign.center,
-                        style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, height: 1.1),
+  Widget _cta(bool open) {
+    // fonctions réglées depuis le tableau de bord
+    final single = AppConfig.on('immediate', context) || AppConfig.on('scheduled', context);
+    final group = AppConfig.on('group', context) && AppConfig.on('immediate', context); // envoi groupé : immédiat uniquement
+    final station = AppConfig.on('station', context);
+    return Container(
+      padding: const EdgeInsets.fromLTRB(18, 16, 18, 14),
+      decoration: const BoxDecoration(
+        color: C.surface,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+        boxShadow: [BoxShadow(color: Color(0x1F000000), blurRadius: 18, offset: Offset(0, -4))],
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(open ? 'Proposez votre prix aux livreurs proches' : 'Service bientôt disponible', style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 2),
+          Text(
+            open ? 'Le premier qui accepte vient chercher votre colis.' : 'Les livreurs à la demande ne sont pas encore ouverts. Revenez bientôt.',
+            style: const TextStyle(color: C.muted, fontSize: 14.5),
+          ),
+          const SizedBox(height: 12),
+          // « Envoyer un colis » et, à côté, l'envoi groupé (plusieurs colis, un seul livreur) : la carte garde sa hauteur
+          Row(
+            children: [
+              if (single || !open)
+                Expanded(
+                  flex: 3,
+                  child: SizedBox(
+                    height: 58,
+                    child: FilledButton(
+                      onPressed: open ? () => context.push('/demandes/nouvelle') : null,
+                      style: FilledButton.styleFrom(backgroundColor: C.primary, foregroundColor: Colors.white, shape: const StadiumBorder(), padding: const EdgeInsets.symmetric(horizontal: 14)),
+                      child: const FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text('Envoyer un colis', maxLines: 1, style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
                       ),
                     ),
                   ),
                 ),
-              ),
+              if (open && group) ...[
+                if (single) const SizedBox(width: 10),
+                Expanded(
+                  flex: 2,
+                  child: SizedBox(
+                    height: 58,
+                    child: OutlinedButton(
+                      key: const Key('envoi-groupe'),
+                      onPressed: () => context.push('/groupes/nouveau'),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: C.primary,
+                        side: const BorderSide(color: C.primary, width: 2),
+                        shape: const StadiumBorder(),
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                      ),
+                      child: const FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          'Plusieurs\ncolis',
+                          maxLines: 2,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, height: 1.1),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ],
-          ],
-        ),
-        if (open) ...[
-          const SizedBox(height: 10),
-          SizedBox(
-            width: double.infinity,
-            height: 58,
-            child: FilledButton.icon(
-              key: const Key('envoi-gare'),
-              onPressed: () => context.push('/demandes/nouvelle?type=gare'),
-              icon: const Icon(Icons.directions_bus, size: 24),
-              label: const FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text('Expédition à l’intérieur', maxLines: 1, style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
-              ),
-              style: FilledButton.styleFrom(backgroundColor: C.info, foregroundColor: Colors.white, shape: const StadiumBorder()),
-            ),
           ),
+          if (open && station) ...[
+            if (single || group) const SizedBox(height: 10),
+            SizedBox(
+              width: double.infinity,
+              height: 58,
+              child: FilledButton.icon(
+                key: const Key('envoi-gare'),
+                onPressed: () => context.push('/demandes/nouvelle?type=gare'),
+                icon: const Icon(Icons.directions_bus, size: 24),
+                label: const FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text('Expédition à l’intérieur', maxLines: 1, style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
+                ),
+                style: FilledButton.styleFrom(backgroundColor: C.info, foregroundColor: Colors.white, shape: const StadiumBorder()),
+              ),
+            ),
+          ],
         ],
-      ],
-    ),
-  );
+      ),
+    );
+  }
 
   Widget _empty(bool open) => Container(
     width: double.infinity,
@@ -1416,6 +1424,13 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
   }
 
   List<Widget> _step2() {
+    // fonctions désactivées depuis le tableau de bord : choix ramenés sur ce qui reste ouvert
+    if (!AppConfig.on('immediate', context) && AppConfig.on('scheduled', context)) later = true;
+    if (!AppConfig.on('scheduled', context)) later = false;
+    if (!gare) {
+      const keys = {'cash_pickup': 'pay_pickup', 'cash_delivery': 'pay_delivery'};
+      if (keys[pay] != null && !AppConfig.on(keys[pay]!, context)) pay = pay == 'cash_pickup' ? 'cash_delivery' : 'cash_pickup';
+    }
     final modes = {for (final m in (cfg!['payment_modes'] as List)) '${m['value']}': m as Map};
     return [
       ..._recap(full: true),
@@ -1446,23 +1461,24 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
         ),
       ] else ...[
         _section('Paiement en espèces (un seul choix)'),
-        _payTile('cash_pickup', 'Payer à la collecte', modes['cash_pickup']?['available'] == true),
-        _payTile('cash_delivery', 'Payer à la livraison', modes['cash_delivery']?['available'] == true),
+        if (AppConfig.on('pay_pickup', context)) _payTile('cash_pickup', 'Payer à la collecte', modes['cash_pickup']?['available'] == true),
+        if (AppConfig.on('pay_delivery', context)) _payTile('cash_delivery', 'Payer à la livraison', modes['cash_delivery']?['available'] == true),
         if (modes['prepaid']?['available'] == true) _payTile('prepaid', '${modes['prepaid']!['label']}', true),
       ],
       if (fields['payment_mode'] != null) Text(fields['payment_mode']!, style: const TextStyle(color: C.error)),
       _section('Quand ?'),
-      SegmentedButton<bool>(
-        segments: const [
-          ButtonSegment(value: false, label: Text('Maintenant')),
-          ButtonSegment(value: true, label: Text('Programmer')),
-        ],
-        selected: {later},
-        onSelectionChanged: (v) {
-          setState(() => later = v.first);
-          if (later) _scrollEnd(delay: const Duration(milliseconds: 100));
-        },
-      ),
+      if (AppConfig.on('immediate', context) && AppConfig.on('scheduled', context))
+        SegmentedButton<bool>(
+          segments: const [
+            ButtonSegment(value: false, label: Text('Maintenant')),
+            ButtonSegment(value: true, label: Text('Programmer')),
+          ],
+          selected: {later},
+          onSelectionChanged: (v) {
+            setState(() => later = v.first);
+            if (later) _scrollEnd(delay: const Duration(milliseconds: 100));
+          },
+        ),
       if (later) ...[
         const SizedBox(height: 10),
         Btn(when == null ? 'Choisir la date et l’heure' : 'Collecte le ${Fmt.dt(when!.toIso8601String())}', kind: K.o, icon: Icons.event, onPressed: pickWhen),
@@ -1547,11 +1563,13 @@ Future<String?> askReturnMode(BuildContext context) => showDialog<String>(
           padding: EdgeInsets.only(top: 4, bottom: 12),
           child: Text('Le livreur le rapporte quand il repasse dans votre zone pour une autre livraison.', style: TextStyle(color: C.muted, fontSize: 12.5)),
         ),
-        Btn('Maintenant (payant)', key: const Key('return-now'), kind: K.o, icon: Icons.directions_run, onPressed: () => Navigator.pop(x, 'now')),
-        const Padding(
-          padding: EdgeInsets.only(top: 4),
-          child: Text('Le livreur se déplace uniquement pour ce retour : il fixe le prix selon sa position, vous l’acceptez ou non.', style: TextStyle(color: C.muted, fontSize: 12.5)),
-        ),
+        if (AppConfig.on('return_now')) ...[
+          Btn('Maintenant (payant)', key: const Key('return-now'), kind: K.o, icon: Icons.directions_run, onPressed: () => Navigator.pop(x, 'now')),
+          const Padding(
+            padding: EdgeInsets.only(top: 4),
+            child: Text('Le livreur se déplace uniquement pour ce retour : il fixe le prix selon sa position, vous l’acceptez ou non.', style: TextStyle(color: C.muted, fontSize: 12.5)),
+          ),
+        ],
       ],
     ),
     actions: [TextButton(onPressed: () => Navigator.pop(x), child: const Text('Annuler'))],
@@ -1731,7 +1749,7 @@ class _RequestScreenState extends State<RequestScreen> {
           id: widget.id,
           geo: g,
           // discussion avec le livreur depuis la fiche de suivi, quand la demande l'autorise
-          onChat: (d?['after_sale'] as Map?)?['chat']?['available'] == true ? () => context.push('/demandes/${widget.id}/messages') : null,
+          onChat: (d?['after_sale'] as Map?)?['chat']?['available'] == true && AppConfig.on('chat') ? () => context.push('/demandes/${widget.id}/messages') : null,
         ),
       ),
     );
@@ -1956,7 +1974,7 @@ class _RequestScreenState extends State<RequestScreen> {
                           child: Text('Collecte programmée le ${Fmt.dt(d['scheduled_at'])}.', style: const TextStyle(fontWeight: FontWeight.w700)),
                         ),
                       const SizedBox(height: 14),
-                      grp?['searching'] == true ? _groupOfferPanel(d, grp!, locked: counters.isNotEmpty) : _offerPanel(d, locked: counters.isNotEmpty),
+                      if (AppConfig.on('raise_price', context)) grp?['searching'] == true ? _groupOfferPanel(d, grp!, locked: counters.isNotEmpty) : _offerPanel(d, locked: counters.isNotEmpty),
                       const SizedBox(height: 8),
                       Btn('Annuler la recherche', kind: K.o, onPressed: busy ? null : cancel),
                     ],
@@ -2412,9 +2430,9 @@ class _RequestScreenState extends State<RequestScreen> {
 
   Widget _courierCard(Map d, Map courier, Map? s, Map? after) {
     final unread = ((after?['chat']?['unread'] ?? 0) as num).toInt();
-    final chat = after?['chat']?['available'] == true || unread > 0;
+    final chat = (after?['chat']?['available'] == true || unread > 0) && AppConfig.on('chat', context);
     final done = s?['status'] == 'DELIVERED';
-    final review = after?['can_review'] == true && done;
+    final review = after?['can_review'] == true && done && AppConfig.on('reviews', context);
     final rating = courier['rating'] as num?;
     final pos = courier['position'] as Map?;
     final call = courier['phone'] != null && !done;
@@ -2761,15 +2779,17 @@ class _RequestScreenState extends State<RequestScreen> {
       if (ship == 'DELIVERED' && receipt.isEmpty) const Text('Reçu en cours de chargement.', style: TextStyle(color: C.muted)),
       if (st['deposited_at'] != null) ...[
         const SizedBox(height: 12),
-        Btn('Partager le reçu', key: const Key('share-receipt'), icon: Icons.share_outlined, onPressed: () => _shareReceipt(st, ref, receipt.isEmpty ? null : receipt.first)),
-        if (receipt.isNotEmpty) ...[
-          const SizedBox(height: 8),
-          Btn('Télécharger le reçu', key: const Key('download-receipt'), kind: K.o, icon: Icons.download_outlined, onPressed: () => _downloadReceipt(ref, receipt.first)),
+        if (AppConfig.on('receipt_share', context)) ...[
+          Btn('Partager le reçu', key: const Key('share-receipt'), icon: Icons.share_outlined, onPressed: () => _shareReceipt(st, ref, receipt.isEmpty ? null : receipt.first)),
+          if (receipt.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Btn('Télécharger le reçu', key: const Key('download-receipt'), kind: K.o, icon: Icons.download_outlined, onPressed: () => _downloadReceipt(ref, receipt.first)),
+          ],
+          const Padding(
+            padding: EdgeInsets.only(top: 4),
+            child: Text('Envoyez la photo et le numéro du reçu au destinataire (WhatsApp ou autre).', style: TextStyle(color: C.muted, fontSize: 12)),
+          ),
         ],
-        const Padding(
-          padding: EdgeInsets.only(top: 4),
-          child: Text('Envoyez la photo et le numéro du reçu au destinataire (WhatsApp ou autre).', style: TextStyle(color: C.muted, fontSize: 12)),
-        ),
         const SizedBox(height: 8),
         if (st['picked_up_at'] == null)
           Btn(
@@ -2859,11 +2879,11 @@ class _RequestScreenState extends State<RequestScreen> {
       bottom: canCancel
           ? Row(
               children: [
-                if (st != 'matched')
+                if (st != 'matched' && AppConfig.on('raise_price', context))
                   Expanded(
                     child: Btn('Relancer', loading: busy, onPressed: raise),
                   ),
-                if (st != 'matched') const SizedBox(width: 10),
+                if (st != 'matched' && AppConfig.on('raise_price', context)) const SizedBox(width: 10),
                 Expanded(
                   child: Btn('Annuler', kind: K.o, onPressed: busy ? null : cancel),
                 ),
@@ -3021,12 +3041,14 @@ class _RequestScreenState extends State<RequestScreen> {
         _card('Besoin d’assistance ?', [
           if (after?['claim'] != null)
             _link(Icons.gavel_outlined, 'Réclamation ${after!['claim']['reference']}', () => context.push('/reclamations/${after['claim']['id']}'))
-          else if (after?['can_claim'] == true)
+          else if (after?['can_claim'] == true && AppConfig.on('claims', context))
             _link(Icons.report_problem_outlined, 'Signaler un problème', () => context.push('/demandes/${widget.id}/reclamation'))
-          else
+          else if (AppConfig.on('support', context))
             _link(Icons.report_problem_outlined, 'Signaler un problème', () => context.push('/aide/nouvelle?demande=${widget.id}&sujet=${Uri.encodeComponent('Problème sur la livraison $ref')}')),
-          const Divider(height: 1),
-          _link(Icons.help_outline, 'Aide et assistance', () => context.push('/aide/nouvelle?demande=${widget.id}&sujet=${Uri.encodeComponent('Livraison $ref')}')),
+          if (AppConfig.on('support', context)) ...[
+            const Divider(height: 1),
+            _link(Icons.help_outline, 'Aide et assistance', () => context.push('/aide/nouvelle?demande=${widget.id}&sujet=${Uri.encodeComponent('Livraison $ref')}')),
+          ],
         ]),
       ],
     );

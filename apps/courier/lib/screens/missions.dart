@@ -4,6 +4,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../core/app_config.dart';
 import '../core/api.dart';
 import '../core/pro.dart';
 import '../core/theme.dart';
@@ -393,6 +394,9 @@ class _MissionScreenState extends State<MissionScreen> {
     if (r == null || m['status'] != 'RETURN_PENDING') return const [];
     if (r['mode'] != 'now') {
       return [const Alert('Retour au prochain passage : rapportez le colis gratuitement à l’expéditeur lorsque vous repassez dans sa zone pour une autre livraison.', tone: Tone.info)];
+    }
+    if (r['price_xof'] == null && !AppConfig.on('return_now', context)) {
+      return [const Alert('Retour immédiat indisponible pour le moment : rapportez le colis gratuitement lors de votre prochain passage dans la zone de l’expéditeur.', tone: Tone.info)];
     }
     if (r['price_xof'] == null) {
       return [

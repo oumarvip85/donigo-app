@@ -17,6 +17,8 @@ class Settings
             'reminder_minutes' => [60, 15], 'max_active_missions' => 1,
             // envoi groupé : nombre maximum de colis ; véhicules autorisés (vide = tous)
             'group_max_stops' => 10, 'group_vehicles' => []],
+        // configuration des applications mobiles (fonctions activées) : voir AppConfig
+        'apps' => ['features' => []],
         'security' => ['session_idle_minutes' => 30, 'invitation_ttl_hours' => 72, 'mfa_required_platform' => true, 'password_min_length' => 12],
         'partners' => [
             'checklist' => [
