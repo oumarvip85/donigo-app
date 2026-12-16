@@ -6,6 +6,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/app_config.dart';
+import '../core/city.dart';
 import '../core/api.dart';
 import '../core/pro.dart';
 import '../core/theme.dart';
@@ -174,6 +175,20 @@ class AccountScreen extends StatelessWidget {
             children: [
               MenuTile(Icons.badge_outlined, 'Véhicule, zone et pièces', subtitle: 'Dossier de vérification et réservations', onTap: () => context.push('/dossier')),
               const Divider(height: 1),
+              if (((me['cities'] as List?) ?? const []).isNotEmpty) ...[
+                MenuTile(
+                  key: const Key('account-city'),
+                  Icons.location_city_outlined,
+                  'Ville',
+                  subtitle: '${me['city'] ?? 'À choisir'}',
+                  onTap: () async {
+                    final c = await pickCity(context, me['cities'] as List, me['city'] as String?);
+                    if (c == null || c == me['city'] || !context.mounted) return;
+                    await act(context, () => s.setCity(c), success: 'Ville enregistrée.');
+                  },
+                ),
+                const Divider(height: 1),
+              ],
               MenuTile(Icons.phonelink_ring_outlined, 'Réception des commandes', subtitle: 'Alertes, zones, notifications, test', onTap: () => context.push('/reception')),
               const Divider(height: 1),
               MenuTile(Icons.notifications_outlined, 'Notifications', subtitle: 'Missions, dossier, messages de la plateforme', onTap: () => context.push('/notifications')),

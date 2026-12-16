@@ -14,6 +14,8 @@ Route::view('/pro/{any?}', 'console', ['space' => 'pro'])->where('any', '.*');
 Route::get('/{space}/{any?}', fn () => redirect('/#applications', 302))->where('space', 'expediteur|livreur|entreprise')->where('any', '.*');
 Route::view('/invitation/{token}', 'console', ['space' => 'public'])->where('token', '[A-Za-z0-9]{20,80}');
 Route::view('/installation', 'console', ['space' => 'public']);
+// page de suivi du destinataire (lien secret envoyé par l'expéditeur) ; non indexée
+Route::get('/suivi/{token}', fn (string $token) => response()->view('suivi', ['token' => $token])->header('X-Robots-Tag', 'noindex, nofollow')->header('Referrer-Policy', 'no-referrer'))->where('token', '[A-Za-z0-9]{32}');
 Route::view('/reinitialisation/{token}', 'console', ['space' => 'public'])->name('password.reset');
 
 Route::get('/media/logo', function () {

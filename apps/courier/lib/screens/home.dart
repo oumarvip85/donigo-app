@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../core/app_config.dart';
 import '../core/api.dart';
 import '../core/call.dart';
+import '../core/city.dart';
 import '../core/presence.dart';
 import '../core/price.dart';
 import '../core/pro.dart';
@@ -265,6 +266,17 @@ class _HomeScreenState extends State<HomeScreen> {
         },
         child: PageBody(
           children: [
+            if (!s.cityPromptHidden && s.me['city'] == null && ((s.me['cities'] as List?) ?? const []).isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: CityPromptCard(
+                  onDismiss: () => setState(() => s.cityPromptHidden = true),
+                  onChoose: () async {
+                    final c = await pickCity(context, s.me['cities'] as List, null);
+                    if (c != null && context.mounted) await act(context, () => s.setCity(c), success: 'Ville enregistrée.');
+                  },
+                ),
+              ),
             const AppBanner(padding: EdgeInsets.only(bottom: 12)),
             if (pollError != null) Alert(pollError!, tone: Tone.warn),
             const InvitationsBox(),

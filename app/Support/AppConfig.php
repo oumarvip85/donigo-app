@@ -21,6 +21,7 @@ class AppConfig
         'pay_pickup' => [['expediteur'], 'Paiement à la collecte', 'Course payée en espèces au livreur à la collecte.'],
         'pay_delivery' => [['expediteur'], 'Paiement à la livraison', 'Course payée en espèces à la livraison.'],
         'return_now' => [['expediteur', 'livreur'], 'Retour immédiat payant', 'Après un échec, retour tout de suite au prix fixé par le livreur. Le retour gratuit au prochain passage reste toujours possible.'],
+        'track_link' => [['expediteur'], 'Lien de suivi pour le destinataire', 'Page web sans application : statut, temps restant estimé et code de remise. Jamais la position GPS.'],
         'chat' => [['expediteur', 'livreur'], 'Messagerie', 'Échange de messages et de photos entre expéditeur et livreur pendant la course.'],
         'claims' => [['expediteur'], 'Réclamations', 'Ouverture d’une réclamation (colis perdu, abîmé…).'],
         'reviews' => [['expediteur'], 'Avis sur le livreur', 'Note et commentaire après la livraison.'],
@@ -123,10 +124,18 @@ class AppConfig
         return ($user->email && in_array(mb_strtolower($user->email), $t, true)) || ($user->phone && in_array($user->phone, $t, true));
     }
 
-    /** Public d'une fonction : all (tout le monde) ou testers (comptes de test uniquement, déploiement progressif). */
+    /** Public d'une fonction : all (tout le monde), testers (comptes de test uniquement) ou cities (villes choisies + comptes de test). */
     public static function audience(string $key): string
     {
-        return ((self::saved()['audience'] ?? [])[$key] ?? 'all') === 'testers' ? 'testers' : 'all';
+        $a = (self::saved()['audience'] ?? [])[$key] ?? 'all';
+
+        return in_array($a, ['testers', 'cities'], true) ? $a : 'all';
+    }
+
+    /** Villes ouvertes pour une fonction en déploiement par ville. */
+    public static function audienceCities(string $key): array
+    {
+        return array_values((array) ((self::saved()['audience_cities'] ?? [])[$key] ?? []));
     }
 
     /** Version minimale (blocage) et conseillée d'une application. */
@@ -257,8 +266,14 @@ class AppConfig
         if (! (self::features()[$key] ?? true)) {
             return false;
         }
-        if (self::audience($key) === 'testers') {
-            return self::isTester($user === false ? auth()->user() : $user);
+        $a = self::audience($key);
+        if ($a !== 'all') {
+            $u = $user === false ? auth()->user() : $user;
+            if (self::isTester($u)) {
+                return true;
+            }
+
+            return $a === 'cities' && $u && $u->city && in_array($u->city, self::audienceCities($key), true);
         }
 
         return true;
@@ -296,7 +311,7 @@ class AppConfig
     {
         $all = self::features();
 
-        return collect(self::FEATURES)->map(fn ($f, $k) => ['key' => $k, 'apps' => $f[0], 'label' => $f[1], 'help' => $f[2], 'enabled' => $all[$k], 'audience' => self::audience($k)])->values()->all();
+        return collect(self::FEATURES)->map(fn ($f, $k) => ['key' => $k, 'apps' => $f[0], 'label' => $f[1], 'help' => $f[2], 'enabled' => $all[$k], 'audience' => self::audience($k), 'audience_cities' => self::audienceCities($k)])->values()->all();
     }
 
     /** Console : boutons, textes, bandeau et contacts avec leurs valeurs d'origine. */
@@ -321,6 +336,7 @@ class AppConfig
             'update' => collect(self::APPS)->map(fn ($l, $a) => self::update($a))->all(),
             'maintenance' => collect(self::APPS)->map(fn ($l, $a) => self::maintenanceSetting($a))->all(),
             'testers' => self::testers(),
+            'cities' => \App\Http\Controllers\Api\CityController::cities(),
             'bg_palette' => collect(self::BG_PALETTE)->map(fn ($l, $hex) => ['hex' => $hex, 'label' => $l])->values()->all(),
         ];
     }

@@ -41,6 +41,21 @@ class Session extends ChangeNotifier {
   int _attempt = 0;
 
   Map get user => (me?['user'] as Map?) ?? const {};
+
+  /// Carte « Votre ville » masquée pour cette ouverture de l'application.
+  bool cityPromptHidden = false;
+
+  /// Ville choisie (liste du tableau de bord) ; sert au déploiement des fonctions par ville.
+  Future<void> setCity(String city) async {
+    await api.put('/sender/city', {'city': city});
+    final u = me?['user'];
+    if (u is Map) {
+      u['city'] = city;
+      _saveMe();
+    }
+    notifyListeners();
+  }
+
   int get unread => (me?['unread'] as int?) ?? 0;
 
   Future<void> restore() async {

@@ -318,8 +318,21 @@ class ConfigController extends Controller
             if ($unknown) {
                 throw DomainError::rule('unknown_feature', 'Fonction inconnue : '.implode(', ', $unknown).'.');
             }
-            // seul l'essai est stocké ; « tout le monde » est la valeur d'origine
-            $cur['audience'] = array_filter($d['audience'], fn ($v) => $v === 'testers');
+            // seuls l'essai et les villes sont stockés ; « tout le monde » est la valeur d'origine
+            $cities = \App\Http\Controllers\Api\CityController::cities();
+            $ac = [];
+            foreach ($d['audience'] as $k => $v) {
+                if ($v !== 'cities') {
+                    continue;
+                }
+                $sel = array_values(array_intersect($cities, (array) (($d['audience_cities'] ?? [])[$k] ?? [])));
+                if (! $sel) {
+                    throw ValidationException::withMessages(["audience_cities.$k" => 'Choisissez au moins une ville pour « '.AppConfig::FEATURES[$k][1].' ».']);
+                }
+                $ac[$k] = $sel;
+            }
+            $cur['audience'] = array_filter($d['audience'], fn ($v) => in_array($v, ['testers', 'cities'], true));
+            $cur['audience_cities'] = $ac;
         }
         if (array_key_exists('testers', $d)) {
             $cur['testers'] = array_values(array_unique(array_map(fn ($t) => str_contains($t, '@') ? mb_strtolower(trim($t)) : trim($t), $d['testers'])));
@@ -415,7 +428,7 @@ class ConfigController extends Controller
                 'banner.apps' => 'required_with:banner|array', 'banner.apps.*' => Rule::in(array_keys(AppConfig::APPS)), 'banner.until' => 'nullable|date',
                 'contacts' => 'sometimes|array', 'contacts.phone' => ['nullable', 'regex:/^\+225\d{10}$/'], 'contacts.whatsapp' => ['nullable', 'regex:/^\+225\d{10}$/'], 'contacts.email' => 'nullable|email|max:120',
                 'theme' => 'sometimes|array', 'theme.*' => 'array', 'theme.*.primary' => ['nullable', 'regex:/^#[0-9A-Fa-f]{6}$/'], 'theme.*.bg' => ['nullable', 'regex:/^#[0-9A-Fa-f]{6}$/'],
-                'audience' => 'sometimes|array', 'audience.*' => 'in:all,testers',
+                'audience' => 'sometimes|array', 'audience.*' => 'in:all,testers,cities', 'audience_cities' => 'sometimes|array', 'audience_cities.*' => 'array|max:50', 'audience_cities.*.*' => 'string|max:80',
                 'testers' => 'sometimes|array|max:50', 'testers.*' => ['string', 'max:120', 'regex:/^(\+225\d{10}|[^@\s]+@[^@\s]+\.[^@\s]+)$/'],
                 'update' => 'sometimes|array', 'update.*' => 'array', 'update.*.min_build' => 'nullable|integer|min:0|max:1000000', 'update.*.recommended_build' => 'nullable|integer|min:0|max:1000000', 'update.*.message' => 'nullable|string|max:200',
                 'maintenance' => 'sometimes|array', 'maintenance.*' => 'array', 'maintenance.*.enabled' => 'required|boolean', 'maintenance.*.message' => 'nullable|string|max:200', 'maintenance.*.until' => 'nullable|date'],

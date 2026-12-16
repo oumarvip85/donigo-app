@@ -19,6 +19,9 @@ Route::get('vehicle-types/{code}/image', [VehicleTypeController::class, 'image']
 // configuration publique des applications (fonctions activées par le super administrateur)
 Route::get('app-config/{app}', [\App\Http\Controllers\Api\AppConfigController::class, 'show'])->whereIn('app', array_keys(\App\Support\AppConfig::APPS))->middleware('throttle:120,1,marketplace:app-config');
 
+// suivi du destinataire par lien secret (sans compte) : statut, temps restant, code de remise ; jamais de coordonnées GPS
+Route::get('suivi/{token}', [\App\Http\Controllers\Api\PublicTrackingController::class, 'show'])->where('token', '[A-Za-z0-9]{32}')->middleware('throttle:60,1,marketplace:suivi');
+
 // accusé de sonnerie du téléphone livreur (application fermée : pas de session, clé signée propre à chaque envoi)
 Route::post('push/ack', [PushAckController::class, 'store'])->middleware('throttle:240,1,marketplace:push-ack');
 
@@ -38,6 +41,7 @@ Route::prefix('courier')->group(function () {
         Route::post('verify', [Cou::class, 'verify'])->middleware('throttle:10,1,marketplace:verify');
         Route::post('resend', [Cou::class, 'resend'])->middleware('throttle:5,1,marketplace:resend');
         Route::put('profile', [Cou::class, 'updateProfile']);
+        Route::put('city', [\App\Http\Controllers\Api\CityController::class, 'update'])->middleware('throttle:10,1,marketplace:c-city');
         Route::post('documents', [Cou::class, 'uploadDocument'])->middleware('throttle:20,1,marketplace:documents');
         Route::post('availability', [Cou::class, 'availability'])->middleware('throttle:30,1,marketplace:availability');
         Route::post('dispatch-preferences', [Cou::class, 'dispatchPreferences'])->middleware('throttle:30,1,marketplace:dispatch-prefs');
@@ -88,6 +92,8 @@ Route::prefix('sender')->middleware(['token:sender', 'appgate:expediteur'])->gro
     Route::post('groups/{id}/counters/{offer}/{decision}', [Snd::class, 'groupCounter'])->whereIn('decision', ['accept', 'reject'])->middleware('throttle:20,1,marketplace:groups-counter');
     Route::post('requests', [Snd::class, 'store'])->middleware('throttle:20,1,marketplace:requests');
     Route::get('requests/{id}', [Snd::class, 'show'])->middleware('throttle:120,1,marketplace:requests-id');
+    Route::post('requests/{id}/share', [Snd::class, 'share'])->middleware('throttle:20,1,marketplace:s-share');
+    Route::delete('requests/{id}/share', [Snd::class, 'unshare'])->middleware('throttle:20,1,marketplace:s-share');
     Route::get('requests/{id}/tracking', [Snd::class, 'tracking'])->middleware('throttle:240,1,marketplace:s-tracking');
     Route::post('requests/{id}/raise', [Snd::class, 'raise'])->middleware(['feature:raise_price', 'throttle:20,1,marketplace:requests-id-raise']);
     Route::post('requests/{id}/counters/{offer}/accept', [Snd::class, 'acceptCounter'])->middleware('throttle:20,1,marketplace:requests-id-counters-offer-accept');
@@ -131,6 +137,7 @@ Route::prefix('sender')->middleware(['token:sender', 'appgate:expediteur'])->gro
     Route::get('profile', [Acc::class, 'profile']);
     Route::put('profile', [Acc::class, 'updateProfile'])->middleware('throttle:10,1,marketplace:s-profile');
     Route::put('preferences', [Acc::class, 'updatePreferences']);
+    Route::put('city', [\App\Http\Controllers\Api\CityController::class, 'update'])->middleware('throttle:10,1,marketplace:s-city');
     Route::post('password', [Acc::class, 'changePassword'])->middleware('throttle:5,1,marketplace:s-password');
     Route::post('account/delete', [Acc::class, 'deleteAccount'])->middleware('throttle:3,1,marketplace:s-delete');
 });

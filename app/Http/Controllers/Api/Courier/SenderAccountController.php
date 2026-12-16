@@ -374,7 +374,7 @@ class SenderAccountController extends Controller
     {
         $u = $r->user();
 
-        return response()->json(['data' => ['first_name' => $u->first_name, 'last_name' => $u->last_name, 'name' => $u->name, 'email' => $u->email, 'phone' => $u->phone,
+        return response()->json(['data' => ['first_name' => $u->first_name, 'last_name' => $u->last_name, 'name' => $u->name, 'email' => $u->email, 'phone' => $u->phone, 'city' => $u->city, 'cities' => \App\Http\Controllers\Api\CityController::cities(),
             'phone_masked' => self::mask($u->phone), 'email_verified' => (bool) $u->email_verified_at,
             'preferences' => ['email_updates' => (bool) (($u->preferences ?? [])['email_updates'] ?? true)],
             'counts' => ['addresses' => SenderAddress::where(['owner_type' => $this->owner($r)[0], 'owner_id' => $this->owner($r)[1]])->count(),

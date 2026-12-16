@@ -36,6 +36,16 @@ class Session extends ChangeNotifier {
   Map<String, dynamic> me = {};
   bool expired = false;
 
+  /// Carte « Votre ville » masquée pour cette ouverture de l'application.
+  bool cityPromptHidden = false;
+
+  /// Ville choisie (liste du tableau de bord) ; sert au déploiement des fonctions par ville.
+  Future<void> setCity(String city) async {
+    await api.put('/courier/city', {'city': city});
+    setMe({...me, 'city': city});
+    notifyListeners();
+  }
+
   /// Problème pendant la restauration (réseau, serveur, coffre) : affiché sur l'écran de chargement, sans déconnexion.
   String? restoreIssue;
 

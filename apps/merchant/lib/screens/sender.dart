@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/app_config.dart';
+import '../core/city.dart';
 import '../core/api.dart';
 import '../core/files.dart';
 import '../core/contacts.dart';
@@ -1515,6 +1516,20 @@ class SenderAccountScreen extends StatelessWidget {
               child: Column(
                 children: [
                   row(Icons.badge_outlined, 'Informations personnelles', '/moncompte/profil'),
+                  if (((d['cities'] as List?) ?? const []).isNotEmpty)
+                    ListTile(
+                      key: const Key('account-city'),
+                      leading: Icon(Icons.location_city_outlined, color: C.primary),
+                      title: const Text('Ville'),
+                      subtitle: Text(d['city'] ?? 'À choisir', style: TextStyle(color: d['city'] == null ? C.error : C.muted)),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () async {
+                        final c = await pickCity(context, d['cities'] as List, d['city'] as String?);
+                        if (c == null || c == d['city'] || !context.mounted) return;
+                        await act(context, () => s.setCity(c), success: 'Ville enregistrée.');
+                        reload();
+                      },
+                    ),
                   row(Icons.place_outlined, 'Adresses enregistrées', '/adresses', '${d['counts']['addresses']} adresse(s)'),
                   row(Icons.people_outline, 'Destinataires', '/destinataires', '${d['counts']['recipients']} destinataire(s)'),
                   row(Icons.receipt_long_outlined, 'Reçus', '/moncompte/recus'),

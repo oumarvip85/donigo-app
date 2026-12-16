@@ -735,6 +735,7 @@ class CourierController extends Controller
 
         return [
             'id' => $c->public_id, 'name' => $u->name, 'first_name' => $u->first_name, 'email' => $u->email, 'phone' => $u->phone, 'email_verified' => (bool) $u->email_verified_at,
+            'city' => $u->city, 'cities' => \App\Http\Controllers\Api\CityController::cities(),
             'status' => $c->status, 'independent' => $c->independent, 'company' => $c->independent ? null : $c->company?->trade_name,
             'marketplace' => $c->marketplace, 'marketplace_opt_in' => (bool) $c->marketplace_opt_in, 'receives_requests' => $c->marketplace && $c->marketplace_opt_in, 'available' => $c->available,
             'invitations' => $c->status === 'approved' ? CourierAffiliation::where(['courier_id' => $c->id, 'status' => 'pending'])->where('expires_at', '>', now())->with('company:id,trade_name')->latest('id')->get()

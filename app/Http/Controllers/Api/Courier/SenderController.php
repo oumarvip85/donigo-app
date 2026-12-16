@@ -289,6 +289,27 @@ class SenderController extends Controller
         return response()->json(['data' => $this->detail($req)]);
     }
 
+    /** Lien de suivi pour le destinataire (créé à la demande, partagé par l'expéditeur). */
+    public function share(Request $r, string $id)
+    {
+        AppConfig::require('track_link');
+        $q = $this->find($r, $id);
+        if (in_array($q->status, ['cancelled', 'expired'], true)) {
+            throw DomainError::rule('not_shareable', 'Envoi annulé : aucun suivi à partager.');
+        }
+        \App\Support\PublicTracking::token($q);
+
+        return response()->json(['data' => ['url' => \App\Support\PublicTracking::url($q)]]);
+    }
+
+    /** Désactive le lien (nouveau lien différent si l'expéditeur le partage à nouveau). */
+    public function unshare(Request $r, string $id)
+    {
+        $this->find($r, $id)->forceFill(['track_token' => null])->save();
+
+        return response()->json(['data' => ['url' => null]]);
+    }
+
     /** Premier colis d'un envoi groupé encore en recherche (ou expiré) : il porte la recherche de tout le groupe. */
     private function searchingGroup(DeliveryRequest $q): ?RequestGroup
     {
@@ -545,6 +566,7 @@ class SenderController extends Controller
             'content' => ['category' => $q->content_category, 'category_label' => self::CATEGORIES[$q->content_category] ?? null, 'declared_value_xof' => $q->declared_value_xof],
             'delivery_code' => $q->delivery_code && (! $s || ! in_array($s->status, ['DELIVERED', 'CANCELLED', 'RETURNED'], true)) ? Crypt::decryptString($q->delivery_code) : null,
             'delivery_code_required' => (bool) $q->delivery_code,
+            'track_url' => \App\Support\PublicTracking::url($q),
             'station' => $s && Station::of($s) ? Station::view(Station::of($s)) : ($q->station ? Station::view(['company' => $q->station['company'], 'city' => $q->station['city'], 'fare_initial_xof' => (int) $q->station['fare_xof'], 'fare_xof' => (int) $q->station['fare_xof'], 'pending' => null, 'paid_xof' => null, 'ticket' => null, 'deposited_at' => null, 'fare_received_at' => null, 'picked_up_at' => null]) : null),
             'after_sale' => $s ? $this->afterSale($s) : null,
             'group' => $q->group_id ? (fn ($g) => ['id' => $g->public_id, 'reference' => $g->reference, 'position' => $q->group_position, 'count' => DeliveryRequest::where('group_id', $g->id)->count()] + $this->groupSearch($q))(RequestGroup::find($q->group_id)) : null,

@@ -9,6 +9,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../core/api.dart';
 import '../core/brand.dart';
+import '../core/city.dart';
 import '../core/contacts.dart';
 import '../core/app_config.dart';
 import '../core/files.dart';
@@ -363,6 +364,17 @@ class _SenderHomeScreenState extends State<SenderHomeScreen> {
                                 top: 8,
                                 child: Column(
                                   children: [
+                                    if (personal && !s.cityPromptHidden && s.user['city'] == null && ((s.user['cities'] as List?) ?? const []).isNotEmpty)
+                                      Padding(
+                                        padding: const EdgeInsets.only(bottom: 8),
+                                        child: CityPromptCard(
+                                          onDismiss: () => setState(() => s.cityPromptHidden = true),
+                                          onChoose: () async {
+                                            final c = await pickCity(context, s.user['cities'] as List, null);
+                                            if (c != null && context.mounted) await act(context, () => s.setCity(c), success: 'Ville enregistrée.');
+                                          },
+                                        ),
+                                      ),
                                     // bandeau d'information réglé depuis le tableau de bord
                                     const AppBanner(padding: EdgeInsets.only(bottom: 8)),
                                     AnimatedSize(
@@ -1545,6 +1557,13 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
 /// Partage du téléphone (WhatsApp, SMS de l'appareil…) ; remplaçable dans les tests.
 Future<void> Function(ShareParams) shareSheet = (p) => SharePlus.instance.share(p);
 
+/// Message envoyé au destinataire avec le lien de suivi.
+String trackShareText(String url, String ref, bool code) => [
+  'Votre colis $ref est en route avec DoniGo.',
+  'Suivez-le ici : $url',
+  if (code) 'Le code de remise est sur cette page : donnez-le au livreur seulement quand vous avez le colis en main.',
+].join('\n');
+
 /// Texte joint au reçu partagé avec le destinataire.
 String stationShareText(Map st, String ref) => [
   'Colis $ref déposé en gare',
@@ -2720,6 +2739,37 @@ class _RequestScreenState extends State<RequestScreen> {
     }
   }
 
+  /// Lien de suivi du destinataire (créé au premier partage) envoyé par WhatsApp, SMS…
+  Future<void> _shareTracking(Map d, String ref) async {
+    var url = d['track_url'] as String?;
+    if (url == null) {
+      setState(() => busy = true);
+      try {
+        url = ((await context.session.api.post('/sender/requests/${widget.id}/share') as Map)['data'] as Map)['url'] as String?;
+      } catch (e) {
+        if (mounted) toast(context, '$e', error: true);
+      } finally {
+        if (mounted) setState(() => busy = false);
+      }
+      if (url == null || !mounted) return;
+      setState(() => this.d = {...d, 'track_url': url});
+    }
+    try {
+      await shareSheet(ShareParams(text: trackShareText(url, ref, d['delivery_code'] != null), subject: 'Suivi du colis $ref'));
+    } catch (_) {
+      if (mounted) toast(context, 'Partage impossible. Réessayez.', error: true);
+    }
+  }
+
+  Future<void> _revokeTracking() async {
+    final ok = await confirm(context, title: 'Désactiver le lien ?', body: 'La personne qui a reçu le lien ne pourra plus suivre le colis. Un nouveau partage créera un autre lien.', ok: 'Désactiver');
+    if (!ok || !mounted) return;
+    final r = await act(context, () => context.session.api.delete('/sender/requests/${widget.id}/share'));
+    if (r == null || !mounted) return;
+    toast(context, 'Lien désactivé.');
+    load();
+  }
+
   /// Envoi en gare : compagnie, frais de car, nouveau montant à confirmer, reçu de la compagnie après dépôt.
   Future<void> _shareReceipt(Map st, String ref, Map? proof) async {
     try {
@@ -2943,6 +2993,40 @@ class _RequestScreenState extends State<RequestScreen> {
                   child: Text('Colis ${d['group']['position']}/${d['group']['count']} de l’envoi groupé ${d['group']['reference']}', style: const TextStyle(fontWeight: FontWeight.w700)),
                 ),
                 const Icon(Icons.chevron_right, color: C.muted),
+              ],
+            ),
+          ),
+        if (AppConfig.on('track_link', context) && !['cancelled', 'expired'].contains(st) && !['DELIVERED', 'RETURNED', 'CANCELLED'].contains(ship))
+          Box(
+            key: const Key('track-link'),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(Icons.link, color: C.primary),
+                    const SizedBox(width: 8),
+                    const Expanded(
+                      child: Text('Suivi pour le destinataire', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  d['delivery_code'] != null
+                      ? 'Envoyez-lui un lien : il voit où en est le colis, le temps restant et le code de remise, sans application.'
+                      : 'Envoyez-lui un lien : il voit où en est le colis et le temps restant, sans application.',
+                  style: const TextStyle(color: C.muted, fontSize: 13),
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Btn(key: const Key('track-share'), 'Partager le suivi', icon: Icons.share_outlined, loading: busy, onPressed: () => _shareTracking(d, ref)),
+                    ),
+                    if (d['track_url'] != null) ...[const SizedBox(width: 8), TextButton(key: const Key('track-revoke'), onPressed: busy ? null : _revokeTracking, child: const Text('Désactiver'))],
+                  ],
+                ),
               ],
             ),
           ),

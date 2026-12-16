@@ -14,9 +14,14 @@
             <div class="row between" style="gap:10px;flex-wrap:wrap">
               <Switch v-model="v.features[f.key]" :label="f.label" />
               <label v-if="v.features[f.key]" class="row small" style="gap:6px">Public
-                <select v-model="v.audience[f.key]" :aria-label="'Public de « ' + f.label + ' »'"><option value="all">Tout le monde</option><option value="testers">Comptes de test uniquement (essai)</option></select>
+                <select v-model="v.audience[f.key]" :aria-label="'Public de « ' + f.label + ' »'"><option value="all">Tout le monde</option><option value="testers">Comptes de test uniquement (essai)</option><option value="cities">Villes choisies</option></select>
               </label>
             </div>
+            <fieldset v-if="v.features[f.key] && v.audience[f.key] === 'cities'" class="row small" style="margin:4px 0 0 52px;gap:10px;flex-wrap:wrap;border:0;padding:0">
+              <legend class="small muted" style="padding:0;margin-bottom:4px">Villes ouvertes (+ comptes de test) — liste dans Paramètres → Localisation</legend>
+              <label v-for="c in d.cities || []" :key="c" class="row" style="gap:4px"><input type="checkbox" :value="c" v-model="v.audienceCities[f.key]" :aria-label="c + ' pour « ' + f.label + ' »'" />{{ c }}</label>
+              <span v-if="!v.audienceCities[f.key]?.length" class="small" style="color:#B42318">Choisissez au moins une ville.</span>
+            </fieldset>
             <span class="small muted" style="margin-left:52px">{{ f.help }}<template v-if="f.apps.length > 1"> Concerne aussi : {{ f.apps.filter((a) => a !== tab).map((a) => d.apps[a]).join(', ') }}.</template></span>
           </div>
         </section>
@@ -167,7 +172,7 @@ import { get, put } from '../api.js';
 import { can, Btn, Switch, Tabs, Field, Confirm, useAction } from '../ui.js';
 
 const d = ref(null), error = ref(''), tab = ref('expediteur'), confirmSave = ref(false);
-const v = reactive({ features: {}, buttons: {}, texts: {}, banner: {}, contacts: {}, theme: {}, audience: {}, update: {}, maintenance: {}, testersText: '' });
+const v = reactive({ features: {}, buttons: {}, texts: {}, banner: {}, contacts: {}, theme: {}, audience: {}, audienceCities: {}, update: {}, maintenance: {}, testersText: '' });
 const testersList = computed(() => v.testersText.split(/[\n,;]+/).map((x) => x.trim()).filter(Boolean));
 const testersError = computed(() => {
   const k = Object.keys(errors.value).find((x) => x.startsWith('testers'));
@@ -221,6 +226,7 @@ function fill(x) {
   v.banner = { ...x.banner, apps: [...x.banner.apps], until: x.banner.until ? x.banner.until.slice(0, 16) : '' };
   v.contacts = { phone: x.contacts.phone || '', whatsapp: x.contacts.whatsapp || '', email: x.contacts.email || '' };
   v.audience = Object.fromEntries(x.features.map((f) => [f.key, f.audience || 'all']));
+  v.audienceCities = Object.fromEntries(x.features.map((f) => [f.key, [...(f.audience_cities || [])]]));
   v.update = Object.fromEntries(Object.keys(x.apps).map((a) => [a, { min_build: x.update[a].min_build, recommended_build: x.update[a].recommended_build, message: x.update[a].message || '' }]));
   v.maintenance = Object.fromEntries(Object.keys(x.apps).map((a) => [a, { enabled: x.maintenance[a].enabled, message: x.maintenance[a].message || '', until: x.maintenance[a].until ? toLocal(x.maintenance[a].until) : '' }]));
   v.testersText = (x.testers || []).join('\n');
@@ -240,7 +246,8 @@ const changes = computed(() => {
   d.value.texts.forEach((t) => v.texts[t.key] !== o.texts[t.key] && out.push(`Texte « ${t.where} » (${app(t.app)}) : « ${v.texts[t.key] || t.default} »`));
   if (JSON.stringify(v.banner) !== JSON.stringify(o.banner)) out.push(v.banner.enabled ? `Bandeau : « ${v.banner.text} »` : 'Bandeau : masqué');
   if (JSON.stringify(v.contacts) !== JSON.stringify(o.contacts)) out.push('Contacts de l’assistance modifiés');
-  d.value.features.forEach((f) => v.audience[f.key] !== o.audience[f.key] && out.push(`${f.label} : ${v.audience[f.key] === 'testers' ? 'comptes de test uniquement (essai)' : 'tout le monde'}`));
+  const aud = (k) => (v.audience[k] === 'testers' ? 'comptes de test uniquement (essai)' : v.audience[k] === 'cities' ? 'villes : ' + (v.audienceCities[k] || []).join(', ') : 'tout le monde');
+  d.value.features.forEach((f) => (v.audience[f.key] !== o.audience[f.key] || (v.audience[f.key] === 'cities' && JSON.stringify(v.audienceCities[f.key]) !== JSON.stringify(o.audienceCities[f.key]))) && out.push(`${f.label} : ${aud(f.key)}`));
   if (v.testersText !== o.testersText) out.push(`Comptes de test : ${testersList.value.length}`);
   Object.keys(d.value.apps).forEach((a) => {
     const u = v.update[a], pu = o.update[a], m = v.maintenance[a], pm = o.maintenance[a];
@@ -269,6 +276,7 @@ async function save() {
     banner: { ...v.banner, text: v.banner.text || null, until: v.banner.until ? new Date(v.banner.until).toISOString() : null },
     contacts: { phone: v.contacts.phone || null, whatsapp: v.contacts.whatsapp || null, email: v.contacts.email || null },
     audience: { ...v.audience },
+    audience_cities: Object.fromEntries(Object.entries(v.audience).filter(([, a]) => a === 'cities').map(([k]) => [k, [...(v.audienceCities[k] || [])]])),
     testers: testersList.value,
     update: Object.fromEntries(Object.entries(v.update).map(([a, u]) => [a, { min_build: Number(u.min_build) || 0, recommended_build: Number(u.recommended_build) || 0, message: u.message.trim() || null }])),
     maintenance: Object.fromEntries(Object.entries(v.maintenance).map(([a, m]) => [a, { enabled: m.enabled, message: m.message.trim() || null, until: m.until ? new Date(m.until).toISOString() : null }])),
