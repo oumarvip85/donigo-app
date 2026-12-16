@@ -135,7 +135,7 @@ class HomeShell extends StatelessWidget {
                               duration: const Duration(milliseconds: 200),
                               height: 3,
                               width: t.$1 == cur ? 36 : 0,
-                              decoration: const BoxDecoration(
+                              decoration: BoxDecoration(
                                 color: C.primary,
                                 borderRadius: BorderRadius.vertical(bottom: Radius.circular(3)),
                               ),
@@ -185,7 +185,7 @@ class RestoreScreen extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (issue == null) const CircularProgressIndicator(color: C.primary) else const Icon(Icons.cloud_off_outlined, size: 48, color: C.primary),
+              if (issue == null) CircularProgressIndicator(color: C.primary) else Icon(Icons.cloud_off_outlined, size: 48, color: C.primary),
               const SizedBox(height: 20),
               Text(
                 issue == null ? 'Restauration de votre session…' : 'Votre session est conservée.',

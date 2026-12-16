@@ -50,7 +50,7 @@ class _InvitationsBoxState extends State<InvitationsBox> {
                   children: [
                     Row(
                       children: [
-                        const Icon(Icons.mail_outline, color: C.primary),
+                        Icon(Icons.mail_outline, color: C.primary),
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text('${i['company']} vous invite à rejoindre sa flotte', style: const TextStyle(fontWeight: FontWeight.w800)),
@@ -123,7 +123,7 @@ class _CompanyBoxState extends State<CompanyBox> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Row(
+          Row(
             children: [
               Icon(Icons.business_outlined, size: 18, color: C.primary),
               SizedBox(width: 8),

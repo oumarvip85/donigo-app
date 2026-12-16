@@ -231,7 +231,7 @@ class _GroupRequestScreenState extends State<GroupRequestScreen> {
     if (cfg == null) {
       return Scaffold(
         appBar: AppBar(title: const Text('Envoi groupé')),
-        body: loadErr != null ? Center(child: Btn('Réessayer', full: false, onPressed: load)) : const Center(child: CircularProgressIndicator(color: C.primary)),
+        body: loadErr != null ? Center(child: Btn('Réessayer', full: false, onPressed: load)) : Center(child: CircularProgressIndicator(color: C.primary)),
       );
     }
     final full = parcels.length >= maxParcels;
@@ -263,7 +263,7 @@ class _GroupRequestScreenState extends State<GroupRequestScreen> {
             onTap: pickPickup,
             child: Row(
               children: [
-                const Icon(Icons.trip_origin, color: C.primary),
+                Icon(Icons.trip_origin, color: C.primary),
                 const SizedBox(width: 10),
                 Expanded(
                   child: locating && label.isEmpty
@@ -317,7 +317,7 @@ class _GroupRequestScreenState extends State<GroupRequestScreen> {
             backgroundColor: C.primarySoft,
             child: Text(
               '${i + 1}',
-              style: const TextStyle(color: C.primary, fontWeight: FontWeight.w800),
+              style: TextStyle(color: C.primary, fontWeight: FontWeight.w800),
             ),
           ),
           const SizedBox(width: 10),
@@ -424,7 +424,7 @@ class _ParcelEditorState extends State<ParcelEditor> {
           onTap: pickDropoff,
           child: Row(
             children: [
-              const Icon(Icons.location_on_outlined, color: C.primary),
+              Icon(Icons.location_on_outlined, color: C.primary),
               const SizedBox(width: 10),
               Expanded(
                 child: Text(p.label.isEmpty ? 'Choisir le lieu de livraison' : p.label, style: const TextStyle(fontWeight: FontWeight.w600)),
@@ -622,7 +622,7 @@ class _GroupScreenState extends State<GroupScreen> {
       return Scaffold(
         appBar: AppBar(title: const Text('Envoi groupé')),
         body: Center(
-          child: error != null ? Btn('Réessayer', full: false, onPressed: load) : const CircularProgressIndicator(color: C.primary),
+          child: error != null ? Btn('Réessayer', full: false, onPressed: load) : CircularProgressIndicator(color: C.primary),
         ),
       );
     }
@@ -686,7 +686,7 @@ class _GroupScreenState extends State<GroupScreen> {
               Box(
                 child: Row(
                   children: [
-                    const Icon(Icons.delivery_dining, color: C.primary),
+                    Icon(Icons.delivery_dining, color: C.primary),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text([courier['name'], courier['vehicle_label'] ?? courier['vehicle']].where((x) => x != null).join(' · '), style: const TextStyle(fontWeight: FontWeight.w700)),
@@ -699,7 +699,7 @@ class _GroupScreenState extends State<GroupScreen> {
                 color: C.infoSoft,
                 child: Column(
                   children: [
-                    const Text('Code de collecte (tous les colis)', style: TextStyle(color: C.plum)),
+                    Text('Code de collecte (tous les colis)', style: TextStyle(color: C.plum)),
                     const SizedBox(height: 6),
                     CopyCode('${d['pickup_code']}', size: 28, what: 'Code de collecte'),
                     const Text('Donnez-le au livreur quand il récupère les colis.', style: TextStyle(color: C.muted, fontSize: 12)),
@@ -731,7 +731,7 @@ class _GroupScreenState extends State<GroupScreen> {
                 backgroundColor: C.primarySoft,
                 child: Text(
                   '${p['stop'] ?? p['position']}',
-                  style: const TextStyle(color: C.primary, fontWeight: FontWeight.w800, fontSize: 13),
+                  style: TextStyle(color: C.primary, fontWeight: FontWeight.w800, fontSize: 13),
                 ),
               ),
               const SizedBox(width: 10),

@@ -118,7 +118,7 @@ class PriceBox extends StatelessWidget {
               height: 76,
               alignment: Alignment.center,
               decoration: BoxDecoration(
-                gradient: const LinearGradient(colors: [C.primary, C.heroEnd, C.plum], begin: Alignment.topLeft, end: Alignment.bottomRight, stops: [0, .65, 1]),
+                gradient: LinearGradient(colors: [C.primary, C.heroEnd, C.plum], begin: Alignment.topLeft, end: Alignment.bottomRight, stops: [0, .65, 1]),
                 borderRadius: BorderRadius.circular(20),
                 border: error != null ? Border.all(color: C.error, width: 2) : null,
                 boxShadow: [BoxShadow(color: C.primary.withValues(alpha: .3), blurRadius: 14, offset: const Offset(0, 6))],

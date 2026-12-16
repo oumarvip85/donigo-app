@@ -270,8 +270,8 @@ class _SenderHomeScreenState extends State<SenderHomeScreen> {
         Container(
           width: 76,
           height: 76,
-          decoration: const BoxDecoration(color: C.primarySoft, shape: BoxShape.circle),
-          child: const Icon(Icons.local_shipping_outlined, color: C.primary, size: 34),
+          decoration: BoxDecoration(color: C.primarySoft, shape: BoxShape.circle),
+          child: Icon(Icons.local_shipping_outlined, color: C.primary, size: 34),
         ),
         const SizedBox(height: 14),
         const Text('Aucune livraison en cours', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
@@ -448,7 +448,7 @@ class SenderMenu extends StatelessWidget {
                     backgroundColor: C.primarySoft,
                     child: Text(
                       name.isEmpty ? '?' : name[0].toUpperCase(),
-                      style: const TextStyle(color: C.primary, fontWeight: FontWeight.w800, fontSize: 20),
+                      style: TextStyle(color: C.primary, fontWeight: FontWeight.w800, fontSize: 20),
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -1032,7 +1032,7 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
                             ),
                           ),
                           const SizedBox(width: 6),
-                          const Text(
+                          Text(
                             'Changer',
                             style: TextStyle(color: C.primary, fontWeight: FontWeight.w700, fontSize: 13),
                           ),
@@ -1166,7 +1166,7 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
     child: InkWell(
       onTap: f,
       borderRadius: BorderRadius.circular(8),
-      child: const Padding(
+      child: Padding(
         padding: EdgeInsets.symmetric(horizontal: 6, vertical: 6),
         child: Text(
           'Modifier',
@@ -1913,7 +1913,7 @@ class _RequestScreenState extends State<RequestScreen> {
                           const Expanded(
                             child: Text('Recherche en cours…', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
                           ),
-                          const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 3, color: C.primary)),
+                          SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 3, color: C.primary)),
                         ],
                       ),
                       const SizedBox(height: 4),
@@ -2452,7 +2452,7 @@ class _RequestScreenState extends State<RequestScreen> {
     return _card('Votre livreur', [
       Row(
         children: [
-          const CircleAvatar(
+          CircleAvatar(
             radius: 22,
             backgroundColor: C.bg,
             child: Icon(Icons.person_outline, color: C.muted),
@@ -2641,7 +2641,7 @@ class _RequestScreenState extends State<RequestScreen> {
                         child: Container(
                           width: 9,
                           height: 9,
-                          decoration: const BoxDecoration(color: C.primary, shape: BoxShape.circle),
+                          decoration: BoxDecoration(color: C.primary, shape: BoxShape.circle),
                         ),
                       )
                     else
@@ -2742,7 +2742,7 @@ class _RequestScreenState extends State<RequestScreen> {
     return _card(null, [
       Row(
         children: [
-          const Icon(Icons.directions_bus_outlined, size: 20, color: C.primary),
+          Icon(Icons.directions_bus_outlined, size: 20, color: C.primary),
           const SizedBox(width: 8),
           Expanded(
             child: Text(st['deposited_at'] != null ? 'Colis déposé en gare' : 'Envoi en gare', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
@@ -2923,7 +2923,7 @@ class _RequestScreenState extends State<RequestScreen> {
             color: C.primarySoft,
             child: Column(
               children: [
-                const Text('Code de collecte à donner au livreur', style: TextStyle(color: C.plum)),
+                Text('Code de collecte à donner au livreur', style: TextStyle(color: C.plum)),
                 const SizedBox(height: 6),
                 CopyCode('${s['pickup_code']}', size: 32, what: 'Code de collecte'),
                 const Text('Ne le communiquez qu’au livreur venu récupérer le colis.', style: TextStyle(color: C.muted, fontSize: 12)),
@@ -2937,7 +2937,7 @@ class _RequestScreenState extends State<RequestScreen> {
             onTap: () => context.push('/groupes/${d['group']['id']}'),
             child: Row(
               children: [
-                const Icon(Icons.layers_outlined, color: C.primary),
+                Icon(Icons.layers_outlined, color: C.primary),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text('Colis ${d['group']['position']}/${d['group']['count']} de l’envoi groupé ${d['group']['reference']}', style: const TextStyle(fontWeight: FontWeight.w700)),
@@ -2951,7 +2951,7 @@ class _RequestScreenState extends State<RequestScreen> {
             color: C.infoSoft,
             child: Column(
               children: [
-                const Text('Code de remise à transmettre au destinataire', style: TextStyle(color: C.plum)),
+                Text('Code de remise à transmettre au destinataire', style: TextStyle(color: C.plum)),
                 const SizedBox(height: 6),
                 CopyCode('${d['delivery_code']}', size: 28, what: 'Code de remise'),
                 const Text('Le livreur ne le connaît pas : le destinataire le lui donne à la remise.', style: TextStyle(color: C.muted, fontSize: 12)),
@@ -3249,7 +3249,7 @@ class CounterCard extends StatelessWidget {
                 backgroundColor: C.primarySoft,
                 child: Text(
                   name.isEmpty ? '?' : name.characters.first.toUpperCase(),
-                  style: const TextStyle(color: C.primary, fontWeight: FontWeight.w800),
+                  style: TextStyle(color: C.primary, fontWeight: FontWeight.w800),
                 ),
               ),
               const SizedBox(width: 8),
@@ -3332,7 +3332,7 @@ class CounterCard extends StatelessWidget {
                                         // temps restant : la barre se vide en 20 s
                                         FractionallySizedBox(
                                           widthFactor: ms / (ttl * 1000),
-                                          child: const ColoredBox(color: C.primary, child: SizedBox.expand()),
+                                          child: ColoredBox(color: C.primary, child: SizedBox.expand()),
                                         ),
                                         Center(
                                           child: FittedBox(

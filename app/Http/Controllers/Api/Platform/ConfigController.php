@@ -307,6 +307,23 @@ class ConfigController extends Controller
         if (array_key_exists('contacts', $d)) {
             $cur['contacts'] = array_map(fn ($v) => $v ?: null, array_intersect_key($d['contacts'] + ['phone' => null, 'whatsapp' => null, 'email' => null], array_flip(['phone', 'whatsapp', 'email'])));
         }
+        if (array_key_exists('theme', $d)) {
+            $unknown = array_diff(array_keys($d['theme']), array_keys(AppConfig::APPS));
+            if ($unknown) {
+                throw DomainError::rule('unknown_app', 'Application inconnue : '.implode(', ', $unknown).'.');
+            }
+            $cur['theme'] = (array) ($cur['theme'] ?? []);
+            foreach ($d['theme'] as $app => $t) {
+                $p = strtoupper((string) ($t['primary'] ?? '')) ?: AppConfig::THEME_DEFAULTS['primary'];
+                $b = strtoupper((string) ($t['bg'] ?? '')) ?: AppConfig::THEME_DEFAULTS['bg'];
+                foreach (AppConfig::themeIssues($p, $b) as $k => $m) {
+                    $err["theme.$app.$k"] = $m;
+                }
+                // valeurs d'origine non stockées : « Couleurs d'origine » revient à un thème vide
+                $cur['theme'][$app] = array_filter(['primary' => $p, 'bg' => $b], fn ($v, $k) => $v !== AppConfig::THEME_DEFAULTS[$k], ARRAY_FILTER_USE_BOTH);
+            }
+            $cur['theme'] = array_filter($cur['theme']);
+        }
         if ($err) {
             throw \Illuminate\Validation\ValidationException::withMessages($err);
         }
@@ -332,7 +349,8 @@ class ConfigController extends Controller
                 'texts' => 'sometimes|array', 'texts.*' => 'nullable|string|max:200',
                 'banner' => 'sometimes|array', 'banner.enabled' => 'required_with:banner|boolean', 'banner.text' => 'nullable|string|max:200', 'banner.tone' => ['required_with:banner', Rule::in(array_keys(AppConfig::TONES))],
                 'banner.apps' => 'required_with:banner|array', 'banner.apps.*' => Rule::in(array_keys(AppConfig::APPS)), 'banner.until' => 'nullable|date|after:now',
-                'contacts' => 'sometimes|array', 'contacts.phone' => ['nullable', 'regex:/^\+225\d{10}$/'], 'contacts.whatsapp' => ['nullable', 'regex:/^\+225\d{10}$/'], 'contacts.email' => 'nullable|email|max:120'],
+                'contacts' => 'sometimes|array', 'contacts.phone' => ['nullable', 'regex:/^\+225\d{10}$/'], 'contacts.whatsapp' => ['nullable', 'regex:/^\+225\d{10}$/'], 'contacts.email' => 'nullable|email|max:120',
+                'theme' => 'sometimes|array', 'theme.*' => 'array', 'theme.*.primary' => ['nullable', 'regex:/^#[0-9A-Fa-f]{6}$/'], 'theme.*.bg' => ['nullable', 'regex:/^#[0-9A-Fa-f]{6}$/']],
             'partners' => ['checklist' => 'required|array|min:1', 'checklist.*' => 'string|max:120', 'document_types' => 'required|array|min:1', 'document_types.*.label' => 'required|string|max:120', 'document_types.*.required' => 'boolean'],
         ][$section];
         $d = $r->validate($rules + ['version' => 'required|integer', 'confirm_sensitive' => 'nullable|boolean']);

@@ -67,6 +67,43 @@ class AppConfig
         'company_home_subtitle' => ['entreprise', 'Espace entreprise', 'En-tête de l’accueil, sous le nom de l’entreprise', 40],
     ];
 
+    /**
+     * Phase 3 — thème de chaque application : couleur principale (boutons, liens, éléments actifs) et fond des écrans.
+     * Les couleurs de sens (succès, erreur, avertissement) restent fixes ; le logo et l'icône ne changent pas à distance.
+     */
+    public const THEME_DEFAULTS = ['primary' => '#4A1640', 'bg' => '#F5F6FA'];
+
+    /** Fonds proposés (clairs : textes secondaires lisibles). */
+    public const BG_PALETTE = ['#F5F6FA' => 'Gris clair (origine)', '#FFFFFF' => 'Blanc', '#F7F3EE' => 'Crème', '#EEF3F8' => 'Bleuté', '#F1F6F2' => 'Vert pâle'];
+
+    public const TEXT = '#191B26';
+
+    public const MUTED = '#626777';
+
+    /** Erreurs de lisibilité d'un thème : [champ => message]. Texte blanc sur la couleur principale et couleur principale sur le fond ≥ 4,5:1 ; textes secondaires sur le fond ≥ 4,5:1. */
+    public static function themeIssues(string $primary, string $bg): array
+    {
+        $f = fn ($r) => number_format($r, 1, ',', '');
+        $e = [];
+        if (($r = self::contrast($bg, self::MUTED)) < 4.5) {
+            $e['bg'] = 'Fond trop foncé ('.$f($r).':1, minimum 4,5:1) : les textes gris seraient difficiles à lire. Choisissez un fond plus clair.';
+        }
+        $r = min(self::contrast($primary, '#FFFFFF'), self::contrast($primary, $bg));
+        if ($r < 4.5) {
+            $e['primary'] = 'Couleur principale trop claire ('.$f($r).':1, minimum 4,5:1) : le texte blanc des boutons et les liens seraient difficiles à lire. Choisissez une couleur plus foncée.';
+        }
+
+        return $e;
+    }
+
+    /** Thème enregistré d'une application (null = couleur d'origine). */
+    public static function theme(string $app): array
+    {
+        $t = (array) ((self::saved()['theme'] ?? [])[$app] ?? []);
+
+        return ['primary' => $t['primary'] ?? null, 'bg' => $t['bg'] ?? null];
+    }
+
     public const TONES = ['info' => 'Information', 'warning' => 'Avertissement', 'success' => 'Bonne nouvelle'];
 
     /** Rapport de contraste WCAG entre deux couleurs #RRGGBB. */
@@ -187,6 +224,7 @@ class AppConfig
             'texts' => collect(self::texts())->filter(fn ($t, $k) => self::TEXTS[$k][0] === $app)->all(),
             'banner' => self::banner($app),
             'contacts' => self::contacts(),
+            'theme' => self::theme($app),
         ];
     }
 
@@ -215,6 +253,9 @@ class AppConfig
             'contacts' => ['phone' => $c['phone'] ?? null, 'whatsapp' => $c['whatsapp'] ?? null, 'email' => $c['email'] ?? null, 'identity_phone' => $id['support_phone'] ?? null, 'identity_email' => $id['support_email'] ?? null],
             'palette' => collect(self::PALETTE)->map(fn ($l, $hex) => ['hex' => $hex, 'label' => $l])->values()->all(),
             'tones' => self::TONES,
+            'theme' => collect(self::APPS)->map(fn ($l, $a) => self::theme($a))->all(),
+            'theme_defaults' => self::THEME_DEFAULTS,
+            'bg_palette' => collect(self::BG_PALETTE)->map(fn ($l, $hex) => ['hex' => $hex, 'label' => $l])->values()->all(),
         ];
     }
 }

@@ -4,6 +4,7 @@ import 'package:donigo_entreprise/core/api.dart';
 import 'package:donigo_entreprise/core/app_config.dart';
 import 'package:donigo_entreprise/core/session.dart';
 import 'package:donigo_entreprise/core/session_store.dart';
+import 'package:donigo_entreprise/core/theme.dart';
 import 'package:donigo_entreprise/router.dart';
 import 'package:donigo_entreprise/screens/account.dart';
 import 'package:material_ui/material_ui.dart';
@@ -103,5 +104,23 @@ void main() {
     expect(find.text('WhatsApp'), findsOneWidget);
     expect(find.text('E-mail'), findsNothing);
     extra = {};
+  });
+
+  test('thème : couleurs appliquées puis origine rétablie', () {
+    AppConfig.instance.apply({
+      'features': {},
+      'theme': {'primary': '#6A1B9A', 'bg': '#F7F3EE'},
+    });
+    expect(C.primary, const Color(0xFF6A1B9A));
+    expect(C.bg, const Color(0xFFF7F3EE));
+    expect(buildTheme().scaffoldBackgroundColor, const Color(0xFFF7F3EE));
+    expect(buildTheme().colorScheme.primary, const Color(0xFF6A1B9A));
+    // couleur invalide ignorée : couleur d'origine
+    AppConfig.instance.apply({
+      'features': {},
+      'theme': {'primary': 'rouge', 'bg': null},
+    });
+    expect(C.primary, C.defaultPrimary);
+    expect(C.bg, C.defaultBg);
   });
 }

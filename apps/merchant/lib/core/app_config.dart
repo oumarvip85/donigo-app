@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api.dart';
+import 'theme.dart';
 
 /// Fonctions activées par le super administrateur (tableau de bord, rubrique Applications).
 /// Lue au démarrage, au retour au premier plan et toutes les 5 minutes ; hors ligne, la dernière configuration connue
@@ -99,12 +100,28 @@ class AppConfig extends ChangeNotifier with WidgetsBindingObserver {
       for (final e in ((data['texts'] as Map?) ?? const {}).entries)
         if (e.value is String) '${e.key}': e.value as String,
     };
-    final changed = jsonEncode([b, t, data['banner'], data['contacts']]) != jsonEncode([buttons, texts, banner, contacts]);
+    // phase 3 : thème (couleur principale, fond des écrans) ; toute l'interface est redessinée s'il change
+    final th = (data['theme'] as Map?) ?? const {};
+    final themed = C.applyTheme(primary: _hex(th['primary']), bg: _hex(th['bg']));
+    final changed = themed || jsonEncode([b, t, data['banner'], data['contacts']]) != jsonEncode([buttons, texts, banner, contacts]);
     buttons = b;
     texts = t;
     banner = data['banner'] as Map?;
     contacts = (data['contacts'] as Map?) ?? const {};
     set((data['features'] as Map?) ?? const {}, force: changed);
+    if (themed) rebuildAll();
+  }
+
+  /// Redessine tous les écrans ouverts (les couleurs du thème sont lues à la construction des widgets).
+  static void rebuildAll() {
+    final root = WidgetsBinding.instance.rootElement;
+    if (root == null) return;
+    void visit(Element e) {
+      e.markNeedsBuild();
+      e.visitChildren(visit);
+    }
+
+    root.visitChildren(visit);
   }
 
   void set(Map f, {bool force = false}) {
@@ -121,6 +138,7 @@ class AppConfig extends ChangeNotifier with WidgetsBindingObserver {
     texts = const {};
     banner = null;
     contacts = const {};
+    if (C.applyTheme()) rebuildAll();
     notifyListeners();
   }
 

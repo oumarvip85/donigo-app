@@ -206,7 +206,7 @@ class _AuthImageState extends State<AuthImage> {
       );
     } else if (bytes == null) {
       tile = _box(
-        const Center(
+        Center(
           child: SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2, color: C.primary)),
         ),
       );

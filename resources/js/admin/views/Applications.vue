@@ -16,6 +16,50 @@
           </div>
         </section>
 
+        <section class="card stack" aria-label="Thème">
+          <div class="row between" style="gap:10px;flex-wrap:wrap">
+            <div><h2 style="margin:0;font-size:17px">Couleurs de l’application</h2><p class="small muted" style="margin:4px 0 0">Couleur principale (boutons, liens, éléments actifs) et fond des écrans. Les couleurs de sens (succès, erreur, alerte), le logo et l’icône ne changent pas. Contraste vérifié : une couleur illisible est refusée.</p></div>
+            <Btn kind="o" sm :disabled="isDefaultTheme" @click="resetTheme">Couleurs d’origine</Btn>
+          </div>
+          <div class="theme-grid">
+            <div class="stack" style="gap:14px;min-width:0">
+              <div class="stack" style="gap:6px">
+                <span class="small"><strong>Couleur principale</strong></span>
+                <div class="row" style="gap:6px;flex-wrap:wrap" role="radiogroup" aria-label="Couleur principale">
+                  <button v-for="c in d.palette" :key="c.hex" type="button" class="swatch" role="radio" :aria-checked="th.primary === c.hex ? 'true' : 'false'" :title="c.label" :aria-label="c.label" :style="{ background: c.hex }" @click="th.primary = c.hex"></button>
+                  <label class="row small" style="gap:6px">Autre <input type="color" :value="th.primary" aria-label="Autre couleur principale" @input="(e) => (th.primary = e.target.value.toUpperCase())" /></label>
+                </div>
+                <p v-if="themeIssue.primary" class="small" style="color:var(--error);margin:0" role="alert">{{ themeIssue.primary }}</p>
+                <p v-else-if="errors['theme.' + tab + '.primary']" class="small" style="color:var(--error);margin:0" role="alert">{{ errors['theme.' + tab + '.primary'][0] }}</p>
+              </div>
+              <div class="stack" style="gap:6px">
+                <span class="small"><strong>Fond des écrans</strong></span>
+                <div class="row" style="gap:6px;flex-wrap:wrap" role="radiogroup" aria-label="Fond des écrans">
+                  <button v-for="c in d.bg_palette" :key="c.hex" type="button" class="swatch light" role="radio" :aria-checked="th.bg === c.hex ? 'true' : 'false'" :title="c.label" :aria-label="c.label" :style="{ background: c.hex }" @click="th.bg = c.hex"></button>
+                  <label class="row small" style="gap:6px">Autre <input type="color" :value="th.bg" aria-label="Autre fond des écrans" @input="(e) => (th.bg = e.target.value.toUpperCase())" /></label>
+                </div>
+                <p v-if="themeIssue.bg" class="small" style="color:var(--error);margin:0" role="alert">{{ themeIssue.bg }}</p>
+                <p v-else-if="errors['theme.' + tab + '.bg']" class="small" style="color:var(--error);margin:0" role="alert">{{ errors['theme.' + tab + '.bg'][0] }}</p>
+              </div>
+            </div>
+            <div class="phone" aria-label="Aperçu de l’application" :style="{ background: th.bg }">
+              <div class="ph-bar"><span>{{ d.apps[tab] }}</span><span class="ph-dot" :style="{ background: th.primary }"></span></div>
+              <div class="ph-body">
+                <strong style="color:#191B26">Titre d’écran</strong>
+                <span style="color:#626777;font-size:12px">Texte secondaire sur le fond</span>
+                <div class="ph-card">
+                  <span class="ph-chip" :style="{ background: soft, color: th.primary }">En cours</span>
+                  <span style="font-size:12px;color:#191B26">Carte blanche · <a :style="{ color: th.primary }">lien</a></span>
+                  <span class="ph-input" :style="{ borderColor: th.primary }">Champ actif</span>
+                  <span class="row" style="gap:6px;align-items:center;font-size:12px"><span class="ph-switch" :style="{ background: th.primary }"><i></i></span>Interrupteur</span>
+                </div>
+                <span class="ph-btn" :style="{ background: th.primary, color: '#fff' }">Bouton principal</span>
+                <span class="ph-btn" :style="{ background: '#fff', color: th.primary, border: '2px solid ' + th.primary }">Bouton secondaire</span>
+              </div>
+            </div>
+          </div>
+        </section>
+
         <section class="card stack" aria-label="Boutons">
           <div><h2 style="margin:0;font-size:17px">Boutons</h2><p class="small muted" style="margin:4px 0 0">Libellé vide = libellé d’origine. La couleur du texte (blanc ou noir) est choisie automatiquement pour rester lisible ; une couleur trop peu contrastée est refusée.</p></div>
           <div v-for="b in buttons" :key="b.key" class="btn-cfg" :data-key="b.key">
@@ -96,7 +140,7 @@ import { get, put } from '../api.js';
 import { can, Btn, Switch, Tabs, Field, Confirm, useAction } from '../ui.js';
 
 const d = ref(null), error = ref(''), tab = ref('expediteur'), confirmSave = ref(false);
-const v = reactive({ features: {}, buttons: {}, texts: {}, banner: {}, contacts: {} });
+const v = reactive({ features: {}, buttons: {}, texts: {}, banner: {}, contacts: {}, theme: {} });
 let orig = '';
 const { busy, errors, run } = useAction();
 const list = computed(() => (d.value?.features || []).filter((f) => f.apps.includes(tab.value)));
@@ -114,7 +158,24 @@ function issue(b) {
   const r = b.style === 'outline' ? ratio(c, '#FFFFFF') : ratio(c, onColor(c));
   return r < 4.5 ? `Couleur trop peu contrastée (${r.toFixed(1).replace('.', ',')}:1, minimum 4,5:1) : le texte du bouton serait difficile à lire.` : '';
 }
-const hasIssue = computed(() => (d.value?.buttons || []).some((b) => issue(b)));
+const hasIssue = computed(() => (d.value?.buttons || []).some((b) => issue(b)) || Object.values(v.theme).some((t) => Object.keys(themeIssues(t)).length));
+// thème de l'onglet courant (même contrôle que le serveur)
+const th = computed(() => v.theme[tab.value] || { primary: '#4A1640', bg: '#F5F6FA' });
+const mix = (hex, t) => '#' + [1, 3, 5].map((i) => Math.round(255 + (parseInt(hex.slice(i, i + 2), 16) - 255) * t).toString(16).padStart(2, '0')).join('').toUpperCase();
+const soft = computed(() => (th.value.primary === d.value.theme_defaults.primary ? '#F1EBF0' : mix(th.value.primary, 0.09)));
+const fmt = (r) => r.toFixed(1).replace('.', ',');
+function themeIssues(t) {
+  const e = {};
+  if (!/^#[0-9A-F]{6}$/i.test(t.primary) || !/^#[0-9A-F]{6}$/i.test(t.bg)) return { primary: 'Couleur invalide.' };
+  const rb = ratio(t.bg, '#626777');
+  if (rb < 4.5) e.bg = `Fond trop foncé (${fmt(rb)}:1, minimum 4,5:1) : les textes gris seraient difficiles à lire. Choisissez un fond plus clair.`;
+  const rp = Math.min(ratio(t.primary, '#FFFFFF'), ratio(t.primary, t.bg));
+  if (rp < 4.5) e.primary = `Couleur principale trop claire (${fmt(rp)}:1, minimum 4,5:1) : le texte blanc des boutons et les liens seraient difficiles à lire. Choisissez une couleur plus foncée.`;
+  return e;
+}
+const themeIssue = computed(() => themeIssues(th.value));
+const isDefaultTheme = computed(() => th.value.primary === d.value.theme_defaults.primary && th.value.bg === d.value.theme_defaults.bg);
+function resetTheme() { v.theme[tab.value] = { ...d.value.theme_defaults }; }
 const previewStyle = (b) => { const c = color(b); return b.style === 'outline' ? { color: c, border: '2px solid ' + c, background: '#fff' } : { background: c, color: onColor(c) }; };
 
 function snapshot() {
@@ -126,6 +187,7 @@ function fill(x) {
   v.texts = Object.fromEntries(x.texts.map((t) => [t.key, t.value || '']));
   v.banner = { ...x.banner, apps: [...x.banner.apps], until: x.banner.until ? x.banner.until.slice(0, 16) : '' };
   v.contacts = { phone: x.contacts.phone || '', whatsapp: x.contacts.whatsapp || '', email: x.contacts.email || '' };
+  v.theme = Object.fromEntries(Object.keys(x.apps).map((a) => [a, { primary: x.theme[a]?.primary || x.theme_defaults.primary, bg: x.theme[a]?.bg || x.theme_defaults.bg }]));
 }
 function reset() { fill(d.value); errors.value = {}; }
 const changes = computed(() => {
@@ -141,6 +203,11 @@ const changes = computed(() => {
   d.value.texts.forEach((t) => v.texts[t.key] !== o.texts[t.key] && out.push(`Texte « ${t.where} » (${app(t.app)}) : « ${v.texts[t.key] || t.default} »`));
   if (JSON.stringify(v.banner) !== JSON.stringify(o.banner)) out.push(v.banner.enabled ? `Bandeau : « ${v.banner.text} »` : 'Bandeau : masqué');
   if (JSON.stringify(v.contacts) !== JSON.stringify(o.contacts)) out.push('Contacts de l’assistance modifiés');
+  Object.keys(d.value.apps).forEach((a) => {
+    const n = v.theme[a], p = o.theme[a];
+    if (n.primary !== p.primary) out.push(`Couleur principale (${app(a)}) : ${n.primary}`);
+    if (n.bg !== p.bg) out.push(`Fond des écrans (${app(a)}) : ${n.bg}`);
+  });
   return out;
 });
 async function load() {
@@ -154,6 +221,7 @@ async function save() {
     texts: Object.fromEntries(Object.entries(v.texts).map(([k, t]) => [k, t.trim() || null])),
     banner: { ...v.banner, text: v.banner.text || null, until: v.banner.until ? new Date(v.banner.until).toISOString() : null },
     contacts: { phone: v.contacts.phone || null, whatsapp: v.contacts.whatsapp || null, email: v.contacts.email || null },
+    theme: Object.fromEntries(Object.entries(v.theme).map(([a, t]) => [a, { primary: t.primary, bg: t.bg }])),
     version: d.value.version, confirm_sensitive: true,
   };
   try { await run(() => put('/platform/settings/apps', body), { success: 'Applications mises à jour.', reload: load }); await load(); } catch {} finally { confirmSave.value = false; }
@@ -170,4 +238,18 @@ onMounted(load);
 .pv { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 18px; border-radius: 999px; font-weight: 800; max-width: 100%; }
 input[type='color'] { width: 34px; height: 28px; padding: 0; border: 1px solid var(--border); border-radius: 6px; background: #fff; }
 @media (max-width: 720px) { .btn-cfg { grid-template-columns: 1fr; } }
+.swatch.light { box-shadow: 0 0 0 1px #9aa0ae; }
+.swatch.light[aria-checked='true'] { box-shadow: 0 0 0 3px var(--primary); }
+.theme-grid { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 20px; align-items: start; }
+.phone { border: 8px solid #191B26; border-radius: 26px; overflow: hidden; min-height: 380px; font-size: 13px; }
+.ph-bar { display: flex; justify-content: space-between; align-items: center; background: #fff; color: #191B26; font-weight: 700; padding: 12px 14px; border-bottom: 1px solid #E1E4EC; }
+.ph-dot { width: 12px; height: 12px; border-radius: 50%; }
+.ph-body { display: flex; flex-direction: column; gap: 10px; padding: 14px; }
+.ph-card { display: flex; flex-direction: column; gap: 8px; background: #fff; border: 1px solid #E1E4EC; border-radius: 12px; padding: 10px; }
+.ph-chip { align-self: flex-start; border-radius: 999px; padding: 2px 10px; font-size: 11px; font-weight: 700; }
+.ph-input { border: 2px solid; border-radius: 8px; padding: 6px 8px; font-size: 12px; color: #626777; background: #fff; }
+.ph-switch { display: inline-flex; justify-content: flex-end; width: 30px; height: 18px; border-radius: 9px; padding: 2px; box-sizing: border-box; }
+.ph-switch i { width: 14px; height: 14px; border-radius: 50%; background: #fff; }
+.ph-btn { display: flex; justify-content: center; align-items: center; min-height: 40px; border-radius: 999px; font-weight: 800; }
+@media (max-width: 720px) { .theme-grid { grid-template-columns: 1fr; } }
 </style>

@@ -5,6 +5,7 @@ import 'package:donigo_pro/core/app_config.dart';
 import 'package:donigo_pro/core/ui.dart';
 import 'package:donigo_pro/core/session.dart';
 import 'package:donigo_pro/core/session_store.dart';
+import 'package:donigo_pro/core/theme.dart';
 import 'package:donigo_pro/router.dart';
 import 'package:donigo_pro/screens/home_map.dart';
 import 'package:donigo_pro/screens/requests.dart';
@@ -224,5 +225,66 @@ void main() {
     expect(find.text('Appeler'), findsOneWidget);
     expect(find.text('WhatsApp'), findsOneWidget);
     expect(find.text('E-mail'), findsNothing);
+  });
+
+  testWidgets('thème : couleur principale et fond appliqués sans redémarrer, retour à l’origine', (t) async {
+    t.view.physicalSize = const Size(1080, 2340);
+    t.view.devicePixelRatio = 2.75;
+    addTearDown(t.view.reset);
+    FlutterSecureStorage.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({});
+    final s = Session(api, storage: SessionStore('cfg3'));
+    s.stage = Stage.personal;
+    features = {};
+    await t.runAsync(() => AppConfig.instance.start(api));
+    final router = GoRouter(
+      routes: [GoRoute(path: '/', builder: (c, st) => const SenderHomeScreen())],
+    );
+    await t.pumpWidget(
+      SessionScope(
+        session: s,
+        child: AppConfigScope(
+          child: Builder(
+            builder: (c) => MaterialApp.router(theme: buildTheme(), routerConfig: router),
+          ),
+        ),
+      ),
+    );
+    for (var i = 0; i < 6; i++) {
+      await t.pump(const Duration(milliseconds: 50));
+    }
+    Color sendBg() => t.widget<FilledButton>(find.ancestor(of: find.text('Envoyer un colis'), matching: find.byType(FilledButton))).style!.backgroundColor!.resolve({})!;
+    expect(sendBg(), C.defaultPrimary);
+    extra = {
+      'theme': {'primary': '#00695C', 'bg': '#FFFFFF'},
+    };
+    await t.runAsync(() => AppConfig.instance.refresh());
+    await t.pump();
+    expect(C.primary, const Color(0xFF00695C));
+    expect(C.bg, const Color(0xFFFFFFFF));
+    expect(C.primarySoft, isNot(C.defaultPrimarySoft));
+    expect(sendBg(), const Color(0xFF00695C)); // écran déjà ouvert redessiné
+    for (var i = 0; i < 5; i++) {
+      await t.pump(const Duration(milliseconds: 100)); // transition du thème
+    }
+    final ctx = t.element(find.text('Envoyer un colis'));
+    expect(Theme.of(ctx).colorScheme.primary, const Color(0xFF00695C));
+    // couleur d'un bouton réglée : prioritaire sur le thème
+    extra = {
+      'theme': {'primary': '#00695C', 'bg': null},
+      'buttons': {
+        'home_send': {'visible': true, 'label': null, 'color': '#B42336', 'on_color': '#FFFFFF'},
+      },
+    };
+    await t.runAsync(() => AppConfig.instance.refresh());
+    await t.pump();
+    expect(sendBg(), const Color(0xFFB42336));
+    expect(C.bg, C.defaultBg);
+    // couleurs d'origine
+    extra = {};
+    await t.runAsync(() => AppConfig.instance.refresh());
+    await t.pump();
+    expect(sendBg(), C.defaultPrimary);
+    expect(C.primarySoft, C.defaultPrimarySoft);
   });
 }

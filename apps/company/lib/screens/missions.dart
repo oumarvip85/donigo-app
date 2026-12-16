@@ -51,7 +51,7 @@ class _MissionsScreenState extends State<MissionsScreen> {
               textInputAction: TextInputAction.search,
               decoration: InputDecoration(
                 hintText: 'Référence, expéditeur ou destinataire',
-                prefixIcon: const Icon(Icons.search, color: C.primary),
+                prefixIcon: Icon(Icons.search, color: C.primary),
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(14),
                   borderSide: const BorderSide(color: C.border),

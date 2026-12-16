@@ -1,5 +1,7 @@
 import 'package:donigo_livreur/core/app_config.dart';
+import 'package:donigo_livreur/core/theme.dart';
 import 'package:donigo_livreur/core/ui.dart';
+import 'package:donigo_livreur/screens/navigate.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -67,5 +69,30 @@ void main() {
     await t.tap(find.byKey(const Key('app-banner-close')));
     await t.pump();
     expect(find.byKey(const Key('app-banner')), findsNothing);
+  });
+
+  testWidgets('thème : couleur principale appliquée aux boutons, origine rétablie', (t) async {
+    AppConfig.instance.apply({
+      'features': {},
+      'theme': {'primary': '#2458A6', 'bg': '#FFFFFF'},
+    });
+    expect(C.primary, const Color(0xFF2458A6));
+    expect(C.bg, const Color(0xFFFFFFFF));
+    await t.pumpWidget(
+      AppConfigScope(
+        child: MaterialApp(
+          theme: buildTheme(),
+          home: Scaffold(
+            body: Btn('Suivre l’itinéraire', cfg: 'mission_route', kind: K.o, onPressed: () {}),
+          ),
+        ),
+      ),
+    );
+    final rich = t.widget<RichText>(find.descendant(of: find.byType(Btn), matching: find.byType(RichText)).first);
+    expect(rich.text.style?.color, const Color(0xFF2458A6)); // bouton secondaire : texte couleur principale
+    expect(navGreenDark, isNot(const Color(0xFF35102E)));
+    AppConfig.instance.reset();
+    expect(C.primary, C.defaultPrimary);
+    expect(navGreenDark, const Color(0xFF35102E));
   });
 }

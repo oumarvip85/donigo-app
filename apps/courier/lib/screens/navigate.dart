@@ -168,7 +168,7 @@ class _NavigateScreenState extends State<NavigateScreen> {
       body: Stack(
         children: [
           if (c == null)
-            const ColoredBox(
+            ColoredBox(
               color: Color(0xFFF1F3F4),
               child: Center(child: CircularProgressIndicator(color: navGreen)),
             )
@@ -242,7 +242,7 @@ class _NavigateScreenState extends State<NavigateScreen> {
                         child: Transform.rotate(
                           key: const Key('nav-chevron'),
                           angle: heading * 3.1415926 / 180,
-                          child: const Stack(
+                          child: Stack(
                             alignment: Alignment.center,
                             children: [
                               Icon(Icons.navigation, color: Colors.white, size: 50),
@@ -435,7 +435,7 @@ class _NavigateScreenState extends State<NavigateScreen> {
                       Text(
                         fmtMinutes(rem.$2),
                         key: const Key('nav-eta-time'),
-                        style: const TextStyle(color: navGreenText, fontSize: 24, fontWeight: FontWeight.w800, height: 1.1),
+                        style: TextStyle(color: navGreenText, fontSize: 24, fontWeight: FontWeight.w800, height: 1.1),
                       ),
                       Text('${fmtMeters(rem.$1)} · ${arrival!.hour.toString().padLeft(2, '0')}:${arrival.minute.toString().padLeft(2, '0')}', style: const TextStyle(color: C.muted, fontSize: 14)),
                     ],
@@ -443,7 +443,7 @@ class _NavigateScreenState extends State<NavigateScreen> {
           ),
           IconButton(
             tooltip: 'Vue d’ensemble',
-            icon: const Icon(Icons.alt_route, color: navBlue),
+            icon: Icon(Icons.alt_route, color: navBlue),
             onPressed: _overview,
           ),
         ],
@@ -509,8 +509,12 @@ class _NavigateScreenState extends State<NavigateScreen> {
 
 /// Couleurs du guidage (lisibilité « GPS » : bandeau vert, tracé bleu), indépendantes de la teinte de marque.
 // couleurs de guidage DoniGo, identiques au suivi côté client : bandeau prune, tracé prune sur liseré blanc
-const navGreen = C.primary, navGreenDark = Color(0xFF35102E), navGreenText = C.primary;
-const navBlue = C.primary, navBlueDark = Colors.white;
+Color get navGreen => C.primary;
+Color get navGreenText => C.primary;
+Color get navBlue => C.primary;
+// bandeau foncé : couleur principale assombrie (#35102E pour la prune d'origine)
+Color get navGreenDark => C.primary == C.defaultPrimary ? const Color(0xFF35102E) : Color.lerp(C.primary, Colors.black, .28)!;
+const navBlueDark = Colors.white;
 
 String fmtMinutes(double s) {
   final m = (s / 60).ceil().clamp(1, 100000);

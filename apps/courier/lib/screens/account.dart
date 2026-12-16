@@ -137,7 +137,7 @@ class AccountScreen extends StatelessWidget {
                       ),
                       child: Text(
                         initials('${me['name'] ?? ''}'),
-                        style: const TextStyle(color: C.primary, fontSize: 22, fontWeight: FontWeight.w800),
+                        style: TextStyle(color: C.primary, fontSize: 22, fontWeight: FontWeight.w800),
                       ),
                     ),
                     const SizedBox(width: 14),
@@ -428,7 +428,7 @@ class NotificationsScreen extends StatelessWidget {
                           width: 38,
                           height: 38,
                           decoration: BoxDecoration(color: n['read_at'] == null ? C.surface : C.primarySoft, borderRadius: BorderRadius.circular(10)),
-                          child: const Icon(Icons.notifications_outlined, color: C.primary, size: 20),
+                          child: Icon(Icons.notifications_outlined, color: C.primary, size: 20),
                         ),
                         const SizedBox(width: 12),
                         Expanded(
@@ -447,7 +447,7 @@ class NotificationsScreen extends StatelessWidget {
                             width: 8,
                             height: 8,
                             margin: const EdgeInsets.only(top: 6),
-                            decoration: const BoxDecoration(color: C.primary, shape: BoxShape.circle),
+                            decoration: BoxDecoration(color: C.primary, shape: BoxShape.circle),
                           ),
                       ],
                     ),

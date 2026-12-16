@@ -422,7 +422,7 @@ class _GuidanceScreenState extends State<GuidanceScreen> with WidgetsBindingObse
                             eta,
                             key: const Key('nav-eta'),
                             maxLines: 1,
-                            style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 22, height: 1.1, color: C.primary),
+                            style: TextStyle(fontWeight: FontWeight.w900, fontSize: 22, height: 1.1, color: C.primary),
                           )
                         else
                           Text(

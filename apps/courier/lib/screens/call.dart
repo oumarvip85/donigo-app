@@ -165,7 +165,7 @@ class _IncomingOfferScreenState extends State<IncomingOfferScreen> with SingleTi
       child: Scaffold(
         body: Container(
           width: double.infinity,
-          decoration: const BoxDecoration(
+          decoration: BoxDecoration(
             gradient: LinearGradient(colors: [C.plum, C.heroEnd, C.primary], begin: Alignment.bottomCenter, end: Alignment.topCenter),
           ),
           child: SafeArea(
@@ -371,7 +371,7 @@ class _IncomingOfferScreenState extends State<IncomingOfferScreen> with SingleTi
             width: 84,
             height: 84,
             decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
-            child: const Icon(Icons.delivery_dining, color: C.primary, size: 46),
+            child: Icon(Icons.delivery_dining, color: C.primary, size: 46),
           ),
         ],
       ),

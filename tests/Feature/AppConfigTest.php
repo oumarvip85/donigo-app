@@ -155,4 +155,33 @@ class AppConfigTest extends TenantTestCase
         $this->getJson('/api/v1/app-config/expediteur')->assertJsonPath('data.buttons.home_send.label', 'Expédier')->assertJsonPath('data.buttons.home_group.color', null)
             ->assertJsonPath('data.banner', null)->assertJsonPath('data.contacts.phone', '+2250700000000');
     }
+
+    /** Phase 3 : thème par application, contraste vérifié, retour aux couleurs d'origine. */
+    public function test_theme_per_app_with_contrast_and_reset(): void
+    {
+        $this->settings();
+        $d = $this->as($this->owner)->getJson('/api/v1/platform/apps-config')->json('data');
+        $this->assertSame('#4A1640', $d['theme_defaults']['primary']);
+        $this->assertCount(5, $d['bg_palette']);
+        $this->getJson('/api/v1/app-config/livreur')->assertJsonPath('data.theme', ['primary' => null, 'bg' => null]);
+
+        // illisible : couleur trop claire, fond trop foncé, application inconnue
+        $e = $this->putApps(['theme' => ['expediteur' => ['primary' => '#FFD600', 'bg' => '#FFFFFF'], 'livreur' => ['primary' => '#4A1640', 'bg' => '#9AA0AE']]], 422)->json('error.fields');
+        $this->assertStringContainsString('Couleur principale trop claire', $e['theme.expediteur.primary'][0]);
+        $this->assertStringContainsString('Fond trop foncé', $e['theme.livreur.bg'][0]);
+        $this->assertArrayNotHasKey('theme.livreur.primary', $e);
+        $this->putApps(['theme' => ['xx' => ['primary' => '#2458A6']]], 422)->assertJsonPath('error.code', 'unknown_app');
+
+        // thème valide : chaque application garde le sien, les autres parties sont conservées
+        $this->putApps(['contacts' => ['phone' => '+2250700000009']]);
+        $this->putApps(['theme' => ['livreur' => ['primary' => '#00695c', 'bg' => '#FFFFFF'], 'expediteur' => ['primary' => '#4A1640', 'bg' => '#F5F6FA']]]);
+        $this->getJson('/api/v1/app-config/livreur')->assertJsonPath('data.theme', ['primary' => '#00695C', 'bg' => '#FFFFFF'])->assertJsonPath('data.contacts.phone', '+2250700000009');
+        $this->getJson('/api/v1/app-config/expediteur')->assertJsonPath('data.theme', ['primary' => null, 'bg' => null]); // valeurs d'origine non stockées
+        $this->getJson('/api/v1/app-config/entreprise')->assertJsonPath('data.theme.primary', null);
+        $this->as($this->owner)->getJson('/api/v1/platform/apps-config')->assertJsonPath('data.theme.livreur.primary', '#00695C');
+
+        // « Couleurs d'origine »
+        $this->putApps(['theme' => ['livreur' => ['primary' => null, 'bg' => null]]]);
+        $this->getJson('/api/v1/app-config/livreur')->assertJsonPath('data.theme', ['primary' => null, 'bg' => null]);
+    }
 }

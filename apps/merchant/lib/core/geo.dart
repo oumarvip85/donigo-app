@@ -1018,7 +1018,7 @@ class _PlacePickerState extends State<PlacePicker> {
       shrinkWrap: true,
       children: [
         ListTile(
-          leading: locating ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.my_location, color: C.primary),
+          leading: locating ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2)) : Icon(Icons.my_location, color: C.primary),
           title: const Text('Utiliser ma position actuelle'),
           onTap: locating ? null : myPosition,
         ),

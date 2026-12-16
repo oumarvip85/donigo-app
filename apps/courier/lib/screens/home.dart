@@ -284,7 +284,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       decoration: BoxDecoration(color: C.primarySoft, borderRadius: BorderRadius.circular(20)),
                       child: Text(
                         '${offers.length}',
-                        style: const TextStyle(color: C.primaryDark, fontWeight: FontWeight.w800),
+                        style: TextStyle(color: C.primaryDark, fontWeight: FontWeight.w800),
                       ),
                     ),
                   ],
@@ -408,7 +408,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 width: 44,
                 height: 44,
                 decoration: BoxDecoration(color: C.primarySoft, borderRadius: BorderRadius.circular(12)),
-                child: const Icon(Icons.route, color: C.primary),
+                child: Icon(Icons.route, color: C.primary),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -424,11 +424,11 @@ class _HomeScreenState extends State<HomeScreen> {
                   ],
                 ),
               ),
-              const Text(
+              Text(
                 'Ouvrir',
                 style: TextStyle(color: C.primary, fontWeight: FontWeight.w800),
               ),
-              const Icon(Icons.chevron_right, color: C.primary),
+              Icon(Icons.chevron_right, color: C.primary),
             ],
           ),
         ),
@@ -480,9 +480,9 @@ class _HomeScreenState extends State<HomeScreen> {
     return out;
   }
 
-  Widget _chip(String t, {IconData? icon, Color bg = C.bg, Color fg = C.text}) => Container(
+  Widget _chip(String t, {IconData? icon, Color? bg, Color fg = C.text}) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-    decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(20)),
+    decoration: BoxDecoration(color: bg ?? C.bg, borderRadius: BorderRadius.circular(20)),
     child: Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -550,7 +550,7 @@ class _HomeScreenState extends State<HomeScreen> {
               children: [
                 Text(
                   Fmt.xof(o['price_xof']),
-                  style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: C.primaryDark),
+                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: C.primaryDark),
                 ),
                 const SizedBox(height: 2),
                 Text('Vous recevez', style: const TextStyle(color: C.muted, fontSize: 11)),

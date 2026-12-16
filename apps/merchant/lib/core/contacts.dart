@@ -58,7 +58,7 @@ class ContactButton extends StatelessWidget {
     if (!contactsAvailable) return const SizedBox.shrink();
     return IconButton(
       tooltip: 'Choisir dans le répertoire',
-      icon: const Icon(Icons.contacts_outlined, color: C.primary),
+      icon: Icon(Icons.contacts_outlined, color: C.primary),
       onPressed: () async {
         final r = await pickContactPhone(context);
         if (r != null) onPicked(r.name, r.phone);

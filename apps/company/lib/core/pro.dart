@@ -18,7 +18,7 @@ class HeroBanner extends StatelessWidget {
     margin: margin,
     clipBehavior: Clip.antiAlias,
     decoration: BoxDecoration(
-      gradient: const LinearGradient(colors: [C.plum, C.heroEnd, C.primary], begin: Alignment.bottomLeft, end: Alignment.topRight),
+      gradient: LinearGradient(colors: [C.plum, C.heroEnd, C.primary], begin: Alignment.bottomLeft, end: Alignment.topRight),
       borderRadius: BorderRadius.circular(20),
       boxShadow: [BoxShadow(color: C.primary.withValues(alpha: .28), blurRadius: 18, offset: const Offset(0, 8))],
     ),
@@ -309,7 +309,7 @@ class Timeline extends StatelessWidget {
                         child: Container(
                           width: 9,
                           height: 9,
-                          decoration: const BoxDecoration(color: C.primary, shape: BoxShape.circle),
+                          decoration: BoxDecoration(color: C.primary, shape: BoxShape.circle),
                         ),
                       )
                     else
@@ -519,7 +519,7 @@ class Avatar extends StatelessWidget {
           decoration: BoxDecoration(
             shape: BoxShape.circle,
             color: onPink ? Colors.white : null,
-            gradient: onPink ? null : const LinearGradient(colors: [C.heroEnd, C.primary], begin: Alignment.bottomLeft, end: Alignment.topRight),
+            gradient: onPink ? null : LinearGradient(colors: [C.heroEnd, C.primary], begin: Alignment.bottomLeft, end: Alignment.topRight),
           ),
           child: Text(
             initials(name),

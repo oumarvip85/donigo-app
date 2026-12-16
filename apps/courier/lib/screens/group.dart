@@ -21,7 +21,7 @@ Future<XFile?> cameraPhoto(BuildContext context, String title, String text) asyn
   final go = await showDialog<bool>(
     context: context,
     builder: (d) => AlertDialog(
-      icon: const Icon(Icons.photo_camera_outlined, color: C.primary, size: 32),
+      icon: Icon(Icons.photo_camera_outlined, color: C.primary, size: 32),
       title: Text(title),
       content: Text(text),
       actions: [
@@ -191,7 +191,7 @@ class _CourierGroupScreenState extends State<CourierGroupScreen> {
       return Scaffold(
         appBar: AppBar(title: const Text('Envoi groupé')),
         body: Center(
-          child: error != null ? Btn('Réessayer', full: false, onPressed: load) : const CircularProgressIndicator(color: C.primary),
+          child: error != null ? Btn('Réessayer', full: false, onPressed: load) : CircularProgressIndicator(color: C.primary),
         ),
       );
     }
@@ -296,7 +296,7 @@ class _CourierGroupScreenState extends State<CourierGroupScreen> {
                     ? const Icon(Icons.check, size: 16, color: C.success)
                     : Text(
                         '${i + 1}',
-                        style: const TextStyle(color: C.primary, fontWeight: FontWeight.w800),
+                        style: TextStyle(color: C.primary, fontWeight: FontWeight.w800),
                       ),
               ),
               const SizedBox(width: 10),

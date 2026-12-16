@@ -466,7 +466,7 @@ class _LiveTrackingScreenState extends State<LiveTrackingScreen> with TickerProv
                       padding: const EdgeInsets.all(24),
                       child: Text('$error', textAlign: TextAlign.center),
                     )
-                  : const CircularProgressIndicator(color: C.primary),
+                  : CircularProgressIndicator(color: C.primary),
             )
           : Stack(
               fit: StackFit.expand, // carte plein écran (sinon la pile prend la hauteur de la barre du haut)
@@ -730,7 +730,7 @@ class _LiveTrackingScreenState extends State<LiveTrackingScreen> with TickerProv
                     Container(
                       width: 56,
                       height: 56,
-                      decoration: const BoxDecoration(color: C.bg, shape: BoxShape.circle),
+                      decoration: BoxDecoration(color: C.bg, shape: BoxShape.circle),
                       padding: const EdgeInsets.all(6),
                       child: Image.asset('assets/maps/moto_top_3d.png', filterQuality: FilterQuality.medium),
                     ),
@@ -812,7 +812,9 @@ String _vehicle(String v) => switch (v.toLowerCase()) {
 };
 
 /// Couleurs de suivi aux couleurs DoniGo : tracé prune sur liseré blanc (lisible sur les routes), appel prune.
-const routeColor = C.primary, routeEdge = Colors.white, callColor = C.primary;
+Color get routeColor => C.primary;
+Color get callColor => C.primary;
+const routeEdge = Colors.white;
 
 /// Fond uni (le thème peint un dégradé prune par défaut sur les boutons pleins).
 Widget _plainBg(BuildContext _, Set<WidgetState> _, Widget? child) => child ?? const SizedBox.shrink();

@@ -3,12 +3,12 @@ import 'package:material_ui/material_ui.dart';
 /// Jetons de la charte (spécification §couleurs). Magenta réservé aux actions et états actifs.
 class C {
   // couleur principale : prune DoniGo #4A1640 (remplace le magenta ; aplats, plus de dégradés roses)
-  static const primary = Color(0xFF4A1640);
-  static const primaryDark = Color(0xFF4A1640);
-  static const primarySoft = Color(0xFFF1EBF0); // teinte claire neutre (remplace le rose pâle)
-  static const plum = Color(0xFF4A1640);
-  static const heroEnd = Color(0xFF4A1640);
-  static const bg = Color(0xFFF5F6FA);
+  static Color primary = const Color(0xFF4A1640);
+  static Color primaryDark = const Color(0xFF4A1640);
+  static Color primarySoft = const Color(0xFFF1EBF0); // teinte claire neutre (remplace le rose pâle)
+  static Color plum = const Color(0xFF4A1640);
+  static Color heroEnd = const Color(0xFF4A1640);
+  static Color bg = const Color(0xFFF5F6FA);
   static const surface = Color(0xFFFFFFFF);
   static const text = Color(0xFF191B26);
   static const muted = Color(0xFF626777);
@@ -23,18 +23,33 @@ class C {
   static const info = Color(0xFF2458A6);
   static const infoSoft = Color(0xFFEAF1FF);
   static const switchOff = Color(0xFFB8BDCA);
+  // Couleurs d'origine (thème réglable depuis le tableau de bord : couleur principale et fond des écrans)
+  static const defaultPrimary = Color(0xFF4A1640);
+  static const defaultPrimarySoft = Color(0xFFF1EBF0);
+  static const defaultBg = Color(0xFFF5F6FA);
+
+  /// Applique le thème réglé (null = couleur d'origine). La teinte claire suit la couleur principale.
+  static bool applyTheme({Color? primary, Color? bg}) {
+    final p = primary ?? defaultPrimary, b = bg ?? defaultBg;
+    if (p == C.primary && b == C.bg) return false;
+    C.primary = C.primaryDark = C.plum = C.heroEnd = p;
+    C.primarySoft = p == defaultPrimary ? defaultPrimarySoft : Color.lerp(Colors.white, p, .09)!;
+    C.bg = b;
+    return true;
+  }
+
   // Séries de graphiques (palette validée en phase D)
   static const series = [Color(0xFF4A1640), Color(0xFFB86E00), Color(0xFF2458A6), Color(0xFF8A8F9C)];
 }
 
 /// Fond des boutons principaux : prune DoniGo uni (#4A1640).
-const brandGradient = LinearGradient(colors: [C.primary, C.primary]);
+LinearGradient get brandGradient => LinearGradient(colors: [C.primary, C.primary]);
 
 /// Fond prune d'un bouton principal (découpé à la forme du bouton) ; désactivé, fond gris habituel.
 Widget gradientBackground(BuildContext context, Set<WidgetState> states, Widget? child) => states.contains(WidgetState.disabled)
     ? (child ?? const SizedBox.shrink())
     : DecoratedBox(
-        decoration: const BoxDecoration(gradient: brandGradient),
+        decoration: BoxDecoration(gradient: brandGradient),
         child: child,
       );
 

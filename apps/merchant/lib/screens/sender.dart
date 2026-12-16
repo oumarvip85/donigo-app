@@ -88,7 +88,7 @@ class SenderNav extends StatelessWidget {
                             duration: const Duration(milliseconds: 200),
                             height: 3,
                             width: i == index ? 36 : 0,
-                            decoration: const BoxDecoration(
+                            decoration: BoxDecoration(
                               color: C.primary,
                               borderRadius: BorderRadius.vertical(bottom: Radius.circular(3)),
                             ),
@@ -206,7 +206,7 @@ class _AuthImageState extends State<AuthImage> {
         child: failed
             ? const Text('Image indisponible', style: TextStyle(color: C.muted))
             : bytes == null
-            ? const CircularProgressIndicator(color: C.primary)
+            ? CircularProgressIndicator(color: C.primary)
             : GestureDetector(
                 onTap: () => showDialog(
                   context: context,
@@ -881,7 +881,7 @@ class ClaimScreen extends StatelessWidget {
                 padding: const EdgeInsets.all(16),
                 margin: const EdgeInsets.only(bottom: 12),
                 decoration: BoxDecoration(
-                  gradient: const LinearGradient(colors: [C.plum, C.heroEnd]),
+                  gradient: LinearGradient(colors: [C.plum, C.heroEnd]),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Row(
@@ -927,7 +927,7 @@ class ClaimScreen extends StatelessWidget {
                 ListTile(
                   dense: true,
                   contentPadding: EdgeInsets.zero,
-                  leading: const Icon(Icons.circle, size: 10, color: C.primary),
+                  leading: Icon(Icons.circle, size: 10, color: C.primary),
                   title: Text(ev[e['type']] ?? '${e['type']}'),
                   subtitle: Text([Fmt.dt(e['at']), if (e['body'] != null && '${e['body']}'.isNotEmpty) '${e['body']}'].join('\n')),
                 ),
@@ -970,7 +970,7 @@ class AddressesScreen extends StatelessWidget {
                 onTap: pick ? () => context.pop(a as Map) : null,
                 child: Row(
                   children: [
-                    const Icon(Icons.place_outlined, color: C.primary),
+                    Icon(Icons.place_outlined, color: C.primary),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Column(
@@ -1190,7 +1190,7 @@ class _RecipientsScreenState extends State<RecipientsScreen> {
                           backgroundColor: C.primarySoft,
                           child: Text(
                             '${x['first_name']}'.characters.first.toUpperCase(),
-                            style: const TextStyle(color: C.plum, fontWeight: FontWeight.w700),
+                            style: TextStyle(color: C.plum, fontWeight: FontWeight.w700),
                           ),
                         ),
                         const SizedBox(width: 10),
@@ -1441,7 +1441,7 @@ class _SenderNotificationsScreenState extends State<SenderNotificationsScreen> {
                           if (n['read_at'] == null)
                             Semantics(
                               label: 'Non lue',
-                              child: const CircleAvatar(radius: 5, backgroundColor: C.primary),
+                              child: CircleAvatar(radius: 5, backgroundColor: C.primary),
                             ),
                           PopupMenuButton<String>(
                             tooltip: 'Actions',
@@ -1494,7 +1494,7 @@ class SenderAccountScreen extends StatelessWidget {
                   backgroundColor: C.primarySoft,
                   child: Text(
                     '${d['first_name'] ?? d['name'] ?? '?'}'.characters.first.toUpperCase(),
-                    style: const TextStyle(color: C.plum, fontSize: 22, fontWeight: FontWeight.w700),
+                    style: TextStyle(color: C.plum, fontSize: 22, fontWeight: FontWeight.w700),
                   ),
                 ),
                 const SizedBox(width: 12),

@@ -26,7 +26,7 @@ class HomeScreen extends StatelessWidget {
               width: 36,
               height: 36,
               decoration: BoxDecoration(
-                gradient: const LinearGradient(colors: [C.plum, C.heroEnd]),
+                gradient: LinearGradient(colors: [C.plum, C.heroEnd]),
                 borderRadius: BorderRadius.circular(10),
               ),
               child: const Icon(Icons.apartment, color: Colors.white, size: 20),
@@ -111,7 +111,7 @@ class HomeScreen extends StatelessWidget {
                           width: 48,
                           height: 48,
                           decoration: BoxDecoration(color: C.primarySoft, borderRadius: BorderRadius.circular(14)),
-                          child: const Icon(Icons.map_outlined, color: C.primary, size: 26),
+                          child: Icon(Icons.map_outlined, color: C.primary, size: 26),
                         ),
                         const SizedBox(width: 12),
                         const Expanded(

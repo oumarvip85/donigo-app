@@ -164,7 +164,7 @@ class _SelectCompanyScreenState extends State<SelectCompanyScreen> {
                   },
             child: Row(
               children: [
-                const Icon(Icons.apartment, color: C.primary),
+                Icon(Icons.apartment, color: C.primary),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(

@@ -224,7 +224,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
             children: [
               TextSpan(
                 text: 'Se connecter',
-                style: const TextStyle(color: C.primaryDark, fontWeight: FontWeight.w600),
+                style: TextStyle(color: C.primaryDark, fontWeight: FontWeight.w600),
                 recognizer: TapGestureRecognizer()..onTap = () => context.go('/connexion'),
               ),
             ],

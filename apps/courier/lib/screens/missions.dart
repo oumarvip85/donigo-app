@@ -71,7 +71,7 @@ class _MissionsScreenState extends State<MissionsScreen> {
             padding: const EdgeInsets.only(top: 8),
             child: Text(
               'Envoi groupé ${m['group']['reference']} · colis ${m['group']['position']}/${m['group']['count']}',
-              style: const TextStyle(color: C.primary, fontWeight: FontWeight.w700, fontSize: 13),
+              style: TextStyle(color: C.primary, fontWeight: FontWeight.w700, fontSize: 13),
             ),
           ),
         const Divider(height: 20),
@@ -474,7 +474,7 @@ class _MissionScreenState extends State<MissionScreen> {
     final go = await showDialog<bool>(
       context: context,
       builder: (d) => AlertDialog(
-        icon: const Icon(Icons.photo_camera_outlined, color: C.primary, size: 32),
+        icon: Icon(Icons.photo_camera_outlined, color: C.primary, size: 32),
         title: Text(title),
         content: Text(text),
         actions: [
@@ -686,7 +686,7 @@ class _MissionScreenState extends State<MissionScreen> {
                 },
                 child: Row(
                   children: [
-                    const Icon(Icons.layers_outlined, color: C.primary),
+                    Icon(Icons.layers_outlined, color: C.primary),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(

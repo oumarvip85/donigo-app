@@ -203,7 +203,7 @@ class _FleetMapScreenState extends State<FleetMapScreen> {
       body: Stack(
         children: [
           if (c == null)
-            const Center(child: CircularProgressIndicator(color: C.primary))
+            Center(child: CircularProgressIndicator(color: C.primary))
           else
             FlutterMap(
               mapController: map,

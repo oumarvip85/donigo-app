@@ -98,7 +98,7 @@ class _CouriersScreenState extends State<CouriersScreen> {
                   children: [
                     Row(
                       children: [
-                        const Icon(Icons.mark_email_unread_outlined, color: C.primary),
+                        Icon(Icons.mark_email_unread_outlined, color: C.primary),
                         const SizedBox(width: 12),
                         Expanded(
                           child: Column(
