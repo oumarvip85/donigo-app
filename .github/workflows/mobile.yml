@@ -90,7 +90,7 @@ jobs:
           echo "Push configuré pour $PKG."
       - run: flutter pub get
       - run: flutter analyze --no-fatal-infos
-      - name: APK (un fichier par processeur : arm64 = téléphones récents, arm 32 bits = anciens ; x86_64 émulateurs exclu)
+      - name: "APK (un fichier par processeur : arm64 récents, arm 32 bits anciens, sans x86_64)"
         env:
           MAPS_ANDROID_KEY: ${{ secrets.MAPS_ANDROID_KEY }}
         run: NATIVE_MAPS=$([ -n "$MAPS_ANDROID_KEY" ] && echo true || echo false); flutter build apk --release --split-per-abi --target-platform android-arm,android-arm64 --split-debug-info=build/symbols -P force-version-code-ignoring-abi=true --dart-define=NATIVE_MAPS=$NATIVE_MAPS --dart-define=API_BASE=$API_BASE $FB_DEFINES --dart-define=APP_VERSION=$((GITHUB_RUN_NUMBER + 100)) --build-number=$((GITHUB_RUN_NUMBER + 100))
