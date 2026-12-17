@@ -40,9 +40,9 @@ class AppConfig
      * Les boutons indispensables au parcours (valider, accepter, annuler) ne peuvent pas être masqués.
      */
     public const BUTTONS = [
-        'home_send' => ['expediteur', 'Envoyer un colis', 'Accueil, bouton principal', 'filled', true, '#4A1640'],
+        'home_send' => ['expediteur', 'Envoyer un colis', 'Accueil, bouton principal', 'outline', true, '#4A1640'],
         'home_group' => ['expediteur', 'Plusieurs colis', 'Accueil, à côté de « Envoyer un colis »', 'outline', true, '#4A1640'],
-        'home_station' => ['expediteur', 'Expédition à l’intérieur', 'Accueil, sous « Envoyer un colis »', 'filled', true, '#2458A6'],
+        'home_station' => ['expediteur', 'Expédition à l’intérieur', 'Accueil, sous « Envoyer un colis »', 'outline', true, '#4A1640'],
         'form_search' => ['expediteur', 'Chercher un livreur', 'Formulaire d’envoi, dernière étape (livraison immédiate)', 'filled', false, '#4A1640'],
         'form_book' => ['expediteur', 'Réserver un livreur', 'Formulaire d’envoi, dernière étape (livraison programmée)', 'filled', false, '#4A1640'],
         'search_cancel' => ['expediteur', 'Annuler la recherche', 'Écran de recherche d’un livreur', 'outline', false, '#4A1640'],

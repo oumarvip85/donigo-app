@@ -108,7 +108,7 @@ class AppConfigTest extends TenantTestCase
         $this->assertSame('Ce bouton est indispensable au parcours : il ne peut pas être masqué.', $e['buttons.offer_accept.visible'][0]);
         $this->assertSame('Maximum 60 caractères.', $e['texts.home_title'][0]);
         $this->assertSame('Texte du bandeau obligatoire pour l’afficher.', $e['banner.text'][0]);
-        $this->assertArrayNotHasKey('buttons.home_send.color', $e); // gris moyen : texte foncé lisible (4,8:1)
+        $this->assertArrayHasKey('buttons.home_send.color', $e); // bouton à fond blanc : gris moyen trop pâle sur blanc
         $e = $this->putApps(['buttons' => ['home_group' => ['color' => '#FFD600']]], 422)->json('error.fields');
         $this->assertStringContainsString('Couleur trop peu contrastée (1,4:1', $e['buttons.home_group.color'][0]);
         $this->putApps(['buttons' => ['xx' => ['visible' => true]]], 422)->assertJsonPath('error.code', 'unknown_button');
@@ -116,14 +116,14 @@ class AppConfigTest extends TenantTestCase
         // réglage valide : couleur claire avec texte foncé choisi automatiquement
         $this->putApps(['features' => ['station' => false]]);
         $this->putApps([
-            'buttons' => ['home_send' => ['label' => 'Expédier maintenant', 'color' => '#FFD600'], 'home_group' => ['visible' => false], 'offer_accept' => ['label' => 'Je prends', 'color' => '#00695C'], 'resend' => ['label' => 'Réexpédier', 'color' => '#4A1640']],
+            'buttons' => ['home_send' => ['label' => 'Expédier maintenant', 'color' => '#B42336'], 'home_group' => ['visible' => false], 'offer_accept' => ['label' => 'Je prends', 'color' => '#00695C'], 'resend' => ['label' => 'Réexpédier', 'color' => '#4A1640']],
             'texts' => ['home_title' => 'Livraison rapide à Abidjan', 'courier_home_title' => 'Courses autour de vous'],
             'banner' => ['enabled' => true, 'text' => 'Service réduit ce dimanche.', 'tone' => 'warning', 'apps' => ['expediteur', 'livreur'], 'until' => now()->addDays(2)->toIso8601String()],
             'contacts' => ['phone' => '+2250700000001', 'whatsapp' => '+2250700000002', 'email' => 'aide@donigo.ci'],
         ]);
         $this->getJson('/api/v1/app-config/expediteur')
             ->assertJsonPath('data.features.station', false) // parties non envoyées conservées
-            ->assertJsonPath('data.buttons.home_send.label', 'Expédier maintenant')->assertJsonPath('data.buttons.home_send.color', '#FFD600')->assertJsonPath('data.buttons.home_send.on_color', '#191B26')
+            ->assertJsonPath('data.buttons.home_send.label', 'Expédier maintenant')->assertJsonPath('data.buttons.home_send.color', '#B42336')->assertJsonPath('data.buttons.home_send.on_color', '#FFFFFF')
             ->assertJsonPath('data.buttons.home_group.visible', false)
             ->assertJsonPath('data.buttons.resend.label', null)->assertJsonPath('data.buttons.resend.color', null) // valeurs d'origine non stockées
             ->assertJsonPath('data.texts.home_title', 'Livraison rapide à Abidjan')->assertJsonPath('data.texts.home_subtitle', null)

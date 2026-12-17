@@ -167,7 +167,7 @@ void main() {
     // expédition à l'intérieur : bouton plein bleu, texte sur une ligne, même hauteur que « Envoyer un colis »
     final gare = find.byKey(const Key('envoi-gare'));
     expect(find.text('Expédition à l’intérieur'), findsOneWidget);
-    expect(t.getRect(gare).height, t.getRect(find.ancestor(of: find.text('Envoyer un colis'), matching: find.byType(FilledButton))).height);
+    expect(t.getRect(gare).height, t.getRect(find.ancestor(of: find.text('Envoyer un colis'), matching: find.byType(OutlinedButton))).height);
     expect(t.getRect(find.text('Expédition à l’intérieur')).height, lessThan(40));
     await t.tap(find.text('Marché de Treichville'));
     await t.pumpAndSettle();
@@ -211,7 +211,7 @@ void main() {
   testWidgets('service fermé : bouton inactif', (t) async {
     await pumpHome(t, open: false);
     expect(find.text('Service bientôt disponible'), findsOneWidget);
-    expect(t.widget<FilledButton>(find.ancestor(of: find.text('Envoyer un colis'), matching: find.byType(FilledButton))).onPressed, isNull);
+    expect(t.widget<OutlinedButton>(find.ancestor(of: find.text('Envoyer un colis'), matching: find.byType(OutlinedButton))).onPressed, isNull);
     expect(find.byKey(const Key('envoi-gare')), findsNothing);
   });
 

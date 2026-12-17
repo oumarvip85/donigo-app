@@ -164,9 +164,10 @@ class _SenderHomeScreenState extends State<SenderHomeScreen> {
     final group = AppConfig.on('group', context) && AppConfig.on('immediate', context) && AppConfig.shown('home_group', context); // envoi groupé : immédiat uniquement
     final station = AppConfig.on('station', context) && AppConfig.shown('home_station', context);
     // couleurs réglées depuis le tableau de bord (sinon couleurs d'origine)
-    final sendBg = AppConfig.color('home_send') ?? C.primary, sendFg = AppConfig.onColor('home_send') ?? Colors.white;
+    // boutons d'accueil : fond blanc, texte et contour épais de la couleur réglée (prune par défaut)
+    final sendFg = AppConfig.color('home_send') ?? C.primary;
     final groupFg = AppConfig.color('home_group') ?? C.primary;
-    final gareBg = AppConfig.color('home_station') ?? C.info, gareFg = AppConfig.onColor('home_station') ?? Colors.white;
+    final gareFg = AppConfig.color('home_station') ?? C.primary;
     return Container(
       padding: const EdgeInsets.fromLTRB(18, 16, 18, 14),
       decoration: const BoxDecoration(
@@ -196,9 +197,15 @@ class _SenderHomeScreenState extends State<SenderHomeScreen> {
                   flex: 3,
                   child: SizedBox(
                     height: 58,
-                    child: FilledButton(
+                    child: OutlinedButton(
                       onPressed: open ? () => context.push('/demandes/nouvelle') : null,
-                      style: FilledButton.styleFrom(backgroundColor: sendBg, foregroundColor: sendFg, shape: const StadiumBorder(), padding: const EdgeInsets.symmetric(horizontal: 14)),
+                      style: OutlinedButton.styleFrom(
+                        backgroundColor: Colors.white,
+                        foregroundColor: sendFg,
+                        side: BorderSide(color: sendFg, width: 2),
+                        shape: const StadiumBorder(),
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                      ),
                       child: FittedBox(
                         fit: BoxFit.scaleDown,
                         child: Text(AppConfig.label('home_send', 'Envoyer un colis', context), maxLines: 1, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
@@ -217,6 +224,7 @@ class _SenderHomeScreenState extends State<SenderHomeScreen> {
                       onPressed: () => context.push('/groupes/nouveau'),
                       style: OutlinedButton.styleFrom(
                         foregroundColor: groupFg,
+                        backgroundColor: Colors.white,
                         side: BorderSide(color: groupFg, width: 2),
                         shape: const StadiumBorder(),
                         padding: const EdgeInsets.symmetric(horizontal: 10),
@@ -241,7 +249,7 @@ class _SenderHomeScreenState extends State<SenderHomeScreen> {
             SizedBox(
               width: double.infinity,
               height: 58,
-              child: FilledButton.icon(
+              child: OutlinedButton.icon(
                 key: const Key('envoi-gare'),
                 onPressed: () => context.push('/demandes/nouvelle?type=gare'),
                 icon: const Icon(Icons.directions_bus, size: 24),
@@ -249,7 +257,12 @@ class _SenderHomeScreenState extends State<SenderHomeScreen> {
                   fit: BoxFit.scaleDown,
                   child: Text(AppConfig.label('home_station', 'Expédition à l’intérieur', context), maxLines: 1, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
                 ),
-                style: FilledButton.styleFrom(backgroundColor: gareBg, foregroundColor: gareFg, shape: const StadiumBorder()),
+                style: OutlinedButton.styleFrom(
+                  backgroundColor: Colors.white,
+                  foregroundColor: gareFg,
+                  side: BorderSide(color: gareFg, width: 2),
+                  shape: const StadiumBorder(),
+                ),
               ),
             ),
           ],

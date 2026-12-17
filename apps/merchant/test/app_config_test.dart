@@ -172,8 +172,9 @@ void main() {
     expect(find.text('Livraison express à Abidjan'), findsOneWidget);
     expect(find.byKey(const Key('envoi-groupe')), findsNothing);
     expect(find.byKey(const Key('envoi-gare')), findsOneWidget);
-    final btn = t.widget<FilledButton>(find.ancestor(of: find.text('Expédier maintenant'), matching: find.byType(FilledButton)));
-    expect(btn.style!.backgroundColor!.resolve({}), const Color(0xFF087D5D));
+    final btn = t.widget<OutlinedButton>(find.ancestor(of: find.text('Expédier maintenant'), matching: find.byType(OutlinedButton)));
+    expect(btn.style!.foregroundColor!.resolve({}), const Color(0xFF087D5D)); // fond blanc, texte et contour de la couleur réglée
+    expect(btn.style!.backgroundColor!.resolve({}), Colors.white);
     // bandeau : affiché puis fermé, reste fermé pour ce texte
     expect(find.text('Service réduit ce dimanche'), findsOneWidget);
     await t.tap(find.byKey(const Key('app-banner-close')));
@@ -261,7 +262,8 @@ void main() {
     for (var i = 0; i < 6; i++) {
       await t.pump(const Duration(milliseconds: 50));
     }
-    Color sendBg() => t.widget<FilledButton>(find.ancestor(of: find.text('Envoyer un colis'), matching: find.byType(FilledButton))).style!.backgroundColor!.resolve({})!;
+    // bouton d'accueil à fond blanc : la couleur (thème ou réglée) est celle du texte et du contour
+    Color sendBg() => t.widget<OutlinedButton>(find.ancestor(of: find.text('Envoyer un colis'), matching: find.byType(OutlinedButton))).style!.foregroundColor!.resolve({})!;
     expect(sendBg(), C.defaultPrimary);
     extra = {
       'theme': {'primary': '#00695C', 'bg': '#FFFFFF'},
