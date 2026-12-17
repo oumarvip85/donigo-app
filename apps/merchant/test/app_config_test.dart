@@ -47,6 +47,14 @@ void main() {
     AppConfig.instance.reset();
   });
 
+  test('mise à jour : APK 32 bits pour les anciens téléphones', () {
+    const u = 'https://donigo.prix2gros.fr/telechargement/donigo-expediteur.apk';
+    expect(AppConfig.apkUrl(u, arm32: false), u);
+    expect(AppConfig.apkUrl(u, arm32: true), 'https://donigo.prix2gros.fr/telechargement/donigo-expediteur-32bits.apk');
+    expect(AppConfig.apkUrl(AppConfig.apkUrl(u, arm32: true), arm32: true), endsWith('-32bits.apk'));
+    expect(AppConfig.apkUrl('', arm32: true), '');
+  });
+
   test('par défaut tout est activé ; configuration lue puis gardée hors ligne', () async {
     SharedPreferences.setMockInitialValues({});
     expect(AppConfig.on('station'), isTrue);

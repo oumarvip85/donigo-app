@@ -46,12 +46,8 @@ class C {
 LinearGradient get brandGradient => LinearGradient(colors: [C.primary, C.primary]);
 
 /// Fond prune d'un bouton principal (découpé à la forme du bouton) ; désactivé, fond gris habituel.
-Widget gradientBackground(BuildContext context, Set<WidgetState> states, Widget? child) => states.contains(WidgetState.disabled)
-    ? (child ?? const SizedBox.shrink())
-    : DecoratedBox(
-        decoration: BoxDecoration(gradient: brandGradient),
-        child: child,
-      );
+/// Le fond est désormais la couleur du bouton (découpée à sa forme pilule) : ce constructeur ne peint plus rien.
+Widget gradientBackground(BuildContext context, Set<WidgetState> states, Widget? child) => child ?? const SizedBox.shrink();
 
 /// Fond uni (boutons rouges, blancs…) : annule le dégradé du thème.
 Widget plainBackground(BuildContext context, Set<WidgetState> states, Widget? child) => child ?? const SizedBox.shrink();
@@ -102,6 +98,17 @@ ThemeData buildTheme() {
     dialogTheme: const DialogThemeData(backgroundColor: Colors.white, surfaceTintColor: Colors.transparent),
     bottomSheetTheme: const BottomSheetThemeData(backgroundColor: Colors.white, surfaceTintColor: Colors.transparent),
     // boutons pleins : prune uni
-    filledButtonTheme: const FilledButtonThemeData(style: ButtonStyle(backgroundBuilder: gradientBackground)),
+    filledButtonTheme: FilledButtonThemeData(
+      style: ButtonStyle(backgroundColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.disabled) ? C.disabled : C.primary), shape: const WidgetStatePropertyAll(StadiumBorder())),
+    ),
+    // boutons à contour : forme pilule, contour prune épais (modèle « Plusieurs colis »)
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: ButtonStyle(
+        foregroundColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.disabled) ? C.muted : C.primaryDark),
+        side: WidgetStateProperty.resolveWith((s) => BorderSide(color: s.contains(WidgetState.disabled) ? C.border : C.primaryDark, width: 2)),
+        shape: const WidgetStatePropertyAll(StadiumBorder()),
+      ),
+    ),
+    elevatedButtonTheme: ElevatedButtonThemeData(style: ElevatedButton.styleFrom(shape: const StadiumBorder())),
   );
 }

@@ -34,12 +34,16 @@ class PortalTest extends TestCase
         $dir = public_path('telechargement');
         @mkdir($dir, 0755, true);
         file_put_contents($dir.'/donigo-livreur.apk', str_repeat('x', 2048));
-        file_put_contents($dir.'/SHA256SUMS', hash('sha256', str_repeat('x', 2048)).'  donigo-livreur.apk'."\n");
+        file_put_contents($dir.'/donigo-livreur-32bits.apk', str_repeat('y', 1024));
+        file_put_contents($dir.'/SHA256SUMS', hash('sha256', str_repeat('x', 2048)).'  donigo-livreur.apk'."\n".hash('sha256', str_repeat('y', 1024)).'  donigo-livreur-32bits.apk'."\n");
         try {
             $this->get('/')->assertOk()->assertSee('href="/telechargement/donigo-livreur.apk"', false)
-                ->assertSee(hash('sha256', str_repeat('x', 2048)))->assertDontSee('href="/telechargement/donigo-expediteur.apk"', false);
+                ->assertSee('href="/telechargement/donigo-livreur-32bits.apk"', false)->assertSee('Ancien téléphone (Android 32 bits)', false)
+                ->assertSee(hash('sha256', str_repeat('x', 2048)))->assertSee(hash('sha256', str_repeat('y', 1024)))
+                ->assertDontSee('href="/telechargement/donigo-expediteur.apk"', false)->assertDontSee('donigo-expediteur-32bits.apk', false);
         } finally {
             @unlink($dir.'/donigo-livreur.apk');
+            @unlink($dir.'/donigo-livreur-32bits.apk');
             @unlink($dir.'/SHA256SUMS');
         }
     }

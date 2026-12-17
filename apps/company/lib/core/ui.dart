@@ -66,13 +66,13 @@ class Btn extends StatelessWidget {
       K.p => (C.primary, Colors.white, BorderSide.none),
       K.g => (C.success, Colors.white, BorderSide.none),
       K.r => (C.error, Colors.white, BorderSide.none),
-      K.o => (C.surface, C.primaryDark, const BorderSide(color: C.border)),
+      K.o => (C.surface, C.primaryDark, BorderSide(color: C.primaryDark, width: 2)), // contour prune épais, forme pilule
       K.t => (Colors.transparent, C.primaryDark, BorderSide.none),
     };
     if (custom != null) {
       // couleur du tableau de bord : fond coloré et texte lisible, ou texte et bordure colorés pour les boutons secondaires
       (bg, fg, side) = kind == K.o || kind == K.t
-          ? (bg, custom, kind == K.o ? BorderSide(color: custom, width: 1.5) : BorderSide.none)
+          ? (bg, custom, kind == K.o ? BorderSide(color: custom, width: 2) : BorderSide.none)
           : (custom, AppConfig.onColor(cfg!) ?? Colors.white, BorderSide.none);
     }
     final child = loading
@@ -98,8 +98,7 @@ class Btn extends StatelessWidget {
         disabledForegroundColor: C.muted,
         minimumSize: Size(small ? 44 : 48, small ? 40 : 52),
         padding: EdgeInsets.symmetric(horizontal: small ? 12 : 18),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10), side: enabled ? side : BorderSide.none),
-        backgroundBuilder: kind == K.p && custom == null ? gradientBackground : null, // bouton principal : dégradé de marque
+        shape: StadiumBorder(side: enabled ? side : BorderSide.none), // forme pilule pour tous les boutons
       ),
       child: child,
     );

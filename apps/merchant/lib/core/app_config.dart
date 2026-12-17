@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'abi_io.dart' if (dart.library.js_interop) 'abi_web.dart' as abi;
 import 'api.dart';
 import 'theme.dart';
 
@@ -160,8 +161,11 @@ class AppConfig extends ChangeNotifier with WidgetsBindingObserver {
   /// Nouvelle version conseillée (non obligatoire).
   bool get canUpdate => !mustUpdate && _build('recommended_build') > 0 && Api.appBuild < _build('recommended_build');
 
+  /// APK adapté au processeur : fichier « -32bits » pour les anciens téléphones (l'APK 64 bits ne s'y installe pas).
+  static String apkUrl(String url, {required bool arm32}) => arm32 && url.endsWith('.apk') && !url.endsWith('-32bits.apk') ? '${url.substring(0, url.length - 4)}-32bits.apk' : url;
+
   static Future<void> download() async {
-    final u = Uri.tryParse('${instance.update['url'] ?? ''}');
+    final u = Uri.tryParse(apkUrl('${instance.update['url'] ?? ''}', arm32: abi.isArm32));
     if (u != null && u.hasScheme) await launchUrl(u, mode: LaunchMode.externalApplication);
   }
 

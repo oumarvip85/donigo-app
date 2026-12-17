@@ -90,10 +90,10 @@ jobs:
           echo "Push configuré pour $PKG."
       - run: flutter pub get
       - run: flutter analyze --no-fatal-infos
-      - name: APK
+      - name: APK (un fichier par processeur : arm64 = téléphones récents, arm 32 bits = anciens ; x86_64 émulateurs exclu)
         env:
           MAPS_ANDROID_KEY: ${{ secrets.MAPS_ANDROID_KEY }}
-        run: NATIVE_MAPS=$([ -n "$MAPS_ANDROID_KEY" ] && echo true || echo false); flutter build apk --release --dart-define=NATIVE_MAPS=$NATIVE_MAPS --dart-define=API_BASE=$API_BASE $FB_DEFINES --dart-define=APP_VERSION=$((GITHUB_RUN_NUMBER + 100)) --build-number=$((GITHUB_RUN_NUMBER + 100))
+        run: NATIVE_MAPS=$([ -n "$MAPS_ANDROID_KEY" ] && echo true || echo false); flutter build apk --release --split-per-abi --target-platform android-arm,android-arm64 --split-debug-info=build/symbols -P force-version-code-ignoring-abi=true --dart-define=NATIVE_MAPS=$NATIVE_MAPS --dart-define=API_BASE=$API_BASE $FB_DEFINES --dart-define=APP_VERSION=$((GITHUB_RUN_NUMBER + 100)) --build-number=$((GITHUB_RUN_NUMBER + 100))
       - name: AAB (Google Play)
         env:
           MAPS_ANDROID_KEY: ${{ secrets.MAPS_ANDROID_KEY }}
@@ -101,12 +101,15 @@ jobs:
       - name: Vérifier les signatures
         run: |
           APKSIGNER=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner
-          APK=build/app/outputs/flutter-apk/app-release.apk
+          APK=build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
+          APK32=build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk
           AAB=build/app/outputs/bundle/release/app-release.aab
           WANT=$(grep SHA256: "$RUNNER_TEMP/fingerprints.txt" | awk '{print $2}' | tr -d ':' | tr 'A-F' 'a-f')
           "$APKSIGNER" verify --verbose --print-certs "$APK" | tee "$RUNNER_TEMP/apk-verify.txt"
           GOT=$(grep -m1 'certificate SHA-256 digest' "$RUNNER_TEMP/apk-verify.txt" | awk '{print $NF}')
           [ "$GOT" = "$WANT" ] || { echo "::error::APK non signé avec la clé de publication."; exit 1; }
+          GOT32=$("$APKSIGNER" verify --print-certs "$APK32" | grep -m1 'certificate SHA-256 digest' | awk '{print $NF}')
+          [ "$GOT32" = "$WANT" ] || { echo "::error::APK 32 bits non signé avec la clé de publication."; exit 1; }
           jarsigner -verify -strict "$AAB" | tail -1
           keytool -printcert -jarfile "$AAB" | grep -m1 'SHA256:' | awk '{print $2}' | tr -d ':' | tr 'A-F' 'a-f' > "$RUNNER_TEMP/aab.sha"
           [ "$(cat "$RUNNER_TEMP/aab.sha")" = "$WANT" ] || { echo "::error::AAB non signé avec la clé de publication."; exit 1; }
@@ -114,7 +117,9 @@ jobs:
       - name: Regrouper
         run: |
           mkdir -p "$RUNNER_TEMP/out"
-          cp build/app/outputs/flutter-apk/app-release.apk "$RUNNER_TEMP/out/${{ matrix.app.name }}.apk"
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk "$RUNNER_TEMP/out/${{ matrix.app.name }}.apk"
+          cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk "$RUNNER_TEMP/out/${{ matrix.app.name }}-32bits.apk"
+          ls -l "$RUNNER_TEMP/out/"
           cp build/app/outputs/bundle/release/app-release.aab "$RUNNER_TEMP/out/${{ matrix.app.name }}.aab"
           { echo "Application : ${{ matrix.app.name }}"; cat "$RUNNER_TEMP/fingerprints.txt"; } > "$RUNNER_TEMP/out/${{ matrix.app.name }}.signature.txt"
       - name: Nettoyer la clé

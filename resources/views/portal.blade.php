@@ -1,5 +1,6 @@
 @php($brand = \App\Support\Settings::get('identity')['brand_name'])
 @php($dl = ['sender' => \App\Support\Downloads::android('sender'), 'courier' => \App\Support\Downloads::android('courier'), 'company' => \App\Support\Downloads::android('company')])
+@php($dl32 = ['sender' => \App\Support\Downloads::android('sender', true), 'courier' => \App\Support\Downloads::android('courier', true), 'company' => \App\Support\Downloads::android('company', true)])
 <!doctype html>
 <html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{{ $brand }} — Livraison de colis en Côte d'Ivoire</title>
@@ -28,6 +29,7 @@ footer{text-align:center;color:#626777;font-size:13px;padding:0 16px 32px}
 <ul><li>Inscription simple&nbsp;: nom, téléphone, e-mail</li><li>Aucun document demandé</li><li>Vous proposez le prix et choisissez le mode de paiement</li></ul>
 @if($dl['sender'])
 <a class="b p" href="{{ $dl['sender']['url'] }}" download>Télécharger pour Android<small>DoniGo Expéditeur · {{ $dl['sender']['size_mb'] }} Mo · mise à jour du {{ $dl['sender']['updated'] }}</small></a>
+@if($dl32['sender'])<p class="soon"><a href="{{ $dl32['sender']['url'] }}" download>Ancien téléphone (Android 32 bits)&nbsp;: version adaptée, {{ $dl32['sender']['size_mb'] }} Mo</a></p>@endif
 @else
 <p class="soon">Application Android en cours de publication.</p>
 @endif
@@ -41,6 +43,7 @@ footer{text-align:center;color:#626777;font-size:13px;padding:0 16px 32px}
 <ul><li>Pièces d'identité et du véhicule vérifiées</li><li>Vous choisissez quand être disponible</li><li>Suivi de vos gains</li></ul>
 @if($dl['courier'])
 <a class="b p" href="{{ $dl['courier']['url'] }}" download>Télécharger pour Android<small>DoniGo Livreur · {{ $dl['courier']['size_mb'] }} Mo · mise à jour du {{ $dl['courier']['updated'] }}</small></a>
+@if($dl32['courier'])<p class="soon"><a href="{{ $dl32['courier']['url'] }}" download>Ancien téléphone (Android 32 bits)&nbsp;: version adaptée, {{ $dl32['courier']['size_mb'] }} Mo</a></p>@endif
 @else
 <p class="soon">Application Android en cours de publication.</p>
 @endif
@@ -56,12 +59,14 @@ footer{text-align:center;color:#626777;font-size:13px;padding:0 16px 32px}
 <a class="b o" href="/pro/connexion">Se connecter à l'espace web</a>
 @if($dl['company'])
 <a class="b o" href="{{ $dl['company']['url'] }}" download>Application Android (terrain)<small>DoniGo Entreprise · {{ $dl['company']['size_mb'] }} Mo</small></a>
+@if($dl32['company'])<p class="soon"><a href="{{ $dl32['company']['url'] }}" download>Ancien téléphone (Android 32 bits)&nbsp;: {{ $dl32['company']['size_mb'] }} Mo</a></p>@endif
 @endif
 </section>
 </main>
 @if($dl['sender'] || $dl['courier'] || $dl['company'])
 <div class="note"><strong>Installer l'application Android&nbsp;:</strong> ouvrez le fichier téléchargé sur votre téléphone ; si Android le demande, autorisez l'installation depuis votre navigateur. Empreintes SHA-256 pour vérifier les fichiers&nbsp;:
-@foreach($dl as $k => $d) @if($d && $d['sha256'])<br>{{ \App\Support\Downloads::APPS[$k]['file'] }}&nbsp;: <code>{{ $d['sha256'] }}</code>@endif @endforeach
+@foreach(array_merge(array_values($dl), array_values($dl32)) as $d) @if($d && $d['sha256'])<br>{{ $d['file'] }}&nbsp;: <code>{{ $d['sha256'] }}</code>@endif @endforeach
+<br>Android affiche «&nbsp;application non installée&nbsp;»&nbsp;? Votre téléphone est peut-être en 32 bits&nbsp;: prenez la version «&nbsp;Ancien téléphone&nbsp;».
 </div>
 @endif
 <footer>{{ $brand }} · Côte d'Ivoire</footer>

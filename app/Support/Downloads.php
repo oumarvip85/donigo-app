@@ -12,9 +12,12 @@ class Downloads
     ];
 
     /** @return array{url:string,size_mb:string,sha256:?string,updated:string}|null */
-    public static function android(string $key): ?array
+    public static function android(string $key, bool $arm32 = false): ?array
     {
         $a = self::APPS[$key] ?? null;
+        if ($a && $arm32) {
+            $a['file'] = self::file32($a['file']);
+        }
         $f = $a ? public_path('telechargement/'.$a['file']) : null;
         if (! $f || ! is_file($f)) {
             return null;
@@ -25,7 +28,13 @@ class Downloads
             $sha = $m[1];
         }
 
-        return ['url' => '/telechargement/'.$a['file'], 'size_mb' => number_format(filesize($f) / 1048576, 1, ',', ' '), 'sha256' => $sha,
+        return ['file' => $a['file'], 'url' => '/telechargement/'.$a['file'], 'size_mb' => number_format(filesize($f) / 1048576, 1, ',', ' '), 'sha256' => $sha,
             'updated' => date('d/m/Y', filemtime($f))];
+    }
+
+    /** Variante pour anciens téléphones Android 32 bits (l'APK principal est en 64 bits). */
+    public static function file32(string $file): string
+    {
+        return preg_replace('/\.apk$/', '-32bits.apk', $file);
     }
 }
