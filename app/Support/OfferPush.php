@@ -27,7 +27,7 @@ class OfferPush
     private const STUCK_SECONDS = 120;
 
     /** Prépare un envoi par téléphone du livreur (idempotent) ; envoi effectif après la réponse. */
-    public static function enqueue(RequestOffer $o): int
+    public static function enqueue(RequestOffer $o, int $ringSeq = 0): int
     {
         $userId = $o->courier?->user_id;
         if (! $userId) {
@@ -35,7 +35,7 @@ class OfferPush
         }
         $n = 0;
         foreach (DeviceToken::where('user_id', $userId)->where('app', 'courier')->get() as $t) {
-            $a = PushAttempt::firstOrCreate(['request_offer_id' => $o->id, 'device_token_id' => $t->id],
+            $a = PushAttempt::firstOrCreate(['request_offer_id' => $o->id, 'device_token_id' => $t->id, 'ring_seq' => $ringSeq],
                 ['user_id' => $userId, 'kind' => 'offer', 'status' => 'queued', 'next_attempt_at' => now(), 'expires_at' => $o->expires_at]);
             $n += $a->wasRecentlyCreated ? 1 : 0;
         }
@@ -228,7 +228,7 @@ class OfferPush
             .($o->match_basis === 'zone' ? ' · dans votre zone' : '');
 
         $data = ['type' => 'delivery_offer', 'offer_id' => (string) $o->public_id, 'reference' => (string) $q->reference, 'expires_at' => $o->expires_at->toIso8601String(),
-            'match_basis' => (string) ($o->match_basis ?? ''), 'title' => $title, 'body' => $body, 'attempt' => (string) $a->id];
+            'match_basis' => (string) ($o->match_basis ?? ''), 'title' => $title, 'body' => $body, 'attempt' => (string) $a->id, 'ring_seq' => (string) $a->ring_seq];
         if ($t->ring === 'native') {
             // application avec sonnerie native : message « données » seul, l'application affiche la notification et joue elle-même
             // la sonnerie DoniGo (indépendante du son du canal, réglable ou bridé selon les téléphones), puis accuse réception.
@@ -308,6 +308,34 @@ class OfferPush
     }
 
     /** Ouverture de la notification signalée par l'application (indicatif). */
+    /**
+     * Élargissement du cercle : nouvelle sonnerie pour les livreurs déjà sollicités qui n'ont ni répondu ni ouvert la demande,
+     * juste avant la fin de leur sonnerie précédente (sonnerie du téléphone limitée à $ringLen secondes). Téléphones à sonnerie native seulement.
+     */
+    public static function reRing(RequestOffer $o, int $seq, int $ringLen, int $step): int
+    {
+        if ($o->status !== 'sent' || PushAttempt::where('request_offer_id', $o->id)->whereNotNull('opened_at')->exists()) {
+            return 0;
+        }
+        $lastAt = PushAttempt::where('request_offer_id', $o->id)->max('created_at');
+        if ($lastAt && now()->diffInSeconds(\Illuminate\Support\Carbon::parse($lastAt), true) < max(0, $ringLen - $step)) {
+            return 0; // la sonnerie précédente dure encore au-delà de la prochaine étape
+        }
+        $userId = $o->courier?->user_id;
+        if (! $userId || ! DeviceToken::where('user_id', $userId)->where('app', 'courier')->where('ring', 'native')->exists()) {
+            return 0;
+        }
+        $n = 0;
+        foreach (DeviceToken::where('user_id', $userId)->where('app', 'courier')->where('ring', 'native')->get() as $t) {
+            $a = PushAttempt::firstOrCreate(['request_offer_id' => $o->id, 'device_token_id' => $t->id, 'ring_seq' => $seq],
+                ['user_id' => $userId, 'kind' => 'offer', 'status' => 'queued', 'next_attempt_at' => now(), 'expires_at' => $o->expires_at]);
+            $n += $a->wasRecentlyCreated ? 1 : 0;
+        }
+        $n > 0 && self::kick();
+
+        return $n;
+    }
+
     public static function opened(int $userId, string $offerPublicId): void
     {
         $o = RequestOffer::where('public_id', $offerPublicId)->first();

@@ -187,6 +187,11 @@ class Marketplace
                 $open = RequestOffer::where(['request_id' => $r->id, 'status' => 'sent'])->where('expires_at', '<', $until);
                 \App\Models\PushAttempt::whereIn('request_offer_id', (clone $open)->pluck('id'))->whereIn('status', \App\Support\OfferPush::OPEN)->update(['expires_at' => $until]);
                 $open->update(['expires_at' => $until]);
+                // élargissement en cours : le téléphone des livreurs plus proches sonne de nouveau (sans réponse ni ouverture de leur part)
+                if (! self::ring($r, $cfg, max(1, (int) $r->wave))['final']) {
+                    RequestOffer::where(['request_id' => $r->id, 'status' => 'sent'])->with('courier')->get()
+                        ->each(fn ($o) => OfferPush::reRing($o, $r->wave + 1, min($ttl, 120), (int) $cfg['ring_seconds']));
+                }
             }
             // diffusion du plus proche au plus éloigné (ordre d'envoi des notifications) ; sans position récente (zone seule) : au dernier cercle
             $picked = collect(self::eligible($r, $cfg))->filter(fn ($c) => $c['distance_m'] === null ? ($ring['final'] && $c['zone_match']) : $c['distance_m'] <= $radius);

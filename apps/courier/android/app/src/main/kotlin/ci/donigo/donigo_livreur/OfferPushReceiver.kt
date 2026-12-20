@@ -16,7 +16,7 @@ class OfferPushReceiver : BroadcastReceiver() {
         if (type != "delivery_offer" && type != "push_test") return
         if (extras.keySet().any { it.startsWith("gcm.n.") || it.startsWith("gcm.notification.") }) return
         val data = HashMap<String, String>()
-        for (k in listOf("type", "offer_id", "reference", "expires_at", "title", "body", "attempt", "ack", "ack_url", "match_basis")) {
+        for (k in listOf("type", "offer_id", "reference", "expires_at", "title", "body", "attempt", "ack", "ack_url", "match_basis", "ring_seq")) {
             extras.getString(k)?.let { data[k] = it }
         }
         data["src"] = "push"

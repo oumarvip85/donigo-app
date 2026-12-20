@@ -43,6 +43,7 @@ class RingService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == MUTE) {
+            current?.let { synchronized(Companion) { muted.add(it) } } // plus de nouvelle sonnerie pour cette demande
             finish(true) // « Couper la sonnerie » : la demande reste dans le tiroir
             return START_NOT_STICKY
         }
@@ -58,6 +59,7 @@ class RingService : Service() {
         if (current != null && current != id) detach()
         stopSound()
         current = id
+        ringingOffer = id
         val n = notification(this, data, ringing = true)
         currentNotif = n
         try {
@@ -182,8 +184,14 @@ class RingService : Service() {
         private const val FALLBACK_CHANNEL = "donigo_appel"
         private val io = Executors.newSingleThreadExecutor()
 
-        /** Demandes déjà sonnées (une sonnerie par demande, même reçue par push et par l'actualisation). */
+        /** Sonneries déjà jouées : une par demande et par relance (ring_seq), même reçue par push et par l'actualisation. */
         private val done = LinkedHashMap<String, Long>()
+
+        /** Demandes dont le livreur a coupé la sonnerie ou quitté l'écran : les relances (élargissement du cercle) ne sonnent plus. */
+        private val muted = HashSet<String>()
+
+        @Volatile
+        private var ringingOffer: String? = null
 
         /** Dernières données de chaque demande (notification sans son après la sonnerie). */
         private val last = HashMap<String, Map<String, String>>()
@@ -196,14 +204,19 @@ class RingService : Service() {
         @Synchronized
         fun ring(ctx: Context, data: Map<String, String>): Boolean {
             val id = key(data)
+            val seq = data["ring_seq"]?.takeIf { it.isNotEmpty() && it != "0" }
+            val once = if (seq != null) "$id#$seq" else id
             val now = System.currentTimeMillis()
             done.entries.removeIf { now - it.value > 15 * 60 * 1000 }
-            if (done.containsKey(id)) return false
+            if (done.containsKey(once)) return false
+            // relance pendant l'élargissement : seulement si le livreur n'a pas déjà vu ou coupé la demande
+            if (seq != null && muted.contains(id)) return false
             if (expiresAt(data)?.let { it <= now + 1000 } == true) {
                 ack(ctx, data, "expired_on_arrival " + phoneState(ctx))
                 return false
             }
-            done[id] = now
+            done[once] = now
+            done.putIfAbsent(id, now)
             last[id] = data
             ensureChannels(ctx)
             val i = Intent(ctx, RingService::class.java).setAction(RING)
@@ -219,6 +232,8 @@ class RingService : Service() {
 
         /** Coupe la sonnerie en cours (demande vue, acceptée, refusée ou expirée). */
         fun stop(ctx: Context) {
+            ringingOffer?.let { synchronized(this) { muted.add(it) } } // écran quitté, offre acceptée, refusée ou expirée
+            ringingOffer = null
             try {
                 ctx.stopService(Intent(ctx, RingService::class.java))
             } catch (_: Exception) {
