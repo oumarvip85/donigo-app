@@ -15,6 +15,7 @@ import '../router.dart';
 import 'requests.dart';
 import 'sender.dart';
 
+const articleStatus = {'expected': 'à encaisser', 'collected': 'encaissé, à vous remettre', 'handed': 'remis : confirmez dans le détail du colis', 'remitted': 'reçu', 'cancelled': 'sans objet'};
 const payLabels = {'cash_delivery': 'Payer à la livraison', 'cash_pickup': 'Payer à la collecte'};
 
 /// Colis d'un envoi groupé, saisi avant l'envoi : chaque colis garde son prix (depuis la collecte) et son mode de paiement.
@@ -25,6 +26,7 @@ class GroupParcel {
   bool code = false;
   int? price, min;
   String payment = 'cash_delivery'; // par défaut : le destinataire paie à la livraison
+  int? article; // prix de l'article encaissé par le livreur auprès du destinataire et remis au vendeur
 
   Map<String, dynamic> toJson() => {
     'dropoff_label': label,
@@ -38,6 +40,7 @@ class GroupParcel {
     'require_delivery_code': code,
     'proposed_price_xof': price,
     'payment_mode': payment,
+    if ((article ?? 0) > 0) 'article_xof': article,
   };
 
   GroupParcel copy() => GroupParcel()
@@ -52,7 +55,8 @@ class GroupParcel {
     ..code = code
     ..price = price
     ..min = min
-    ..payment = payment;
+    ..payment = payment
+    ..article = article;
 }
 
 /// Prix minimum d'un trajet (devis de la plateforme), jamais sous le minimum général.
@@ -372,7 +376,11 @@ class _ParcelEditorState extends State<ParcelEditor> {
   late final GroupParcel p = widget.initial ?? GroupParcel();
   late final name = TextEditingController(text: p.recipient), phone = TextEditingController(text: p.phone), desc = TextEditingController(text: p.description);
   late final price = TextEditingController(text: p.price == null ? '' : '${p.price}');
+  late final article = TextEditingController(text: p.article == null ? '' : '${p.article}');
+  late bool withArticle = (p.article ?? 0) > 0;
   Map<String, String> e = {};
+
+  int get _article => int.tryParse(article.text) ?? 0;
 
   int get _typed => int.tryParse(price.text) ?? 0;
 
@@ -402,13 +410,15 @@ class _ParcelEditorState extends State<ParcelEditor> {
       if (digits.length != 10) 'phone': 'Numéro à 10 chiffres.',
       if (desc.text.trim().isEmpty) 'desc': 'Décrivez le colis.',
       if (price.text.isEmpty) 'price': 'Proposez un prix.' else if (p.min != null && _typed < p.min!) 'price': 'Minimum pour ce trajet : ${Fmt.xof(p.min)}.',
+      if (withArticle && _article <= 0) 'article': 'Indiquez le prix de l’article.',
     };
     if (errs.isNotEmpty) return setState(() => e = errs);
     p
       ..recipient = name.text.trim()
       ..phone = digits
       ..description = desc.text.trim()
-      ..price = _typed;
+      ..price = _typed
+      ..article = withArticle && AppConfig.on('article_cod', context) ? _article : null;
     Navigator.pop(context, p);
   }
 
@@ -478,6 +488,34 @@ class _ParcelEditorState extends State<ParcelEditor> {
             selected: p.payment == m.key,
             onTap: () => setState(() => p.payment = m.key),
           ),
+        if (AppConfig.on('article_cod', context)) ...[
+          SwitchListTile(
+            key: const Key('parcel-article-toggle'),
+            contentPadding: EdgeInsets.zero,
+            value: withArticle,
+            onChanged: (v) => setState(() => withArticle = v),
+            title: const Text('Le destinataire paie l’article au livreur'),
+            subtitle: const Text('Le livreur encaisse le prix de l’article et vous le remet.'),
+          ),
+          if (withArticle) ...[
+            Field(
+              'Prix de l’article à encaisser',
+              key: const Key('parcel-article'),
+              controller: article,
+              keyboard: TextInputType.number,
+              hint: 'Ex. 15000 (en F CFA)',
+              formatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(9)],
+              error: e['article'],
+              onChanged: (_) => setState(() {}),
+            ),
+            if (_article > 0)
+              Alert(
+                'Le destinataire remet au livreur ${Fmt.xof(_article + (p.payment == 'cash_delivery' ? _typed : 0))}'
+                '${p.payment == 'cash_delivery' ? ' (article ${Fmt.xof(_article)} + livraison ${Fmt.xof(_typed)})' : ' (prix de l’article)'}.',
+                tone: Tone.info,
+              ),
+          ],
+        ],
       ],
     ),
   );
@@ -659,6 +697,7 @@ class _GroupScreenState extends State<GroupScreen> {
                   KV('Total', Fmt.xof(d['total_xof']), bold: true),
                   KV('À payer à la collecte', Fmt.xof(d['cash_pickup_xof'])),
                   KV('Payé à la livraison', Fmt.xof(d['cash_delivery_xof'])),
+                  if (((d['article_xof'] ?? 0) as num) > 0) KV('Articles payés à la livraison', Fmt.xof(d['article_xof'])),
                   if (d['vehicle_label'] != null) KV('Véhicule', '${d['vehicle_label']}'),
                   KV('Collecte', '${(d['pickup'] as Map?)?['label'] ?? ''}'),
                 ],
@@ -755,6 +794,13 @@ class _GroupScreenState extends State<GroupScreen> {
             [if (dr['recipient'] != null) dr['recipient'], '${p['description'] ?? ''}', '${Fmt.xof(p['price_xof'])} · ${payLabels[p['payment_mode']] ?? ''}'].join(' · '),
             style: const TextStyle(color: C.muted, fontSize: 13),
           ),
+          if (p['article'] != null) ...[
+            const SizedBox(height: 4),
+            Text(
+              'Article ${Fmt.xof(p['article']['article_xof'])} · le destinataire remet ${Fmt.xof(p['article']['total_xof'])} · ${articleStatus[p['article']['status']] ?? ''}',
+              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+            ),
+          ],
           if (p['delivery_code'] != null) ...[const SizedBox(height: 6), Text('Code de remise : ${p['delivery_code']}', style: const TextStyle(fontWeight: FontWeight.w800, letterSpacing: 2))],
         ],
       ),

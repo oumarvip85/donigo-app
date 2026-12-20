@@ -236,6 +236,7 @@ class _IncomingOfferScreenState extends State<IncomingOfferScreen> with SingleTi
                                           if (o['group'] == null) payLabels[o['payment_mode']],
                                           stationNote(o),
                                           groupNote(o),
+                                          articleNote(o),
                                         ].whereType<String>().join(' · '),
                                         style: const TextStyle(color: C.muted, fontSize: 13),
                                       ),

@@ -560,6 +560,7 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
       'station_company',
       'station_city',
       'station_fare',
+      'article',
     ])
       k: TextEditingController(),
   };
@@ -567,6 +568,7 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
   Object? loadErr;
   String size = 'small', pay = 'cash_delivery';
   bool fragile = false, later = false, busy = false, locating = false, code = false, remember = false;
+  bool article = false; // le destinataire paie l'article à la livraison : le livreur encaisse et remet la somme au vendeur
   late bool gare = widget.station;
   String? stationPlace;
   List<Map> favStations = const []; // gares déjà utilisées, proposées en premier
@@ -624,6 +626,8 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
 
   /// Étape 3 : prix au moins égal au minimum, paiement choisi, date si programmée.
   bool get step2Ok => _price > 0 && _price >= minPrice && pay.isNotEmpty && (!later || when != null) && (!gare || _fare >= 100);
+  int get _article => int.tryParse(c['article']!.text.replaceAll(RegExp(r'\D'), '')) ?? 0;
+  bool get _articleOn => !gare && article && cfg?['article_cod']?['available'] == true && AppConfig.on('article_cod', context);
   int get _fare => int.tryParse(c['station_fare']!.text.replaceAll(RegExp(r'\D'), '')) ?? 0;
 
   /// Défilement automatique vers le bas pour montrer les champs suivants.
@@ -847,6 +851,7 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
     final typed = int.tryParse(c['price']!.text.replaceAll(RegExp(r'\D'), '')) ?? 0;
     if (minPrice > 0 && typed < minPrice) return setState(() => fields = {'proposed_price_xof': 'Minimum pour ce trajet : ${Fmt.xof(minPrice)}.'});
     if (later && when == null) return setState(() => err = 'Choisissez la date et l’heure de collecte.');
+    if (_articleOn && _article <= 0) return setState(() => fields = {'article_xof': 'Indiquez le prix de l’article.'});
     final api = context.session.api;
     setState(() {
       busy = true;
@@ -877,6 +882,7 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
         'require_delivery_code': code,
         'proposed_price_xof': int.tryParse(c['price']!.text.replaceAll(RegExp(r'\D'), '')),
         'payment_mode': pay,
+        if (_articleOn) 'article_xof': _article,
         'scheduled_at': later ? when!.toUtc().toIso8601String() : null,
         if (gare) ...{
           'kind': 'station',
@@ -1461,6 +1467,45 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
     _showRest();
   }
 
+  /// Article payé à la livraison : montant encaissé par le livreur auprès du destinataire et remis ensuite au vendeur.
+  List<Widget> _articleFields() => [
+    _section('Article payé à la livraison'),
+    CheckboxListTile(
+      key: const Key('article_toggle'),
+      contentPadding: EdgeInsets.zero,
+      controlAffinity: ListTileControlAffinity.leading,
+      value: article,
+      activeColor: C.primary,
+      onChanged: (v) {
+        setState(() => article = v ?? false);
+        if (article) _scrollEnd(delay: const Duration(milliseconds: 100));
+      },
+      title: const Text('Le destinataire paie l’article au livreur'),
+      subtitle: const Text('Vente en ligne : le livreur encaisse le prix de l’article et vous le remet.'),
+    ),
+    if (article) ...[
+      Field(
+        'Prix de l’article à encaisser',
+        key: const Key('article_amount'),
+        controller: c['article'],
+        required: true,
+        keyboard: TextInputType.number,
+        hint: 'Ex. 15000 (en F CFA)',
+        formatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(9)],
+        error: fields['article_xof'],
+        onChanged: (_) => setState(() {}),
+      ),
+      if (_article > 0)
+        Alert(
+          key: const Key('article_total'),
+          'Le destinataire remet au livreur ${Fmt.xof(_article + (pay == 'cash_delivery' ? _price : 0))}'
+          '${pay == 'cash_delivery' ? ' (article ${Fmt.xof(_article)} + livraison ${Fmt.xof(_price)})' : ' (prix de l’article)'}. '
+          '${cfg?['article_cod']?['help'] ?? ''}',
+          tone: Tone.info,
+        ),
+    ],
+  ];
+
   List<Widget> _step2() {
     // fonctions désactivées depuis le tableau de bord : choix ramenés sur ce qui reste ouvert
     if (!AppConfig.on('immediate', context) && AppConfig.on('scheduled', context)) later = true;
@@ -1504,6 +1549,7 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
         if (modes['prepaid']?['available'] == true) _payTile('prepaid', '${modes['prepaid']!['label']}', true),
       ],
       if (fields['payment_mode'] != null) Text(fields['payment_mode']!, style: const TextStyle(color: C.error)),
+      if (!gare && cfg?['article_cod']?['available'] == true && AppConfig.on('article_cod', context)) ..._articleFields(),
       _section('Quand ?'),
       if (AppConfig.on('immediate', context) && AppConfig.on('scheduled', context))
         SegmentedButton<bool>(
@@ -2889,6 +2935,80 @@ class _RequestScreenState extends State<RequestScreen> {
     ]);
   }
 
+  /// Article payé à la livraison : montant total remis par le destinataire, puis somme de l'article remise par le livreur au vendeur.
+  Widget _articleCard(Map a) {
+    final st = '${a['status']}';
+    final amt = a['collected_xof'] ?? a['article_xof'];
+    const label = {
+      'expected': ('À encaisser à la livraison', Tone.info),
+      'collected': ('Encaissée par le livreur, à vous remettre', Tone.warn),
+      'handed': ('Remise par le livreur : confirmez la réception', Tone.warn),
+      'remitted': ('Reçue', Tone.success),
+      'cancelled': ('Sans objet : colis non livré', Tone.neutral),
+    };
+    final (text, tone) = label[st] ?? (st, Tone.neutral);
+    return _card('Article payé à la livraison', [
+      Text(
+        Fmt.xof(a['article_xof']),
+        key: const Key('article_amount_view'),
+        style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
+      ),
+      const Text('Prix de l’article', style: TextStyle(color: C.muted, fontSize: 12)),
+      const SizedBox(height: 8),
+      Pill(text, tone: tone),
+      const Divider(height: 20),
+      if (st == 'expected')
+        Text(
+          'Le destinataire remet au livreur ${Fmt.xof(a['total_xof'])}'
+          '${((a['delivery_fee_xof'] ?? 0) as num) > 0 ? ' (article ${Fmt.xof(a['article_xof'])} + livraison ${Fmt.xof(a['delivery_fee_xof'])})' : ''}.',
+          key: const Key('article_total_view'),
+        ),
+      if (a['collected_at'] != null) Text('Encaissé : ${Fmt.xof(a['collected_xof'])} le ${Fmt.dt(a['collected_at'])}.'),
+      if (a['disputed_at'] != null && st == 'collected') const Text('Vous avez signalé ne pas avoir reçu la somme : le livreur doit vous la remettre.', style: TextStyle(color: C.error)),
+      if (st == 'handed') ...[
+        Text('Le livreur indique vous avoir remis ${Fmt.xof(amt)} ${a['handed_method'] == 'mobile_money' ? 'par mobile money' : 'en espèces'} le ${Fmt.dt(a['handed_at'])}.'),
+        const SizedBox(height: 10),
+        Btn(
+          'J’ai reçu ${Fmt.xof(amt)}',
+          key: const Key('article_received'),
+          icon: Icons.check_circle_outline,
+          loading: busy,
+          onPressed: () => post('/article-received', {'received': true}, 'Réception confirmée.'),
+        ),
+        const SizedBox(height: 8),
+        Btn(
+          'Je n’ai rien reçu',
+          key: const Key('article_not_received'),
+          kind: K.o,
+          loading: busy,
+          onPressed: () async {
+            if (await ask(context, 'Somme non reçue ?', 'Le livreur sera prévenu qu’il doit encore vous remettre ${Fmt.xof(amt)}.', ok: 'Signaler')) {
+              if (mounted) await post('/article-received', {'received': false}, 'Signalement envoyé au livreur.');
+            }
+          },
+        ),
+      ],
+      if (st == 'collected')
+        Btn(
+          'J’ai reçu ${Fmt.xof(amt)}',
+          key: const Key('article_received'),
+          kind: K.o,
+          icon: Icons.check_circle_outline,
+          loading: busy,
+          onPressed: () async {
+            if (await ask(context, 'Somme reçue ?', 'Confirmez avoir reçu ${Fmt.xof(amt)} du livreur.', ok: 'Confirmer')) {
+              if (mounted) await post('/article-received', {'received': true}, 'Réception confirmée.');
+            }
+          },
+        ),
+      if (st == 'remitted' && a['received_at'] != null)
+        Text(
+          'Réception confirmée le ${Fmt.dt(a['received_at'])}.',
+          style: const TextStyle(color: C.success, fontWeight: FontWeight.w600),
+        ),
+    ]);
+  }
+
   Widget _proofCard(Map d, Map s, Map after) {
     final proofs = (after['proofs'] as List).where((p) => p['has_file'] == true && p['stage'] == 'delivery').toList();
     return _card(null, [
@@ -3107,6 +3227,7 @@ class _RequestScreenState extends State<RequestScreen> {
               child: AuthImage('/sender/requests/${widget.id}/proofs/${p['id']}', label: 'Photo du retour'),
             ),
         if (courier != null) _courierCard(d, courier, s, after),
+        if (d['article'] != null) _articleCard(d['article'] as Map),
         _card('Itinéraire de livraison', [
           _stop(true, 'Adresse de collecte', [d['pickup']['label'], d['pickup']['commune']].where((x) => x != null && '$x'.isNotEmpty).join(', ')),
           _stop(false, 'Adresse de livraison', [d['dropoff']['label'], d['dropoff']['commune']].where((x) => x != null && '$x'.isNotEmpty).join(', ')),

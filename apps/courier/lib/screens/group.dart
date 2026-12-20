@@ -228,6 +228,12 @@ class _CourierGroupScreenState extends State<CourierGroupScreen> {
             const SizedBox(height: 8),
             if (toCollect > 0) Alert('À la collecte : encaissez ${Fmt.xof(toCollect)} en espèces auprès de l’expéditeur.', tone: Tone.warn),
             if (atDelivery > 0) Alert('À la livraison : encaissez au total ${Fmt.xof(atDelivery)} auprès des destinataires (montant de chaque colis ci-dessous).', tone: Tone.info),
+            if (((g['articles_to_collect_xof'] ?? 0) as num) > 0)
+              Alert(
+                key: const Key('group-articles'),
+                'Articles payés à la livraison : ${Fmt.xof(g['articles_to_collect_xof'])} à encaisser auprès des destinataires, puis à remettre au vendeur.',
+                tone: Tone.warn,
+              ),
             if (acts.isNotEmpty)
               ProCard(
                 title: 'Collecte de tous les colis',
@@ -321,6 +327,8 @@ class _CourierGroupScreenState extends State<CourierGroupScreen> {
                         Fmt.xof(s['price_xof']),
                         s['payment_mode'] == 'cash_delivery' && s['payment_status'] != 'paid' ? 'à encaisser à la livraison' : (payLabels[s['payment_mode']] ?? ''),
                         if (s['otp_required'] == true) 'code de remise',
+                        if (s['article'] is Map && s['article']['status'] == 'expected')
+                          'article ${Fmt.xof(s['article']['article_xof'])} : total ${Fmt.xof((s['article']['article_xof'] as num) + (s['payment_status'] != 'paid' ? ((s['article']['delivery_fee_xof'] ?? 0) as num) : 0))}',
                       ].join(' · '),
                       style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
                     ),

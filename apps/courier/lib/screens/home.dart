@@ -43,6 +43,13 @@ String? groupNote(Map o) {
   ].join(' · ');
 }
 
+/// Article payé à la livraison : le destinataire remet au livreur le prix de l'article (et la course si payée à la livraison), à remettre ensuite au vendeur.
+String? articleNote(Map o) {
+  final a = ((o['article_xof'] ?? 0) as num);
+  if (a <= 0) return null;
+  return 'Article payé à la livraison ${Fmt.xof(a)} : le destinataire vous remet ${Fmt.xof(o['collect_at_dropoff_xof'])}, puis vous remettez ${Fmt.xof(a)} au vendeur';
+}
+
 /// Expédition vers une ville de l'intérieur : colis à déposer à la gare d'une compagnie de car (affiché sur tous les écrans).
 const stationTitle = 'Expédition du colis en gare';
 bool isStation(Map? x) => x?['station'] is Map;
@@ -219,6 +226,7 @@ class _HomeScreenState extends State<HomeScreen> {
           '${isStation(o) ? '$stationTitle : ${stationDest(o)}. ${stationNote(o)}. ' : ''}'
           'Prix ${Fmt.xof(o['price_xof'])} (vous recevez ${Fmt.xof(o['net_xof'])} après commission). '
           '${o['group'] != null ? '${groupNote(o)}. ' : 'Paiement : ${payLabels[o['payment_mode']] ?? o['payment_mode']}. '}'
+          '${articleNote(o) != null ? '${articleNote(o)}. ' : ''}'
           '${o['mode'] == 'scheduled' ? 'Réservation pour le ${Fmt.dt(o['scheduled_at'])} : soyez présent à l’heure.' : 'Rendez-vous immédiatement au point de collecte.'}',
       ok: 'Accepter',
       danger: false,
@@ -281,6 +289,21 @@ class _HomeScreenState extends State<HomeScreen> {
             if (pollError != null) Alert(pollError!, tone: Tone.warn),
             const InvitationsBox(),
             ..._status(s.me),
+            if (s.me['articles_pending'] is Map)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Alert(
+                  key: const Key('articles-pending'),
+                  s.me['articles_pending']['blocked'] == true
+                      ? 'Nouvelles courses bloquées : remettez aux vendeurs ${Fmt.xof(s.me['articles_pending']['total_xof'])} encaissés pour leurs articles.'
+                      : 'À remettre aux vendeurs : ${Fmt.xof(s.me['articles_pending']['total_xof'])} (${s.me['articles_pending']['count']} article(s) payés à la livraison).',
+                  tone: s.me['articles_pending']['blocked'] == true ? Tone.error : Tone.warn,
+                  action: Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Btn('Voir les sommes à remettre', small: true, full: false, onPressed: () => context.push('/articles')),
+                  ),
+                ),
+              ),
             _hero(s, ready, requests),
             if (mission != null) _mission(mission),
             if ((s.online || s.me['receives_offers'] != false) && requests) ...[
@@ -595,6 +618,11 @@ class _HomeScreenState extends State<HomeScreen> {
           Padding(
             padding: const EdgeInsets.only(top: 8),
             child: Alert(stationNote(o)!, tone: Tone.info),
+          ),
+        if (articleNote(o) != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Alert(articleNote(o)!, key: const Key('offer-article'), tone: Tone.warn),
           ),
         const SizedBox(height: 6),
         Text('Commission plateforme ${'${o['commission_pct']}'.replaceAll('.', ',')} %', style: const TextStyle(color: C.muted, fontSize: 12)),

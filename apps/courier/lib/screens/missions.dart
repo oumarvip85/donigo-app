@@ -10,6 +10,7 @@ import '../core/pro.dart';
 import '../core/theme.dart';
 import '../core/ui.dart';
 import '../router.dart';
+import 'articles.dart';
 import 'home.dart';
 import 'group.dart';
 import 'guidance.dart';
@@ -229,6 +230,7 @@ class _MissionScreenState extends State<MissionScreen> {
 
   Future<void> run(Map m, String a) async {
     final api = context.session.api;
+    var articleCollected = false;
     final grp = m['group'] as Map?;
     if (grp != null && groupCollectActions.contains(a)) {
       // envoi groupé : la collecte s'applique à tous les colis du groupe
@@ -325,7 +327,24 @@ class _MissionScreenState extends State<MissionScreen> {
         photo = await _cameraPhoto('Photo de remise obligatoire', 'Photographiez le colis remis au destinataire avec l’appareil photo (la galerie n’est pas acceptée).');
         if (photo == null) return;
       }
-      if (((m['cod_amount_xof'] ?? 0) as num) > 0) {
+      final art = m['article'] as Map?;
+      if (art != null && art['status'] == 'expected') {
+        // article payé à la livraison : un seul encaissement (article + course si payée à la livraison)
+        if (!mounted) return;
+        final fee = m['payment_status'] != 'paid' ? ((art['delivery_fee_xof'] ?? 0) as num) : 0;
+        final method = await pickArticleMethod(
+          context,
+          title: 'Encaissement à la livraison',
+          body:
+              'Le destinataire doit vous remettre ${Fmt.xof((art['article_xof'] as num) + fee)}'
+              '${fee > 0 ? ' : article ${Fmt.xof(art['article_xof'])} + course ${Fmt.xof(fee)}' : ' (prix de l’article)'}. '
+              'Vous remettrez ensuite ${Fmt.xof(art['article_xof'])} au vendeur.',
+        );
+        if (method == null) return;
+        extra['cod_collected_xof'] = '${art['article_xof']}';
+        extra['cod_method'] = method;
+        articleCollected = true;
+      } else if (((m['cod_amount_xof'] ?? 0) as num) > 0) {
         if (!mounted) return;
         final ok = await confirm(context, title: 'Encaissement', body: 'Confirmez avoir encaissé ${Fmt.xof(m['cod_amount_xof'])} en espèces auprès du destinataire.', ok: 'Encaissé', danger: false);
         if (!ok) return;
@@ -333,7 +352,7 @@ class _MissionScreenState extends State<MissionScreen> {
         extra['cod_method'] = 'cash';
       }
     }
-    final cash = m['payment_status'] != 'paid' && ((a == 'collect' && m['payment_mode'] == 'cash_pickup') || (a == 'deliver' && m['payment_mode'] == 'cash_delivery'));
+    final cash = !articleCollected && m['payment_status'] != 'paid' && ((a == 'collect' && m['payment_mode'] == 'cash_pickup') || (a == 'deliver' && m['payment_mode'] == 'cash_delivery'));
     if (cash) {
       if (!mounted) return;
       final ok = await confirm(
@@ -387,6 +406,43 @@ class _MissionScreenState extends State<MissionScreen> {
     final r = await act(context, () => context.session.api.post('/courier/missions/${widget.id}/return-price', {'price_xof': n}), success: 'Prix envoyé à l’expéditeur.');
     if (mounted) setState(() => busy = null);
     if (r != null) key.currentState?.reload();
+  }
+
+  /// Article payé à la livraison : total à encaisser auprès du destinataire, puis somme à remettre au vendeur.
+  List<Widget> _articleCard(Map m, Map art, bool feeDue) {
+    final st = '${art['status']}';
+    final article = art['article_xof'] as num;
+    final fee = feeDue ? ((art['delivery_fee_xof'] ?? 0) as num) : 0;
+    return [
+      if (st == 'expected')
+        Alert(
+          key: const Key('mission-article'),
+          'Article payé à la livraison : encaissez ${Fmt.xof(article + fee)} auprès du destinataire'
+          '${fee > 0 ? ' (article ${Fmt.xof(article)} + course ${Fmt.xof(fee)})' : ''}. '
+          'Remettez ensuite ${Fmt.xof(article)} au vendeur.',
+          tone: Tone.warn,
+        ),
+      if (st == 'collected')
+        Alert(
+          key: const Key('mission-article'),
+          '${art['disputed_at'] != null ? 'Le vendeur indique ne pas avoir reçu la somme. ' : ''}À remettre au vendeur : ${Fmt.xof(art['collected_xof'] ?? article)} (prix de l’article encaissé).',
+          tone: art['disputed_at'] != null ? Tone.error : Tone.warn,
+          action: Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Btn(
+              'J’ai remis la somme au vendeur',
+              key: const Key('article-hand'),
+              small: true,
+              full: false,
+              onPressed: () async {
+                if (await handArticle(context, widget.id, art)) key.currentState?.reload();
+              },
+            ),
+          ),
+        ),
+      if (st == 'handed') Alert(key: const Key('mission-article'), 'Somme de l’article (${Fmt.xof(art['collected_xof'] ?? article)}) remise : en attente de la confirmation du vendeur.'),
+      if (st == 'remitted') Alert(key: const Key('mission-article'), 'Somme de l’article (${Fmt.xof(art['collected_xof'] ?? article)}) reçue par le vendeur.', tone: Tone.success),
+    ];
   }
 
   List<Widget> _returnCard(Map m) {
@@ -701,8 +757,12 @@ class _MissionScreenState extends State<MissionScreen> {
             ..._returnCard(m),
             if (m['scheduled_at'] != null) Alert('Réservation : collecte prévue le ${Fmt.dt(m['scheduled_at'])}.'),
             if (pay == 'cash_pickup' && !paid) Alert('Encaissez ${Fmt.xof(m['price_xof'])} en espèces auprès de l’expéditeur à la collecte.', tone: Tone.warn),
-            if (pay == 'cash_delivery' && !paid) Alert('Encaissez ${Fmt.xof(m['price_xof'])} en espèces à la livraison.', tone: Tone.warn),
-            if (((m['cod_amount_xof'] ?? 0) as num) > 0) Alert('Contre-remboursement : encaissez ${Fmt.xof(m['cod_amount_xof'])} auprès du destinataire.', tone: Tone.warn),
+            if (m['article'] is Map)
+              ..._articleCard(m, m['article'] as Map, pay == 'cash_delivery' && !paid)
+            else ...[
+              if (pay == 'cash_delivery' && !paid) Alert('Encaissez ${Fmt.xof(m['price_xof'])} en espèces à la livraison.', tone: Tone.warn),
+              if (((m['cod_amount_xof'] ?? 0) as num) > 0) Alert('Contre-remboursement : encaissez ${Fmt.xof(m['cod_amount_xof'])} auprès du destinataire.', tone: Tone.warn),
+            ],
             if (m['station'] != null) _stationCard(m, m['station'] as Map, active),
             ProCard(
               title: 'Itinéraire',

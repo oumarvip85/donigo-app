@@ -194,6 +194,8 @@ class AccountScreen extends StatelessWidget {
               MenuTile(Icons.notifications_outlined, 'Notifications', subtitle: 'Missions, dossier, messages de la plateforme', onTap: () => context.push('/notifications')),
               const Divider(height: 1),
               MenuTile(Icons.account_balance_wallet_outlined, 'Mes gains', subtitle: 'Jour, semaine, mois et commission due', onTap: () => context.go('/gains')),
+              const Divider(height: 1),
+              MenuTile(Icons.storefront_outlined, 'Sommes à remettre aux vendeurs', subtitle: 'Prix des articles payés à la livraison', onTap: () => context.push('/articles')),
             ],
           ),
           // contacts du service client réglés depuis le tableau de bord

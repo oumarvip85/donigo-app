@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'core/session.dart';
 import 'core/theme.dart';
+import 'screens/articles.dart';
 import 'screens/group.dart';
 import 'screens/account.dart';
 import 'screens/auth.dart';
@@ -75,6 +76,7 @@ GoRouter buildRouter(Session s) => GoRouter(
     GoRoute(path: '/notifications', builder: (c, st) => const NotificationsScreen()),
     GoRoute(path: '/appel', builder: (c, st) => const IncomingOfferScreen()),
     GoRoute(path: '/reception', builder: (c, st) => const ReceptionScreen()),
+    GoRoute(path: '/articles', builder: (c, st) => const ArticlesScreen()),
   ],
   errorBuilder: (c, st) => Scaffold(
     appBar: AppBar(title: const Text('Page introuvable')),
