@@ -74,10 +74,27 @@ class PublicTracking
             'eta' => $s ? self::eta($s) : null,
             'steps' => self::steps($q, $s, (bool) $station),
             'delivery_code' => $q->delivery_code && ! $end && ! $station ? Crypt::decryptString($q->delivery_code) : null,
+            'to_pay' => self::toPay($q, $s, $end),
             'finished' => (bool) $end,
             'updated_at' => now()->toIso8601ZuluString(),
             'refresh_s' => $end ? 0 : 15,
         ];
+    }
+
+    /** Montant à remettre au livreur à la réception : article payé à la livraison et course si payée à la livraison. */
+    private static function toPay(DeliveryRequest $q, ?Shipment $s, $end): ?array
+    {
+        if ($end || ($s && in_array($s->status, ['RETURN_PENDING', 'RETURNING'], true))) {
+            return null;
+        }
+        $article = $s ? ($s->cod_status === 'expected' ? (int) $s->cod_amount_xof : 0) : (int) $q->article_xof;
+        $mode = $s ? ($s->snapshot['payment_mode'] ?? null) : $q->payment_mode;
+        $fee = $mode === 'cash_delivery' && (! $s || $s->payment_status !== 'paid') ? (int) ($s?->price_xof ?? $q->agreed_price_xof ?? $q->proposed_price_xof) : 0;
+        if ($article + $fee <= 0) {
+            return null;
+        }
+
+        return ['article_xof' => $article ?: null, 'delivery_xof' => $fee ?: null, 'total_xof' => $article + $fee];
     }
 
     /** État simplifié pour le destinataire. */

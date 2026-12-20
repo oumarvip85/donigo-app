@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\Courier;
 
 use App\Support\AppConfig;
+use App\Domain\ArticleCod;
 use App\Domain\Couriers;
 use App\Domain\Station;
 use App\Domain\Dispatch;
@@ -396,7 +397,9 @@ class CourierController extends Controller
             $price = (int) $m->sum('proposed_price_xof');
             $group = ['count' => $m->count(), 'reference' => RequestGroup::whereKey($q->group_id)->value('reference'),
                 'cash_pickup_xof' => (int) $m->where('payment_mode', 'cash_pickup')->sum('proposed_price_xof'), 'cash_delivery_xof' => (int) $m->where('payment_mode', 'cash_delivery')->sum('proposed_price_xof'),
+                'article_xof' => (int) $m->sum('article_xof'),
                 'stops' => $m->map(fn ($x) => ['id' => $x->public_id, 'commune' => $x->dropoff_commune, 'price_xof' => (int) $x->proposed_price_xof, 'payment_mode' => $x->payment_mode,
+                    'article_xof' => (int) $x->article_xof ?: null, 'collect_at_dropoff_xof' => ArticleCod::totalFor((int) $x->article_xof, $x->payment_mode, (int) $x->proposed_price_xof),
                     'parcel' => ['size' => $x->parcel_size, 'description' => $x->parcel_description, 'fragile' => $x->fragile],
                     'trip_distance_m' => ($x->pickup_lat !== null && $x->dropoff_lat !== null) ? Dispatch::haversine((float) $x->pickup_lat, (float) $x->pickup_lng, (float) $x->dropoff_lat, (float) $x->dropoff_lng) : null])->values()];
         }
@@ -415,6 +418,9 @@ class CourierController extends Controller
             'station' => $q->station ? ['company' => $q->station['company'], 'city' => $q->station['city'], 'fare_xof' => (int) $q->station['fare_xof']] : null,
             'price_xof' => $price, 'commission_pct' => $bps / 100, 'net_xof' => $price - intdiv($price * $bps, 10000),
             'payment_mode' => $q->payment_mode,
+            // article payé à la livraison : montant total remis par le destinataire au livreur (article + course si payée à la livraison)
+            'article_xof' => $group ? ($group['article_xof'] ?: null) : ((int) $q->article_xof ?: null),
+            'collect_at_dropoff_xof' => $group ? (int) collect($group['stops'])->sum('collect_at_dropoff_xof') : ArticleCod::totalFor((int) $q->article_xof, $q->payment_mode, $price),
         ];
     }
 
@@ -479,7 +485,7 @@ class CourierController extends Controller
                 'phone' => $active ? $s->recipient_phone : null, 'notes' => $s->snapshot['dropoff_notes'] ?? null, 'navigation_url' => $nav($s->dest_lat, $s->dest_lng, $s->destination_label.', '.$s->destination_commune)],
             'parcel' => $s->snapshot['parcel'] ?? ['description' => $s->content_label],
             'price_xof' => $s->price_xof, 'commission_xof' => intdiv($s->price_xof * $bps, 10000), 'payment_mode' => $s->snapshot['payment_mode'] ?? null, 'payment_status' => $s->payment_status,
-            'cod_amount_xof' => $s->cod_amount_xof, 'proof_policy' => Station::of($s) ? ['station_receipt'] : ($s->snapshot['proof_policy'] ?? ['photo']), 'station' => Station::view(Station::of($s)),
+            'cod_amount_xof' => $s->cod_amount_xof, 'article' => ArticleCod::view($s), 'proof_policy' => Station::of($s) ? ['station_receipt'] : ($s->snapshot['proof_policy'] ?? ['photo']), 'station' => Station::view(Station::of($s)),
             'returning' => in_array($s->status, ['RETURN_PENDING', 'RETURNING', 'RETURNED'], true), 'due_at' => $s->due_at, 'unread_messages' => ShipmentMessage::where(['shipment_id' => $s->id, 'author_side' => 'sender'])->whereNull('read_at')->count(),
             'events' => ShipmentEvent::where('shipment_id', $s->id)->orderBy('occurred_at')->get(['type', 'to_status', 'note', 'occurred_at']),
             'group' => $s->snapshot['group'] ?? null,
@@ -525,11 +531,12 @@ class CourierController extends Controller
             'to_collect_xof' => $cash('cash_pickup', ['ASSIGNED', 'EN_ROUTE_PICKUP', 'ARRIVED_PICKUP']),
             'to_collect_at_delivery_xof' => $cash('cash_delivery', ['COLLECTED', 'EN_ROUTE_DROPOFF', 'ARRIVED_DROPOFF', 'RESCHEDULED', 'ASSIGNED', 'EN_ROUTE_PICKUP', 'ARRIVED_PICKUP']),
             'total_xof' => (int) $rows->where('status', '!=', 'CANCELLED')->sum('price_xof'),
+            'articles_to_collect_xof' => (int) $rows->filter(fn ($s) => $s->cod_status === 'expected')->sum('cod_amount_xof'),
             'stops' => $rows->values()->map(fn ($s, $i) => ['stop' => $i + 1, 'id' => $s->public_id, 'reference' => $s->reference, 'status' => $s->status, 'active' => isset($activeIds[$s->id]),
                 'dropoff' => ['label' => $s->destination_label, 'commune' => $s->destination_commune, 'lat' => $s->dest_lat, 'lng' => $s->dest_lng,
                     'contact' => isset($activeIds[$s->id]) ? $s->recipient_name : null, 'phone' => isset($activeIds[$s->id]) ? $s->recipient_phone : null, 'notes' => $s->snapshot['dropoff_notes'] ?? null],
                 'parcel' => $s->snapshot['parcel'] ?? ['description' => $s->content_label], 'price_xof' => $s->price_xof, 'payment_mode' => $s->snapshot['payment_mode'] ?? null,
-                'payment_status' => $s->payment_status, 'otp_required' => in_array('otp', $s->snapshot['proof_policy'] ?? [], true)]),
+                'payment_status' => $s->payment_status, 'article' => ArticleCod::view($s), 'otp_required' => in_array('otp', $s->snapshot['proof_policy'] ?? [], true)]),
         ]]);
     }
 
@@ -574,6 +581,30 @@ class CourierController extends Controller
         Platform::audit($r->user(), 'mission.'.$d['action'], 'shipment', $s->public_id, companyId: $s->company_id, role: '—');
 
         return $this->mission($r, $id);
+    }
+
+    /** Article payé à la livraison : sommes encaissées à remettre aux vendeurs (contact du vendeur pour la remise). */
+    public function articles(Request $r)
+    {
+        $c = $this->c($r);
+        $rows = ArticleCod::pending($c);
+
+        return response()->json(['data' => [
+            'total_xof' => (int) $rows->sum(fn ($s) => (int) ($s->snapshot['article']['collected_xof'] ?? $s->cod_amount_xof)),
+            'remit_hours' => (int) (Marketplace::cfg()['article_remit_hours'] ?? 0) ?: null, 'blocked' => ArticleCod::overdue($c) > 0,
+            'items' => $rows->map(fn ($s) => ['id' => $s->public_id, 'reference' => $s->reference, 'delivered_at' => $s->delivered_at, 'route' => $s->origin_commune.' → '.$s->destination_commune,
+                'seller' => ['name' => $s->sender_name, 'phone' => $s->sender_phone, 'commune' => $s->origin_commune]] + ArticleCod::view($s))->values(),
+        ]]);
+    }
+
+    public function articleHanded(Request $r, string $id)
+    {
+        $c = $this->c($r);
+        $d = $r->validate(['method' => 'required|in:cash,mobile_money']);
+        $s = ArticleCod::hand($this->mine($r, $id), $c, $d['method']);
+        Platform::audit($r->user(), 'article.handed', 'shipment', $s->public_id, after: ['method' => $d['method']], companyId: $s->company_id, role: '—');
+
+        return $this->articles($r);
     }
 
     /** Envoi en gare : la compagnie refuse le montant remis ; après appel à l'expéditeur, le livreur saisit le nouveau montant à faire confirmer. */
@@ -757,6 +788,7 @@ class CourierController extends Controller
                         'last_push' => $p ? ['status' => $p->status, 'kind' => $p->kind, 'error_code' => $p->error_code, 'at' => $p->updated_at,
                             'received_at' => $p->received_at, 'rang_at' => $p->rang_at, 'ring_state' => $p->ring_state] : null];
                 }),
+            'articles_pending' => ($ap = ArticleCod::pending($c))->count() ? ['count' => $ap->count(), 'total_xof' => (int) $ap->sum(fn ($s) => (int) ($s->snapshot['article']['collected_xof'] ?? $s->cod_amount_xof)), 'blocked' => ArticleCod::overdue($c) > 0] : null,
             'active_mission' => $active?->shipment ? ['id' => $active->shipment->public_id, 'reference' => $active->shipment->reference, 'status' => $active->shipment->status] : null,
         ];
     }

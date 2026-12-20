@@ -126,6 +126,7 @@ class ShipmentFlow
     {
         ShipmentEvent::create(['shipment_id' => $s->id, 'type' => $type, 'from_status' => $from, 'to_status' => $to, 'actor_type' => $actorType, 'actor_id' => $actorId, 'note' => $note, 'occurred_at' => now()]);
         \App\Support\SmsEvents::onTransition($s, $from, $to);
+        ArticleCod::onTransition($s, $to);
         $notify = ['COLLECTED' => 'collecté', 'DELIVERED' => 'livré', 'FAILED_ATTEMPT' => 'en échec de livraison', 'CANCELLED' => 'annulé', 'RETURNING' => 'en retour', 'RETURNED' => 'retourné'];
         if ($s->owner_type === 'merchant' && $to && $to !== $from && isset($notify[$to]) && $actorType !== 'merchant') {
             $kind = in_array($to, ['FAILED_ATTEMPT', 'CANCELLED', 'RETURNING'], true) ? 'incident' : 'shipment';
@@ -254,8 +255,12 @@ class ShipmentFlow
                     if (! is_int($amt) || $amt < 0 || ! in_array($method, ['cash', 'mobile_money'], true)) {
                         throw DomainError::rule('cod_required', 'Encaissement à la livraison exigé : montant et mode.');
                     }
-                    self::recordCodCollected($s, $c, $amt, $method);
-                    $extra['cod_status'] = 'collected';
+                    if (ArticleCod::isMarketplace($s)) {
+                        $extra += ArticleCod::collectPatch($s, $amt, $method); // somme de l'article remise ensuite au vendeur par le livreur
+                    } else {
+                        self::recordCodCollected($s, $c, $amt, $method);
+                        $extra['cod_status'] = 'collected';
+                    }
                 }
                 $extra['delivered_at'] = now();
                 self::releaseActive($s, 'Livrée', 'completed');

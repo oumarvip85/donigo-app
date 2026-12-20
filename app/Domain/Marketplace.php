@@ -344,6 +344,9 @@ class Marketplace
         if ($c->status !== 'approved' || ! $c->marketplace || ! $c->marketplace_opt_in || $c->restricted_at || $c->suspended_at) {
             throw DomainError::forbidden('courier_not_allowed', 'Votre compte ne peut pas prendre de demande actuellement.');
         }
+        if (ArticleCod::overdue($c) > 0) {
+            throw DomainError::rule('article_overdue', 'Remettez d\'abord aux vendeurs les sommes d\'articles encaissées (menu « Sommes à remettre »).');
+        }
         if ($r->vehicle_type && $c->vehicle !== $r->vehicle_type) {
             throw DomainError::rule('wrong_vehicle', 'Cette demande requiert un autre type de véhicule.');
         }
@@ -592,6 +595,8 @@ class Marketplace
             'weight_g' => $r->weight_g, 'price_xof' => $price, 'payment_status' => $r->payment_mode === 'prepaid' ? 'awaiting' : 'cash_due',
             'content_label' => $r->parcel_description,
             'due_at' => $r->scheduled_at,
+            // article payé à la livraison : encaissé auprès du destinataire, remis au vendeur
+            'cod_amount_xof' => (int) $r->article_xof, 'cod_status' => (int) $r->article_xof > 0 ? 'expected' : 'none',
             'snapshot' => ['marketplace' => true, 'request' => $r->public_id, 'payment_mode' => $r->payment_mode, 'commission_bps' => (int) $cfg['commission_bps'],
                 'parcel' => ['size' => $r->parcel_size, 'fragile' => $r->fragile, 'description' => $r->parcel_description],
                 'pickup_notes' => $r->pickup_notes, 'dropoff_notes' => $r->dropoff_notes, 'proof_policy' => $r->delivery_code ? ['photo', 'otp'] : ['photo'], 'scheduled_at' => $r->scheduled_at?->toIso8601String(),

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\Courier;
 
 use App\Support\AppConfig;
+use App\Domain\ArticleCod;
 use App\Domain\Dispatch;
 use App\Domain\Groups;
 use App\Domain\Marketplace;
@@ -78,6 +79,8 @@ class SenderController extends Controller
             'categories' => collect(self::CATEGORIES)->map(fn ($l, $v) => ['value' => $v, 'label' => $l])->values(),
             'restrictions' => 'Interdits : armes, munitions, explosifs, produits inflammables, drogues et stupéfiants, médicaments sans ordonnance, animaux vivants, espèces et objets de valeur non déclarés, contrefaçons et tout objet illégal en Côte d\'Ivoire.',
             'delivery_code_available' => true,
+            // article payé à la livraison : encaissé par le livreur auprès du destinataire et remis au vendeur
+            'article_cod' => ['available' => ArticleCod::enabled($r->user()), 'help' => 'Le livreur encaisse ce montant auprès du destinataire et vous le remet ensuite (espèces ou mobile money). Vous confirmez la réception dans l\'application.'],
             'group' => ['max_parcels' => Groups::maxStops(), 'vehicles' => Groups::vehicles() ?: null, 'payment_modes' => array_values(array_filter(['cash_pickup', 'cash_delivery'], fn ($m) => AppConfig::on($m === 'cash_pickup' ? 'pay_pickup' : 'pay_delivery')))],
             'features' => AppConfig::forApp('expediteur', $r->user())['features'],
             'vehicles' => Vehicles::active(true),
@@ -104,6 +107,7 @@ class SenderController extends Controller
             'parcel_size' => 'nullable|in:small,medium,large', 'parcel_description' => 'required|string|max:200', 'weight_g' => 'nullable|integer|min:1|max:200000', 'fragile' => 'boolean',
             'content_category' => 'nullable|in:'.implode(',', array_keys(self::CATEGORIES)), 'declared_value_xof' => 'nullable|integer|min:0|max:100000000', 'require_delivery_code' => 'boolean',
             'proposed_price_xof' => 'required|integer|min:1|max:10000000', 'payment_mode' => 'required|in:cash_pickup,cash_delivery,prepaid',
+            'article_xof' => 'nullable|integer|min:1|max:100000000',
             'scheduled_at' => 'nullable|date|after:now',
             // envoi en gare routière : compagnie (recherche Google Maps ou saisie), ville de destination, frais de car remis au livreur
             'kind' => 'nullable|in:standard,station', 'station_company' => 'required_if:kind,station|nullable|string|min:2|max:120', 'station_city' => 'required_if:kind,station|nullable|string|min:2|max:80',
@@ -113,6 +117,14 @@ class SenderController extends Controller
             + array_fill_keys(['pickup_lat.between', 'pickup_lng.between', 'dropoff_lat.between', 'dropoff_lng.between'], 'Adresse hors de Côte d\'Ivoire : le service n\'est disponible qu\'en Côte d\'Ivoire.'));
         // fonctions réglées par le super administrateur
         AppConfig::require(empty($d['scheduled_at']) ? 'immediate' : 'scheduled');
+        if (! empty($d['article_xof'])) {
+            if (($d['kind'] ?? null) === 'station') {
+                throw DomainError::rule('article_station', 'Article payé à la livraison indisponible pour une expédition en gare.');
+            }
+            AppConfig::require('article_cod');
+        } else {
+            unset($d['article_xof']);
+        }
         if (($d['kind'] ?? null) === 'station') {
             AppConfig::require('station');
         } else {
@@ -159,10 +171,12 @@ class SenderController extends Controller
             'parcels.*.parcel_size' => 'nullable|in:small,medium,large', 'parcels.*.parcel_description' => 'required|string|max:200', 'parcels.*.weight_g' => 'nullable|integer|min:1|max:200000', 'parcels.*.fragile' => 'boolean',
             'parcels.*.content_category' => 'nullable|in:'.implode(',', array_keys(self::CATEGORIES)), 'parcels.*.declared_value_xof' => 'nullable|integer|min:0|max:100000000', 'parcels.*.require_delivery_code' => 'boolean',
             'parcels.*.proposed_price_xof' => 'required|integer|min:1|max:10000000', 'parcels.*.payment_mode' => 'required|in:cash_pickup,cash_delivery',
+            'parcels.*.article_xof' => 'nullable|integer|min:1|max:100000000',
         ], $msg);
         AppConfig::require(empty($d['scheduled_at']) ? 'immediate' : 'scheduled');
         foreach ($d['parcels'] as $p) {
             self::requirePayment($p['payment_mode']);
+            ! empty($p['article_xof']) && AppConfig::require('article_cod');
         }
         $d['pickup_phone'] = '+225'.preg_replace('/\D/', '', substr($d['pickup_phone'], 4));
         $parcels = array_map(function ($p) use ($d) {
@@ -173,6 +187,9 @@ class SenderController extends Controller
                 $p['delivery_code'] = Crypt::encryptString((string) random_int(100000, 999999));
             }
             unset($p['require_delivery_code']);
+            if (empty($p['article_xof'])) {
+                unset($p['article_xof']);
+            }
 
             return $p;
         }, $d['parcels']);
@@ -239,6 +256,7 @@ class SenderController extends Controller
             'pickup' => $ld['pickup'], 'vehicle_type' => $lead->vehicle_type, 'vehicle_label' => $ld['vehicle_label'],
             'total_xof' => (int) $open->sum($price), 'min_total_xof' => (int) $members->whereIn('status', ['searching', 'expired'])->sum(fn ($m) => Marketplace::currentMin($m)) ?: null, 'price_step_xof' => 100,
             'cash_pickup_xof' => (int) $open->where('payment_mode', 'cash_pickup')->sum($price), 'cash_delivery_xof' => (int) $open->where('payment_mode', 'cash_delivery')->sum($price),
+            'article_xof' => (int) $open->sum('article_xof'),
             'search' => $g->status === 'searching' ? $ld['search'] : null, 'counters' => $g->status === 'searching' ? $ld['counters'] : [], 'price_locked' => $g->status === 'searching' && $ld['price_locked'],
             'courier' => collect($members)->map(fn ($m) => $m->shipment ? $this->detail($m)['courier'] : null)->filter()->first(),
             'pickup_code' => $preCollect ? $members->first(fn ($m) => $m->shipment)?->shipment->pickup_code : null,
@@ -247,7 +265,7 @@ class SenderController extends Controller
                 'id' => $m->public_id, 'reference' => $m->reference, 'position' => $m->group_position, 'status' => $m->status,
                 'stop' => $m->shipment && isset($order[$m->shipment->public_id]) ? $order[$m->shipment->public_id] + 1 : null,
                 'dropoff' => ['label' => $m->dropoff_label, 'commune' => $m->dropoff_commune, 'recipient' => $m->recipient_name, 'phone' => $m->recipient_phone],
-                'description' => $m->parcel_description, 'price_xof' => $price($m), 'payment_mode' => $m->payment_mode,
+                'description' => $m->parcel_description, 'price_xof' => $price($m), 'payment_mode' => $m->payment_mode, 'article' => ArticleCod::forRequest($m),
                 'delivery_code' => $m->delivery_code && (! $m->shipment || ! in_array($m->shipment->status, ['DELIVERED', 'CANCELLED', 'RETURNED'], true)) ? Crypt::decryptString($m->delivery_code) : null,
                 'shipment' => $m->shipment ? ['id' => $m->shipment->public_id, 'reference' => $m->shipment->reference, 'status' => $m->shipment->status] : null,
             ])->sortBy(fn ($p) => $p['stop'] ?? 100 + $p['position'])->values(),
@@ -508,6 +526,18 @@ class SenderController extends Controller
     }
 
     /** Suivi en direct de la demande : instantané + accès temps réel (jeton propre à la mission), sans donnée d'un ancien livreur. */
+    /** Article payé à la livraison : le vendeur confirme avoir reçu (ou non) la somme remise par le livreur. */
+    public function articleReceived(Request $r, string $id)
+    {
+        $d = $r->validate(['received' => 'required|boolean']);
+        $q = $this->find($r, $id);
+        abort_unless($q->shipment, 404);
+        $s = ArticleCod::confirm($q->shipment, $r->user(), (bool) $d['received']);
+        Platform::audit($r->user(), $d['received'] ? 'article.received' : 'article.not_received', 'shipment', $s->public_id, role: '—');
+
+        return response()->json(['data' => $this->detail($q)]);
+    }
+
     public function tracking(Request $r, string $id)
     {
         $q = $this->find($r, $id);
@@ -566,6 +596,7 @@ class SenderController extends Controller
             'content' => ['category' => $q->content_category, 'category_label' => self::CATEGORIES[$q->content_category] ?? null, 'declared_value_xof' => $q->declared_value_xof],
             'delivery_code' => $q->delivery_code && (! $s || ! in_array($s->status, ['DELIVERED', 'CANCELLED', 'RETURNED'], true)) ? Crypt::decryptString($q->delivery_code) : null,
             'delivery_code_required' => (bool) $q->delivery_code,
+            'article' => ArticleCod::forRequest($q),
             'track_url' => \App\Support\PublicTracking::url($q),
             'station' => $s && Station::of($s) ? Station::view(Station::of($s)) : ($q->station ? Station::view(['company' => $q->station['company'], 'city' => $q->station['city'], 'fare_initial_xof' => (int) $q->station['fare_xof'], 'fare_xof' => (int) $q->station['fare_xof'], 'pending' => null, 'paid_xof' => null, 'ticket' => null, 'deposited_at' => null, 'fare_received_at' => null, 'picked_up_at' => null]) : null),
             'after_sale' => $s ? $this->afterSale($s) : null,

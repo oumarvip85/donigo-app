@@ -64,6 +64,9 @@ Route::prefix('courier')->group(function () {
         Route::get('groups/{id}', [Cou::class, 'group'])->middleware('throttle:120,1,marketplace:c-group');
         Route::post('groups/{id}/order', [Cou::class, 'groupOrder'])->middleware('throttle:30,1,marketplace:c-group-order');
         Route::post('groups/{id}/actions', [Cou::class, 'groupAction'])->middleware('throttle:30,1,marketplace:c-group-actions');
+        // article payé à la livraison : sommes à remettre aux vendeurs
+        Route::get('articles', [Cou::class, 'articles']);
+        Route::post('missions/{id}/article-handed', [Cou::class, 'articleHanded'])->middleware('throttle:20,1,marketplace:c-article');
         Route::get('active-mission', [Cou::class, 'activeMission'])->middleware('throttle:120,1,marketplace:c-active');
         Route::get('earnings', [Cou::class, 'earnings']);
         Route::get('notifications', [Cou::class, 'notifications']);
@@ -103,6 +106,7 @@ Route::prefix('sender')->middleware(['token:sender', 'appgate:expediteur'])->gro
     Route::post('requests/{id}/messages', [Snd::class, 'sendMessage'])->middleware(['feature:chat', 'throttle:30,1,marketplace:s-messages-send']);
     Route::get('requests/{id}/messages/{msg}/attachment', [Snd::class, 'messageAttachment']);
     Route::post('requests/{id}/station-picked-up', [Snd::class, 'stationPickedUp'])->middleware('throttle:10,1,marketplace:s-station-picked');
+    Route::post('requests/{id}/article-received', [Snd::class, 'articleReceived'])->middleware('throttle:10,1,marketplace:s-article');
     Route::get('stations', [Snd::class, 'stations'])->middleware(['feature:station', 'throttle:60,1,marketplace:s-stations']);
     Route::post('requests/{id}/station-fare/{decision}', [Snd::class, 'stationFare'])->whereIn('decision', ['accept', 'reject'])->middleware('throttle:20,1,marketplace:s-station-fare');
     Route::get('requests/{id}/proofs/{proof}', [Snd::class, 'proof']);

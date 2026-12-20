@@ -59,11 +59,18 @@ class MarketplaceController extends Controller
                 'couriers' => CourierProfile::where('company_id', $net->id)->selectRaw('status, count(*) n')->groupBy('status')->pluck('n', 'status')] : null,
             'online' => CourierProfile::where('marketplace', true)->where('marketplace_opt_in', true)->where('available', true)->count(),
             'today' => $counts, 'can_manage_network' => $net ? Membership::where(['user_id' => $r->user()->id, 'scope' => 'tenant', 'scope_id' => $net->id, 'status' => 'active'])->exists() : false,
-            'requests' => DeliveryRequest::latest('id')->limit(50)->with('shipment:id,public_id,status')->get()->map(fn ($q) => [
+            'requests' => DeliveryRequest::latest('id')->limit(50)->with('shipment:id,public_id,status,cod_status')->get()->map(fn ($q) => [
                 'id' => $q->public_id, 'reference' => $q->reference, 'status' => $q->status, 'mode' => $q->mode, 'route' => $q->pickup_commune.' → '.$q->dropoff_commune,
                 'proposed_price_xof' => $q->proposed_price_xof, 'agreed_price_xof' => $q->agreed_price_xof, 'payment_mode' => $q->payment_mode, 'owner_type' => $q->owner_type,
                 'offers' => $q->offers()->count(), 'shipment_status' => $q->shipment?->status, 'created_at' => $q->created_at,
+                'article_xof' => $q->article_xof, 'article_status' => $q->article_xof ? ($q->shipment?->cod_status ?? 'expected') : null,
             ]),
+            // article payé à la livraison : sommes encaissées par les livreurs et pas encore confirmées par les vendeurs
+            'articles' => \App\Models\Shipment::whereIn('cod_status', \App\Domain\ArticleCod::OPEN)->where('cod_amount_xof', '>', 0)->whereNotNull('delivered_at')->orderBy('delivered_at')->limit(100)
+                ->with('courier.user:id,name,phone')->get()->filter(fn ($s) => \App\Domain\ArticleCod::isMarketplace($s))->map(fn ($s) => [
+                    'reference' => $s->reference, 'status' => $s->cod_status, 'amount_xof' => (int) ($s->snapshot['article']['collected_xof'] ?? $s->cod_amount_xof), 'delivered_at' => $s->delivered_at,
+                    'courier' => $s->courier?->user?->name, 'courier_phone' => $s->courier?->user?->phone, 'seller' => $s->sender_name, 'seller_phone' => $s->sender_phone,
+                    'handed_at' => $s->snapshot['article']['handed_at'] ?? null, 'disputed_at' => $s->snapshot['article']['disputed_at'] ?? null])->values(),
         ]]);
     }
 

@@ -15,6 +15,8 @@ class Settings
         'marketplace' => ['enabled' => false, 'commission_bps' => null, 'min_price_xof' => null, 'wave_seconds' => 30,
             'max_radius_km' => 15, 'offer_ttl_seconds' => 120, 'gps_stale_minutes' => 5, 'search_minutes' => 20, 'booking_min_minutes' => 60,
             'reminder_minutes' => [60, 15], 'max_active_missions' => 1,
+            // article payé à la livraison : nouvelles courses bloquées si une somme encaissée n'est pas remise au vendeur après ce délai (0 = jamais)
+            'article_remit_hours' => 0,
             // envoi groupé : nombre maximum de colis ; véhicules autorisés (vide = tous)
             'group_max_stops' => 10, 'group_vehicles' => []],
         // configuration des applications mobiles (fonctions activées) : voir AppConfig

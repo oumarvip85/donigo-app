@@ -20,6 +20,7 @@ class AppConfig
         'raise_price' => [['expediteur'], 'Nouvelle proposition de prix', 'L’expéditeur relance la recherche avec un autre prix.'],
         'pay_pickup' => [['expediteur'], 'Paiement à la collecte', 'Course payée en espèces au livreur à la collecte.'],
         'pay_delivery' => [['expediteur'], 'Paiement à la livraison', 'Course payée en espèces à la livraison.'],
+        'article_cod' => [['expediteur', 'livreur'], 'Article payé à la livraison', 'Le livreur encaisse le prix de l’article auprès du destinataire et le remet au vendeur, qui confirme la réception.'],
         'return_now' => [['expediteur', 'livreur'], 'Retour immédiat payant', 'Après un échec, retour tout de suite au prix fixé par le livreur. Le retour gratuit au prochain passage reste toujours possible.'],
         'track_link' => [['expediteur'], 'Lien de suivi pour le destinataire', 'Page web sans application : statut, temps restant estimé et code de remise. Jamais la position GPS.'],
         'chat' => [['expediteur', 'livreur'], 'Messagerie', 'Échange de messages et de photos entre expéditeur et livreur pendant la course.'],

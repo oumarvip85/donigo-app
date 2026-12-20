@@ -38,6 +38,10 @@
           <Field v-model="v.booking_min_minutes" label="Délai minimum d’une réservation (min)" type="number" min="15" max="10080" :error="errors.booking_min_minutes" />
           <Field v-model="remindersText" label="Rappels avant réservation (min, séparés par des virgules)" placeholder="60, 15" :error="errors.reminder_minutes || errors['reminder_minutes.0']" />
         </div>
+        <h3 style="margin:8px 0 0;font-size:15px">Article payé à la livraison</h3>
+        <div class="grid g3">
+          <Field v-model="v.article_remit_hours" label="Délai de remise au vendeur (heures)" type="number" min="0" max="720" help="Après ce délai, un livreur qui n’a pas remis la somme d’un article ne peut plus prendre de course. 0 = pas de blocage." :error="errors.article_remit_hours" />
+        </div>
         <h3 style="margin:8px 0 0;font-size:15px">Envoi groupé (plusieurs colis, un seul livreur)</h3>
         <div class="grid g3">
           <Field v-model="v.group_max_stops" label="Nombre maximum de colis par envoi" type="number" min="2" max="30" :error="errors.group_max_stops" />
@@ -51,6 +55,14 @@
         </div>
         <div v-if="can('settings.update')"><Btn kind="p" @click="confirmSave = true">Enregistrer…</Btn></div>
       </fieldset>
+    </section>
+
+    <section class="card" style="margin-bottom:16px" aria-label="Sommes d’articles à remettre">
+      <h2 style="margin:0 0 4px;font-size:17px">Sommes d’articles à remettre aux vendeurs</h2>
+      <p class="small muted" style="margin:0 0 12px">Encaissées par les livreurs auprès des destinataires, pas encore confirmées par les vendeurs.<template v-if="(d.articles || []).length"> Total : <strong>{{ fmt.xof(articlesTotal) }}</strong></template></p>
+      <DataTable :cols="artCols" :rows="d.articles || []" empty-text="Aucune somme en attente.">
+        <template #c-status="{ row }">{{ row.status === 'handed' ? 'Remise déclarée par le livreur' : (row.disputed_at ? 'Non reçue selon le vendeur' : 'À remettre') }}</template>
+      </DataTable>
     </section>
 
     <section class="card" aria-label="Dernières demandes">
@@ -108,8 +120,15 @@ const cols = [
   { key: 'reference', label: 'Réf.' }, { key: 'created_at', label: 'Créée', fmt: (x) => fmt.dt(x) }, { key: 'mode', label: 'Type', fmt: (x) => (x === 'scheduled' ? 'Réservation' : 'Immédiate') },
   { key: 'route', label: 'Trajet' }, { key: 'proposed_price_xof', label: 'Proposé', right: true, fmt: (x) => fmt.xof(x) }, { key: 'agreed_price_xof', label: 'Convenu', right: true, fmt: (x) => (x ? fmt.xof(x) : '—') },
   { key: 'payment_mode', label: 'Paiement', fmt: (x) => MODES[x] || x }, { key: 'offers', label: 'Offres', right: true }, { key: 'status', label: 'Demande' }, { key: 'shipment_status', label: 'Livraison' },
+  { key: 'article_xof', label: 'Article', right: true, fmt: (x) => (x ? fmt.xof(x) : '—') }, { key: 'article_status', label: 'Somme article', fmt: (x) => (x ? ART[x] || x : '—') },
   { key: 'diag', label: '' },
 ];
+const ART = { expected: 'À encaisser', collected: 'À remettre', handed: 'Remise déclarée', remitted: 'Reçue par le vendeur', cancelled: 'Sans objet' };
+const artCols = [
+  { key: 'reference', label: 'Course' }, { key: 'delivered_at', label: 'Livrée', fmt: (x) => fmt.dt(x) }, { key: 'amount_xof', label: 'Montant', right: true, fmt: (x) => fmt.xof(x) },
+  { key: 'courier', label: 'Livreur' }, { key: 'courier_phone', label: 'Tél. livreur' }, { key: 'seller', label: 'Vendeur' }, { key: 'seller_phone', label: 'Tél. vendeur' }, { key: 'status', label: 'État' },
+];
+const articlesTotal = computed(() => (d.value?.articles || []).reduce((a, x) => a + Number(x.amount_xof), 0));
 const PUSH = { queued: 'En file', sending: 'Envoi', fcm_accepted: 'Accepté par FCM', retry_wait: 'Nouvel essai prévu', failed_permanent: 'Échec', expired: 'Expiré', gps: 'GPS', zone: 'Zone' };
 const diagCols = [
   { key: 'courier', label: 'Livreur' }, { key: 'basis', label: 'Base', fmt: (x) => PUSH[x] || '—' }, { key: 'distance_m', label: 'Distance', right: true, fmt: (x) => (x === null ? 'non vérifiée' : (x / 1000).toLocaleString('fr-FR', { maximumFractionDigits: 1 }) + ' km') },
