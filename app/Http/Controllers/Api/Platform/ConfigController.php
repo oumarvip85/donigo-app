@@ -419,7 +419,7 @@ class ConfigController extends Controller
             'marketplace' => ['enabled' => 'required|boolean', 'commission_bps' => 'required_if:enabled,true|nullable|integer|min:0|max:5000', 'min_price_xof' => 'nullable|integer|min:0|max:1000000',
                 'wave_seconds' => 'required|integer|min:10|max:600', 'max_radius_km' => 'required|numeric|min:1|max:200', 'offer_ttl_seconds' => 'required|integer|min:15|max:900',
                 'gps_stale_minutes' => 'required|integer|min:1|max:60', 'search_minutes' => 'required|integer|min:2|max:240', 'booking_min_minutes' => 'required|integer|min:15|max:10080',
-                'reminder_minutes' => 'array|max:5', 'reminder_minutes.*' => 'integer|min:5|max:1440', 'max_active_missions' => 'required|integer|min:1|max:10', 'article_remit_hours' => 'sometimes|integer|min:0|max:720',
+                'reminder_minutes' => 'array|max:5', 'reminder_minutes.*' => 'integer|min:5|max:1440', 'max_active_missions' => 'required|integer|min:1|max:10', 'article_remit_hours' => 'sometimes|integer|min:0|max:720', 'ring_enabled' => 'sometimes|boolean', 'ring_start_km' => 'sometimes|numeric|min:0.2|max:50', 'ring_step_km' => 'sometimes|numeric|min:0.2|max:50', 'ring_seconds' => 'sometimes|integer|min:10|max:300',
                 'group_max_stops' => 'sometimes|integer|min:2|max:30', 'group_vehicles' => 'sometimes|array|max:20', 'group_vehicles.*' => ['string', Rule::in(\App\Support\Vehicles::codes())]],
             'apps' => ['features' => 'sometimes|array', 'features.*' => 'boolean',
                 'buttons' => 'sometimes|array', 'buttons.*' => 'array', 'buttons.*.visible' => 'sometimes|boolean', 'buttons.*.label' => 'nullable|string|max:40', 'buttons.*.color' => ['nullable', 'regex:/^#[0-9A-Fa-f]{6}$/'],

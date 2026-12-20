@@ -44,7 +44,16 @@ Artisan::command('merchants:invoice {--month= : AAAA-MM, mois écoulé par défa
 Schedule::command('merchants:invoice')->monthlyOn(1, '02:13')->name('merchant-invoices')->withoutOverlapping(60);
 
 // Place de marché (D26) : vagues d'offres, expirations, rappels des livraisons programmées.
-Schedule::call(fn () => \App\Domain\Marketplace::tick(true))->name('marketplace')->everyMinute()->withoutOverlapping(5);
+// Diffusion par cercles : l'élargissement suit son rythme (ex. 30 s) même application expéditeur fermée → passage toutes les 5 s pendant la minute s'il reste des recherches.
+Schedule::call(function () {
+    $end = microtime(true) + 50;
+    do {
+        \App\Domain\Marketplace::tick(true);
+        \App\Support\OfferPush::drain(0);
+        $busy = \App\Models\DeliveryRequest::where('status', 'searching')->where('mode', 'now')->exists();
+        $busy && microtime(true) + 5 < $end && sleep(5);
+    } while ($busy && microtime(true) < $end);
+})->name('marketplace')->everyMinute()->withoutOverlapping(5);
 
 // D52 — push des offres : reprises (429/5xx), envois restés en file, expirations ; pas de processus permanent sur l'hébergement mutualisé.
 Schedule::call(fn () => \App\Support\OfferPush::drain(40))->name('offer-push')->everyMinute()->withoutOverlapping(2);

@@ -89,6 +89,7 @@ class MarketplaceController extends Controller
         return response()->json(['data' => [
             'id' => $q->public_id, 'reference' => $q->reference, 'status' => $q->status, 'mode' => $q->mode, 'route' => $q->pickup_commune.' → '.$q->dropoff_commune,
             'vehicle_type' => $q->vehicle_type, 'created_at' => $q->created_at, 'push_enabled' => Push::enabled(),
+            'ring' => $q->status === 'searching' ? Marketplace::ring($q, Marketplace::cfg(), max(1, (int) $q->wave)) + ['wave' => (int) $q->wave] : null,
             'eligible_now' => count($eligible), 'eligible_by_basis' => collect($eligible)->countBy('basis'),
             'offers_count' => $offers->count(), 'push_by_status' => $byStatus,
             'offers' => $offers->map(fn ($o) => [

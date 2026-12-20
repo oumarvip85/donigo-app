@@ -38,6 +38,14 @@
           <Field v-model="v.booking_min_minutes" label="Délai minimum d’une réservation (min)" type="number" min="15" max="10080" :error="errors.booking_min_minutes" />
           <Field v-model="remindersText" label="Rappels avant réservation (min, séparés par des virgules)" placeholder="60, 15" :error="errors.reminder_minutes || errors['reminder_minutes.0']" />
         </div>
+        <h3 style="margin:8px 0 0;font-size:15px">Diffusion par distance (demandes immédiates)</h3>
+        <Switch v-model="v.ring_enabled" label="Proposer d’abord aux livreurs les plus proches, puis élargir" />
+        <div v-if="v.ring_enabled" class="grid g3">
+          <Field v-model="v.ring_start_km" label="Premier cercle (km)" type="number" min="0.2" max="50" step="0.1" help="Seuls les livreurs disponibles à cette distance du point de collecte sonnent d’abord." :error="errors.ring_start_km" />
+          <Field v-model="v.ring_step_km" label="Élargissement à chaque étape (km)" type="number" min="0.2" max="50" step="0.1" :error="errors.ring_step_km" />
+          <Field v-model="v.ring_seconds" label="Durée de chaque étape (s)" type="number" min="10" max="300" help="Sans réponse pendant ce temps, le cercle s’élargit. Les livreurs déjà sollicités gardent la demande." :error="errors.ring_seconds" />
+        </div>
+        <p v-if="v.ring_enabled" class="small muted" style="margin:0">{{ ringText }}</p>
         <h3 style="margin:8px 0 0;font-size:15px">Article payé à la livraison</h3>
         <div class="grid g3">
           <Field v-model="v.article_remit_hours" label="Délai de remise au vendeur (heures)" type="number" min="0" max="720" help="Après ce délai, un livreur qui n’a pas remis la somme d’un article ne peut plus prendre de course. 0 = pas de blocage." :error="errors.article_remit_hours" />
@@ -85,6 +93,7 @@
     <div v-else class="stack">
       <p class="small" style="margin:0">{{ diag.route }} · <Badge :s="diag.status" /> · Push {{ diag.push_enabled ? 'configuré' : 'non configuré' }}</p>
       <p class="small" style="margin:0">Éligibles maintenant (non encore sollicités) : <strong>{{ diag.eligible_now }}</strong><template v-if="diag.eligible_now"> ({{ basisText(diag.eligible_by_basis) }})</template> · Offres envoyées : <strong>{{ diag.offers_count }}</strong> · Push : {{ basisText(diag.push_by_status, PUSH) || 'aucun' }}</p>
+      <p v-if="diag.ring" class="small" style="margin:0">Cercle actuel : <strong>{{ (diag.ring.radius_m / 1000).toLocaleString('fr-FR') }} km</strong> (étape {{ diag.ring.wave }}){{ diag.ring.final ? ' · rayon maximum atteint' : '' }}</p>
       <p class="small muted" style="margin:0">« Accepté par FCM » signifie transmis à Google, pas affiché sur le téléphone. « Zone » : position non récente, proximité non vérifiée.</p>
       <DataTable :cols="diagCols" :rows="diag.offers" empty-text="Aucune offre envoyée.">
         <template #c-status="{ row }"><Badge :s="row.status" /></template>
@@ -128,6 +137,14 @@ const artCols = [
   { key: 'reference', label: 'Course' }, { key: 'delivered_at', label: 'Livrée', fmt: (x) => fmt.dt(x) }, { key: 'amount_xof', label: 'Montant', right: true, fmt: (x) => fmt.xof(x) },
   { key: 'courier', label: 'Livreur' }, { key: 'courier_phone', label: 'Tél. livreur' }, { key: 'seller', label: 'Vendeur' }, { key: 'seller_phone', label: 'Tél. vendeur' }, { key: 'status', label: 'État' },
 ];
+const ringText = computed(() => {
+  const a = Number(v.ring_start_km) || 0, b = Number(v.ring_step_km) || 0, t = Number(v.ring_seconds) || 0, max = Number(v.max_radius_km) || 0;
+  if (!a || !b || !t || !max) return '';
+  const steps = [];
+  for (let r = a, i = 0; i < 6 && r < max; r += b, i++) steps.push(r.toLocaleString('fr-FR') + ' km à ' + (i * t) + ' s');
+  const n = Math.max(0, Math.ceil((max - a) / b));
+  return 'Exemple : ' + steps.join(', ') + (steps.length ? ', … ' : '') + 'rayon maximum ' + max.toLocaleString('fr-FR') + ' km atteint après ' + Math.round((n * t) / 60 * 10) / 10 + ' min. Les livreurs sans position récente (ciblés par zone) sont sollicités au rayon maximum.';
+});
 const articlesTotal = computed(() => (d.value?.articles || []).reduce((a, x) => a + Number(x.amount_xof), 0));
 const PUSH = { queued: 'En file', sending: 'Envoi', fcm_accepted: 'Accepté par FCM', retry_wait: 'Nouvel essai prévu', failed_permanent: 'Échec', expired: 'Expiré', gps: 'GPS', zone: 'Zone' };
 const diagCols = [

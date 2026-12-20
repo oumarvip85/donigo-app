@@ -178,12 +178,21 @@ class Marketplace
                 return $r;
             }
             $cfg = self::cfg();
-            $radius = (float) $cfg['max_radius_km'] * 1000;
-            // diffusion à tous les livreurs disponibles du rayon, du plus proche au plus éloigné (ordre d'envoi des notifications)
-            $picked = collect(self::eligible($r, $cfg))->filter(fn ($c) => $c['distance_m'] === null ? $c['zone_match'] : $c['distance_m'] <= $radius);
+            $ring = self::ring($r, $cfg, $r->wave + 1);
+            $radius = $ring['radius_m'];
+            $ttl = (int) ($r->mode === 'scheduled' ? max((int) $cfg['offer_ttl_seconds'], 600) : $cfg['offer_ttl_seconds']);
+            if ($ring['progressive']) {
+                // élargissement : les livreurs plus proches déjà sollicités gardent l'offre ouverte (leur téléphone continue de sonner)
+                $until = now()->addSeconds($ttl);
+                $open = RequestOffer::where(['request_id' => $r->id, 'status' => 'sent'])->where('expires_at', '<', $until);
+                \App\Models\PushAttempt::whereIn('request_offer_id', (clone $open)->pluck('id'))->whereIn('status', \App\Support\OfferPush::OPEN)->update(['expires_at' => $until]);
+                $open->update(['expires_at' => $until]);
+            }
+            // diffusion du plus proche au plus éloigné (ordre d'envoi des notifications) ; sans position récente (zone seule) : au dernier cercle
+            $picked = collect(self::eligible($r, $cfg))->filter(fn ($c) => $c['distance_m'] === null ? ($ring['final'] && $c['zone_match']) : $c['distance_m'] <= $radius);
             foreach ($picked as $c) {
                 $offer = RequestOffer::create(['request_id' => $r->id, 'courier_id' => $c['courier']->id, 'wave' => $r->wave + 1, 'distance_m' => $c['distance_m'], 'match_basis' => $c['basis'], 'status' => 'sent',
-                    'expires_at' => now()->addSeconds((int) ($r->mode === 'scheduled' ? max((int) $cfg['offer_ttl_seconds'], 600) : $cfg['offer_ttl_seconds']))]);
+                    'expires_at' => now()->addSeconds($ttl)]);
                 if ($c['courier']->user) {
                     [$route, $total] = self::offerSummary($r);
                     Tenant::notifyUser($c['courier']->user, 'offer', ($r->station ? 'Expédition du colis en gare : ' : ($r->mode === 'scheduled' ? 'Réservation proposée : ' : 'Nouvelle demande : ')).$route,
@@ -191,10 +200,25 @@ class Marketplace
                 }
                 OfferPush::enqueue($offer->setRelation('courier', $c['courier']));
             }
-            $r->update(['wave' => $r->wave + 1, 'next_wave_at' => now()->addSeconds((int) $cfg['wave_seconds'])]);
+            $r->update(['wave' => $r->wave + 1, 'next_wave_at' => now()->addSeconds($ring['final'] ? (int) $cfg['wave_seconds'] : (int) $cfg['ring_seconds'])]);
 
             return $r->fresh();
         });
+    }
+
+    /**
+     * Cercle de diffusion d'une vague : demande immédiate avec diffusion par cercles = ring_start_km + (vague − 1) × ring_step_km, borné au rayon maximum ;
+     * sinon (réservation, réglage désactivé) tout le rayon maximum d'un coup. final : rayon maximum atteint (livreurs ciblés par zone inclus, rythme normal).
+     */
+    public static function ring(DeliveryRequest $r, array $cfg, int $wave): array
+    {
+        $max = (float) $cfg['max_radius_km'] * 1000;
+        if ($r->mode !== 'now' || empty($cfg['ring_enabled'])) {
+            return ['progressive' => false, 'radius_m' => $max, 'final' => true];
+        }
+        $radius = min($max, ((float) $cfg['ring_start_km'] + max(0, $wave - 1) * (float) $cfg['ring_step_km']) * 1000);
+
+        return ['progressive' => true, 'radius_m' => $radius, 'final' => $radius >= $max];
     }
 
     /**
