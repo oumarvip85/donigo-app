@@ -37,7 +37,7 @@ jobs:
         id: want
         working-directory: .
         run: |
-          A="${{ inputs.app || 'toutes' }}"; if [ "$A" = "toutes" ] || echo " $A " | grep -q " ${{ matrix.dir }} "; then echo run=true >> "$GITHUB_OUTPUT"; else echo run=false >> "$GITHUB_OUTPUT"; fi
+          A="${{ inputs.app || 'courier' }}"; if [ "$A" = "toutes" ] || echo " $A " | grep -q " ${{ matrix.dir }} "; then echo run=true >> "$GITHUB_OUTPUT"; else echo run=false >> "$GITHUB_OUTPUT"; fi
       - uses: actions/checkout@v4
         if: steps.want.outputs.run == 'true'
       - uses: subosito/flutter-action@v2
@@ -63,7 +63,13 @@ jobs:
         run: flutter pub get
       - name: Préparation iOS
         if: steps.want.outputs.run == 'true'
-        run: flutter build ios --release --no-codesign --dart-define=API_BASE=$API_BASE --build-number=$((GITHUB_RUN_NUMBER + 100))
+        run: |
+          # Navigation Google (livreur) : iOS 16 minimum pour les pods
+          if [ "${{ matrix.dir }}" = "courier" ]; then
+            flutter build ios --config-only --release --no-codesign --dart-define=API_BASE=$API_BASE || true
+            [ -f ios/Podfile ] && sed -i.bak -E "s/^#? ?platform :ios, .*/platform :ios, '16.0'/" ios/Podfile && grep -n "platform :ios" ios/Podfile
+          fi
+          flutter build ios --release --no-codesign --dart-define=API_BASE=$API_BASE --build-number=$((GITHUB_RUN_NUMBER + 100))
       - name: Archive (sans signature)
         if: steps.want.outputs.run == 'true'
         run: |
@@ -105,4 +111,4 @@ jobs:
       - name: Nettoyer la clé
         if: always()
         run: rm -f ~/.appstoreconnect/private_keys/AuthKey_*.p8
-# Dernier correctif: description de localisation (ITMS-90683)
+# Dernier correctif: iOS 16 pour le livreur
