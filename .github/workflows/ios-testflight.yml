@@ -22,32 +22,35 @@ env:
   API_BASE: "https://donigo.eu"
 
 jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      dirs: ${{ steps.p.outputs.dirs }}
+    steps:
+      - id: p
+        run: |
+          A="${{ inputs.app || 'courier' }}"
+          if [ "$A" = "toutes" ]; then A="merchant courier company"; fi
+          echo "dirs=$(echo $A | jq -R -c 'split(" ")')" >> "$GITHUB_OUTPUT"
   ios:
+    needs: plan
     runs-on: macos-latest
     timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
-        dir: [merchant, courier, company]
+        dir: ${{ fromJSON(needs.plan.outputs.dirs) }}
     defaults:
       run:
         working-directory: apps/${{ matrix.dir }}
     steps:
-      - name: Application demandée ?
-        id: want
-        working-directory: .
-        run: |
-          A="${{ inputs.app || 'courier' }}"; if [ "$A" = "toutes" ] || echo " $A " | grep -q " ${{ matrix.dir }} "; then echo run=true >> "$GITHUB_OUTPUT"; else echo run=false >> "$GITHUB_OUTPUT"; fi
       - uses: actions/checkout@v4
-        if: steps.want.outputs.run == 'true'
       - uses: subosito/flutter-action@v2
-        if: steps.want.outputs.run == 'true'
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable
           cache: true
       - name: Clé App Store Connect
-        if: steps.want.outputs.run == 'true'
         env:
           KEY_P8: ${{ secrets.APPSTORE_KEY_P8 }}
           KEY_ID: ${{ secrets.APPSTORE_KEY_ID }}
@@ -59,10 +62,8 @@ jobs:
           printf '%s\n' "$KEY_P8" > ~/.appstoreconnect/private_keys/AuthKey_${KEY_ID}.p8
           chmod 600 ~/.appstoreconnect/private_keys/AuthKey_${KEY_ID}.p8
       - name: Dépendances
-        if: steps.want.outputs.run == 'true'
         run: flutter pub get
       - name: Préparation iOS
-        if: steps.want.outputs.run == 'true'
         run: |
           # Navigation Google (livreur) : iOS 16 minimum pour les pods
           if [ "${{ matrix.dir }}" = "courier" ]; then
@@ -71,13 +72,11 @@ jobs:
           fi
           flutter build ios --release --no-codesign --dart-define=API_BASE=$API_BASE --build-number=$((GITHUB_RUN_NUMBER + 100))
       - name: Archive (sans signature)
-        if: steps.want.outputs.run == 'true'
         run: |
           xcodebuild -workspace ios/Runner.xcworkspace -scheme Runner -configuration Release \
             -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/Runner.xcarchive" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO archive | tail -5
       - name: Export signé (certificat et profil créés via l'API)
-        if: steps.want.outputs.run == 'true'
         env:
           KEY_ID: ${{ secrets.APPSTORE_KEY_ID }}
           ISSUER: ${{ secrets.APPSTORE_ISSUER_ID }}
@@ -101,7 +100,6 @@ jobs:
             -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER" | tail -8
           ls -la "$RUNNER_TEMP/ipa"
       - name: Envoi à TestFlight
-        if: steps.want.outputs.run == 'true'
         env:
           KEY_ID: ${{ secrets.APPSTORE_KEY_ID }}
           ISSUER: ${{ secrets.APPSTORE_ISSUER_ID }}
@@ -112,3 +110,4 @@ jobs:
         if: always()
         run: rm -f ~/.appstoreconnect/private_keys/AuthKey_*.p8
 # Dernier correctif: iOS 16 pour le livreur
+# relance livreur
