@@ -65,12 +65,18 @@ jobs:
         run: flutter pub get
       - name: Préparation iOS
         run: |
-          # Navigation Google (livreur) : iOS 16 minimum pour les pods
+          set +e
           if [ "${{ matrix.dir }}" = "courier" ]; then
-            flutter build ios --config-only --release --no-codesign --dart-define=API_BASE=$API_BASE || true
-            [ -f ios/Podfile ] && sed -i.bak -E "s/^#? ?platform :ios, .*/platform :ios, '16.0'/" ios/Podfile && grep -n "platform :ios" ios/Podfile
+            flutter build ios --config-only --release --no-codesign --dart-define=API_BASE=$API_BASE > "$RUNNER_TEMP/cfg.log" 2>&1
+            [ -f ios/Podfile ] && sed -i.bak -E "s/^#? ?platform :ios, .*/platform :ios, '16.0'/" ios/Podfile
           fi
-          flutter build ios --release --no-codesign --dart-define=API_BASE=$API_BASE --build-number=$((GITHUB_RUN_NUMBER + 100))
+          flutter build ios --release --no-codesign --dart-define=API_BASE=$API_BASE --build-number=$((GITHUB_RUN_NUMBER + 100)) -v > "$RUNNER_TEMP/build.log" 2>&1
+          RC=$?
+          if [ $RC -ne 0 ]; then
+            echo "::error title=erreur flutter::$(grep -n -i -E 'error|fail|incompatible|required|deployment|pod ' "$RUNNER_TEMP/build.log" | grep -v -i 'warning' | tail -18 | cut -c1-230 | sed ':a;N;$!ba;s/\n/%0A/g')"
+            echo "::error title=fin du log::$(tail -15 "$RUNNER_TEMP/build.log" | cut -c1-230 | sed ':a;N;$!ba;s/\n/%0A/g')"
+          fi
+          exit $RC
       - name: Archive (sans signature)
         run: |
           xcodebuild -workspace ios/Runner.xcworkspace -scheme Runner -configuration Release \
