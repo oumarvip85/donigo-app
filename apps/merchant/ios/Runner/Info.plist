@@ -74,5 +74,7 @@
 	</array>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>Votre position sert à proposer le point de collecte et à trouver les livreurs les plus proches.</string>
 </dict>
 </plist>

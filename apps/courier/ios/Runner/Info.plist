@@ -74,5 +74,7 @@
 	</array>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>Votre position sert à recevoir les demandes de livraison proches et à informer l’expéditeur de votre trajet, même lorsque l’application est en arrière-plan.</string>
 </dict>
 </plist>

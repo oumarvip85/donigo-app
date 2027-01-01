@@ -37,7 +37,7 @@ jobs:
         id: want
         working-directory: .
         run: |
-          A="${{ inputs.app || 'courier company' }}"; if [ "$A" = "toutes" ] || echo " $A " | grep -q " ${{ matrix.dir }} "; then echo run=true >> "$GITHUB_OUTPUT"; else echo run=false >> "$GITHUB_OUTPUT"; fi
+          A="${{ inputs.app || 'toutes' }}"; if [ "$A" = "toutes" ] || echo " $A " | grep -q " ${{ matrix.dir }} "; then echo run=true >> "$GITHUB_OUTPUT"; else echo run=false >> "$GITHUB_OUTPUT"; fi
       - uses: actions/checkout@v4
         if: steps.want.outputs.run == 'true'
       - uses: subosito/flutter-action@v2
@@ -105,3 +105,4 @@ jobs:
       - name: Nettoyer la clé
         if: always()
         run: rm -f ~/.appstoreconnect/private_keys/AuthKey_*.p8
+# Dernier correctif: description de localisation (ITMS-90683)
