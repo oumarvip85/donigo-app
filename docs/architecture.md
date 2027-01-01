@@ -5,7 +5,7 @@
 | Élément | Constat | Conséquence |
 |---|---|---|
 | Hébergement | Hostinger mutualisé CloudLinux, compte `u662889375` (partagé avec prix2gros.fr, gestio.ci, klassia.org) | Aucun Docker, Redis, worker permanent ni Node serveur |
-| Domaine | `donigo.prix2gros.fr`, sous-domaine de prix2gros.fr, docroot `/home/u662889375/domains/prix2gros.fr/public_html/donigo` | Le docroot est aussi joignable via `prix2gros.fr/donigo` : il ne contient que le dossier `public` de l'application |
+| Domaine | `donigo.eu` (depuis le 01/01/2027 ; ancien donigo.prix2gros.fr redirigé en 308), docroot `/home/u662889375/domains/donigo.eu/public_html` | Le docroot est aussi joignable via `prix2gros.fr/donigo` : il ne contient que le dossier `public` de l'application |
 | PHP | 8.2.36 (8.3 à 8.5 disponibles) ; pdo_mysql, intl, mbstring, bcmath, gmp, zip, gd, fileinfo, opcache ; `exec`, `proc_open`, `shell_exec` désactivés | Laravel 12, plateforme Composer figée à PHP 8.2 |
 | Base | MySQL `u662889375_donigo`, utilisateur dédié, 3 Go, connexion locale 127.0.0.1 | Base dédiée, aucune autre base touchée |
 | Cron | Cron du compte disponible (14 tâches existantes d'autres sites, non modifiées) | File durable en base + `schedule:run` chaque minute |
@@ -30,7 +30,7 @@
 ```
 /home/u662889375/donigo_app/              application (hors web)
 /home/u662889375/donigo_app/storage/      fichiers privés, logs
-/home/u662889375/domains/prix2gros.fr/public_html/donigo/   contenu de public/ uniquement
+/home/u662889375/domains/donigo.eu/public_html/   contenu de public/ uniquement
 ```
 
 `index.php` du docroot charge `../../../../donigo_app`. Le fichier `.env` n'est jamais dans le docroot.

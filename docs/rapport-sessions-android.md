@@ -96,7 +96,7 @@ Limite de la recette émulateur : l'émulateur logiciel du runner (2 cœurs, 8 G
 | donigo-entreprise.apk | 6e45cca00053b09cd2684c8e47042404a673c49995a53fe9eadba707a735280b |
 
 Certificat SHA-256 : `4E:DB:8A:45:0B:64:B5:9E:5F:88:25:B0:DD:AE:58:B4:0F:01:D7:38:44:E4:EB:87:8F:5B:28:74:3E:D3:F9:18`.
-Les fichiers servis sur donigo.prix2gros.fr/telechargement sont identiques (vérifié après purge CDN).
+Les fichiers servis sur donigo.eu/telechargement sont identiques (vérifié après purge CDN).
 
 ## 5. Restant
 

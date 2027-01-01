@@ -23,7 +23,7 @@ import 'package:material_ui/material_ui.dart';
 void main() {
   // capture d'écran : flutter test --dart-define=SHOT=true --update-goldens (écrit test/shots/, non versionné)
   const shot = bool.fromEnvironment('SHOT');
-  const img = 'https://donigo.prix2gros.fr/api/v1/vehicle-types';
+  const img = 'https://donigo.eu/api/v1/vehicle-types';
   final vehicles = [
     for (final v in [('bike', 'Vélo'), ('moto', 'Moto'), ('car', 'Voiture'), ('van', 'Camionnette'), ('foot', 'Coursier à pied')])
       {'value': v.$1, 'label': v.$2, 'image_url': shot ? 'http://127.0.0.1:8765/${v.$1}.png' : '$img/${v.$1}/image?v=1'},

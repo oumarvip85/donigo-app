@@ -6,7 +6,7 @@
 | Socle | Identité, MFA, RBAC, registre, audit, outbox, idempotence, santé, files | FAIT |
 | S — Super administration | S01–S26 : API + console + tests + déploiement | FAIT (en production) ; e-mail, paiements, SMS, push, cartes : BLOQUÉ |
 | D — Entreprises de livraison | D01–D34 : API `/api/v1/tenant` + console `/pro` + tests | FAIT (en production, /pro) ; paiements, SMS (OTP), push, cartographie : BLOQUÉ |
-| B — Expéditeurs | B01–B24 : API `/api/v1/merchant` + application Flutter (web `/expediteur`, ancien `/entreprise` redirigé) + tests | FAIT, déployé en production le 11/12/2026 (https://donigo.prix2gros.fr/expediteur/) ; Android/iOS : build BLOQUÉ (voir decisions.md) ; paiements, SMS, push, carte : BLOQUÉ |
+| B — Expéditeurs | B01–B24 : API `/api/v1/merchant` + application Flutter (web `/expediteur`, ancien `/entreprise` redirigé) + tests | FAIT, déployé en production le 11/12/2026 (https://donigo.eu/expediteur/) ; Android/iOS : build BLOQUÉ (voir decisions.md) ; paiements, SMS, push, carte : BLOQUÉ |
 | S — Intégrations | Page `/admin/integrations` : saisie chiffrée des clés, tests de connexion | FAIT |
 | S/D — Candidature entreprises | `/pro/inscription` + `/pro/candidature`, examen dans `/admin/approbations` | FAIT, déployé en production le 11/12/2026 |
 | L — Place de marché | Demandes ouvertes, offres par proximité, contre-offres, réservations, réseau des indépendants ; page `/admin/place-de-marche` ; autorisation par livreur dans `/pro` | FAIT (en production 2026-12-11) |

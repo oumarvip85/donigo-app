@@ -4,7 +4,7 @@ info:
   version: '1.3.0'
   description: 'API plateforme (S), entreprise de livraison (D) et commerçant (B), livreur (L) et expéditeur (place de marché). Routes /api/v1/courier/* : jeton porteur livreur (capacité courier). Routes /api/v1/sender/* : jeton porteur expéditeur (capacité sender, e-mail vérifié). Routes /api/v1/merchant/* : jeton porteur Sanctum (Authorization: Bearer), organisation issue du jeton. Session cookie + CSRF (XSRF-TOKEN), en-tête Idempotency-Key sur les écritures. Erreurs : {error: {code, message, fields?}}. Montants en F CFA entiers (XOF). Routes /api/v1/tenant/* : entreprise issue de la session (jamais du client), données hors entreprise → 404.'
 servers:
-  - url: https://donigo.prix2gros.fr
+  - url: https://donigo.eu
 paths:
   /api/user:
     get:

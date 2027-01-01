@@ -2,13 +2,13 @@
 
 ## Emplacements (compte u662889375)
 - Code : `/home/u662889375/donigo_app` (hors racine web), `.env` chmod 600.
-- Racine web : `/home/u662889375/domains/prix2gros.fr/public_html/donigo` (index.php, .htaccess, build/).
+- Racine web : `/home/u662889375/domains/donigo.eu/public_html` (index.php, .htaccess, build/).
 - Base : MySQL `u662889375_donigo` (127.0.0.1:3306).
 - Cron : `* * * * * /usr/bin/php /home/u662889375/donigo_app/artisan schedule:run` (seul cron Donigo).
 - Journaux : `donigo_app/storage/logs/laravel-AAAA-MM-JJ.log` (30 jours).
 
 ## Première installation du propriétaire
-1. Ouvrir https://donigo.prix2gros.fr/installation.
+1. Ouvrir https://donigo.eu/installation.
 2. Saisir le jeton d'installation (fourni hors chat), nom, e-mail, mot de passe (≥ 12 car., majuscules, minuscules, chiffres).
 3. Se connecter sur /admin/connexion, scanner le QR code TOTP, conserver les 8 codes de secours.
 La page refuse toute nouvelle création dès qu'un propriétaire existe.
@@ -22,7 +22,7 @@ SECRETS=... WORK=... deploy/deploy.sh install   # extrait, migre, initialise, op
 SECRETS=... WORK=... deploy/deploy.sh finish    # supprime installateur + transit, garde 1 version de retour
 SECRETS=... WORK=... deploy/deploy.sh public    # (si besoin) republie public/build de la version en place
 ```
-Après `finish` : vider le cache CDN de donigo.prix2gros.fr uniquement (hPanel ou API Hostinger `hosting_cache_clear`, scope `cdn`), puis vérifier `/` (boutons de téléchargement), `/telechargement/*.apk` (200), `/expediteur/` et `/livreur/` (redirection vers `/#applications`), `/pro/connexion`, `/admin/connexion` (200). Le CDN peut garder une redirection 301 servie pendant la copie des fichiers.
+Après `finish` : vider le cache CDN de donigo.eu uniquement (hPanel ou API Hostinger `hosting_cache_clear`, scope `cdn`), puis vérifier `/` (boutons de téléchargement), `/telechargement/*.apk` (200), `/expediteur/` et `/livreur/` (redirection vers `/#applications`), `/pro/connexion`, `/admin/connexion` (200). Le CDN peut garder une redirection 301 servie pendant la copie des fichiers.
 
 Migrations : additives uniquement ; toute migration destructive exige accord écrit + sauvegarde testée.
 

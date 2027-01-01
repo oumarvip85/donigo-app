@@ -11,7 +11,7 @@ Parcours réel : connexion → enrôlement MFA (TOTP calculé) → codes de seco
 Résultat : aucune erreur JavaScript ; seule réponse HTTP en erreur : 401 attendu de `/platform/me` avant connexion.
 Page `/installation` : création du propriétaire testée.
 
-## Production (https://donigo.prix2gros.fr)
+## Production (https://donigo.eu)
 - `/`, `/admin/connexion`, `/api/v1/auth/csrf` : 200. Migrations appliquées, rôles et intégrations initialisés.
 - Refus d'identifiants inconnus vérifié ; aucune erreur JS hors 401/422 attendus.
 - En-têtes : CSP, X-Frame-Options DENY, nosniff, Referrer-Policy.

@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # Déploiement Donigo sur hébergement mutualisé Hostinger (sans SSH).
 # Prérequis (jamais versionnés) dans $SECRETS (fichier chmod 600) :
-#   URL, AK, RK  : identifiants TUS de hosting_files_generate-upload-url (domaine donigo.prix2gros.fr)
+#   URL, AK, RK  : identifiants TUS de hosting_files_generate-upload-url (domaine donigo.eu)
 #   STAGE        : nom du dossier de transit (_stage_<aléatoire>)
 #   INSTALL_TOKEN: jeton de l'installateur
 #   ENV_FILE     : (facultatif) .env de production à installer ; sinon le .env en place est conservé
 # Usage : deploy.sh build | upload | install | env | apk | rollback | finish
 set -euo pipefail
 : "${SECRETS:?}"; . "$SECRETS"
-ROOT=$(cd "$(dirname "$0")/.." && pwd); WORK=${WORK:-$(mktemp -d)}; SITE=https://donigo.prix2gros.fr
+ROOT=$(cd "$(dirname "$0")/.." && pwd); WORK=${WORK:-$(mktemp -d)}; SITE=https://donigo.eu
 up() { local SIZE; SIZE=$(stat -c%s "$1")
   curl -sf -o /dev/null -X POST "$URL/$2?override=true" -H "X-Auth: $AK" -H "X-Auth-Rest: $RK" -H "Tus-Resumable: 1.0.0" -H "Upload-Length: $SIZE" -H "Upload-Offset: 0"
   curl -sf -o /dev/null -X PATCH "$URL/$2?override=true" -H "X-Auth: $AK" -H "X-Auth-Rest: $RK" -H "Tus-Resumable: 1.0.0" -H "Content-Type: application/offset+octet-stream" -H "Upload-Offset: 0" --data-binary "@$1"; echo "envoyé $2"; }

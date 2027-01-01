@@ -23,7 +23,7 @@ permissions:
 
 env:
   FLUTTER_VERSION: "3.50.3"
-  API_BASE: "https://donigo.prix2gros.fr"
+  API_BASE: "https://donigo.eu"
   # GITHUB_RUN_NUMBER + 100 : le dépôt oumarvip85/donigo-app repart à 1, les téléphones ont la build 19 (Android refuse une versionCode inférieure)
 
 jobs:

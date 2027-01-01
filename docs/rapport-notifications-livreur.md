@@ -1,6 +1,6 @@
 # Rapport — réception des commandes application livreur fermée (D52)
 
-Date : 13/12/2026. Périmètre : serveur Laravel (donigo.prix2gros.fr), application Donigo Livreur (ci.donigo.livreur). Les autres applications (expéditeur, entreprise) n'ont pas été modifiées.
+Date : 13/12/2026. Périmètre : serveur Laravel (donigo.eu), application Donigo Livreur (ci.donigo.livreur). Les autres applications (expéditeur, entreprise) n'ont pas été modifiées.
 
 ## 1. Cause racine (preuves dans le code avant correction)
 
@@ -136,7 +136,7 @@ Configuration : aucune nouvelle variable ni aucun secret. Le push utilise l'int�
 
 - APK livreur 117 (versionCode 117, ci.donigo.livreur), signé avec la clé de production (SHA-256 4E:DB:8A:45:0B:64:B5:9E:…:F9:18, identique aux versions précédentes) : mise à jour sans désinstallation.
 - SHA-256 `donigo-livreur.apk` : `94d06b2bcc801af62eeac4310d5c9c7771f2ac6996e68bbc8655a4f5cc3f572d`.
-- Publié sur https://donigo.prix2gros.fr/telechargement/donigo-livreur.apk ; somme vérifiée après téléchargement.
+- Publié sur https://donigo.eu/telechargement/donigo-livreur.apk ; somme vérifiée après téléchargement.
 - Manifeste fusionné vérifié : plus de USE_FULL_SCREEN_INTENT ni de REQUEST_IGNORE_BATTERY_OPTIMIZATIONS.
 - Les APK expéditeur et entreprise 117 sont reconstruits sans changement de code.
 

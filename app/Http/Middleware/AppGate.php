@@ -25,7 +25,7 @@ class AppGate
         }
         $u = AppConfig::update($app);
         if ($u['min_build'] > 0 && (int) $r->header('X-App-Build', '0') < $u['min_build']) {
-            return Platform::error('update_required', $u['message'] ?: 'Une nouvelle version de l’application est nécessaire. Téléchargez-la sur donigo.prix2gros.fr/telechargement.', 426);
+            return Platform::error('update_required', $u['message'] ?: 'Une nouvelle version de l’application est nécessaire. Téléchargez-la sur donigo.eu/telechargement.', 426);
         }
 
         return $next($r);

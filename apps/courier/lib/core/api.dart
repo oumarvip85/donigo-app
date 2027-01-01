@@ -37,7 +37,7 @@ class UploadFile {
 /// Client typé de l'API livreur : jeton porteur de session (renouvelé côté serveur), clé d'idempotence sur chaque écriture, déconnexion sur 401.
 class Api {
   Api({String? base, http.Client? client})
-    : base = base ?? (kIsWeb ? Uri.base.origin : const String.fromEnvironment('API_BASE', defaultValue: 'https://donigo.prix2gros.fr')),
+    : base = base ?? (kIsWeb ? Uri.base.origin : const String.fromEnvironment('API_BASE', defaultValue: 'https://donigo.eu')),
       _http = client ?? http.Client();
 
   final String base;

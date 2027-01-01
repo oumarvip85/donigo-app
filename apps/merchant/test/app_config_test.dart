@@ -48,9 +48,9 @@ void main() {
   });
 
   test('mise à jour : APK 32 bits pour les anciens téléphones', () {
-    const u = 'https://donigo.prix2gros.fr/telechargement/donigo-expediteur.apk';
+    const u = 'https://donigo.eu/telechargement/donigo-expediteur.apk';
     expect(AppConfig.apkUrl(u, arm32: false), u);
-    expect(AppConfig.apkUrl(u, arm32: true), 'https://donigo.prix2gros.fr/telechargement/donigo-expediteur-32bits.apk');
+    expect(AppConfig.apkUrl(u, arm32: true), 'https://donigo.eu/telechargement/donigo-expediteur-32bits.apk');
     expect(AppConfig.apkUrl(AppConfig.apkUrl(u, arm32: true), arm32: true), endsWith('-32bits.apk'));
     expect(AppConfig.apkUrl('', arm32: true), '');
   });
@@ -323,7 +323,7 @@ void main() {
     expect(find.text('Appeler'), findsOneWidget); // contacts du service client
     // fin de maintenance, version minimale au-dessus de la version installée
     extra = {
-      'update': {'min_build': 160, 'recommended_build': 160, 'message': null, 'url': 'https://donigo.prix2gros.fr/telechargement/donigo-expediteur.apk'},
+      'update': {'min_build': 160, 'recommended_build': 160, 'message': null, 'url': 'https://donigo.eu/telechargement/donigo-expediteur.apk'},
     };
     await t.tap(find.byKey(const Key('gate-retry')));
     await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
@@ -332,7 +332,7 @@ void main() {
     expect(find.text('Télécharger la mise à jour'), findsOneWidget);
     // version installée suffisante : application ouverte, nouvelle version conseillée en bandeau
     extra = {
-      'update': {'min_build': 150, 'recommended_build': 160, 'url': 'https://donigo.prix2gros.fr/telechargement/donigo-expediteur.apk'},
+      'update': {'min_build': 150, 'recommended_build': 160, 'url': 'https://donigo.eu/telechargement/donigo-expediteur.apk'},
     };
     await t.runAsync(() => AppConfig.instance.refresh());
     await t.pump();

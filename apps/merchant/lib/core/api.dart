@@ -45,7 +45,7 @@ class UploadFile {
 /// rotation du jeton avant expiration, déconnexion sur 401.
 class Api {
   Api({String? base, http.Client? client})
-    : base = base ?? (kIsWeb ? Uri.base.origin : const String.fromEnvironment('API_BASE', defaultValue: 'https://donigo.prix2gros.fr')),
+    : base = base ?? (kIsWeb ? Uri.base.origin : const String.fromEnvironment('API_BASE', defaultValue: 'https://donigo.eu')),
       _http = client ?? http.Client();
 
   final String base;

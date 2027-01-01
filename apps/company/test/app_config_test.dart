@@ -144,7 +144,7 @@ void main() {
     expect(find.textContaining('Retour prévu le'), findsOneWidget);
     AppConfig.instance.apply({
       'features': {},
-      'update': {'min_build': 159, 'url': 'https://donigo.prix2gros.fr/telechargement/x.apk'},
+      'update': {'min_build': 159, 'url': 'https://donigo.eu/telechargement/x.apk'},
     });
     await t.pump();
     expect(find.byKey(const Key('gate-update')), findsOneWidget);
