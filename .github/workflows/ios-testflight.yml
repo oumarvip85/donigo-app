@@ -3,6 +3,9 @@
 name: iOS TestFlight
 
 on:
+  push:
+    branches: [main]
+    paths: [".github/workflows/ios-testflight.yml"]
   workflow_dispatch:
     inputs:
       app:
@@ -34,7 +37,7 @@ jobs:
         id: want
         working-directory: .
         run: |
-          if [ "${{ inputs.app }}" = "toutes" ] || [ "${{ inputs.app }}" = "${{ matrix.dir }}" ]; then echo run=true >> "$GITHUB_OUTPUT"; else echo run=false >> "$GITHUB_OUTPUT"; fi
+          if [ "${{ inputs.app || 'merchant' }}" = "toutes" ] || [ "${{ inputs.app || 'merchant' }}" = "${{ matrix.dir }}" ]; then echo run=true >> "$GITHUB_OUTPUT"; else echo run=false >> "$GITHUB_OUTPUT"; fi
       - uses: actions/checkout@v4
         if: steps.want.outputs.run == 'true'
       - uses: subosito/flutter-action@v2
