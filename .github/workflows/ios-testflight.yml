@@ -37,7 +37,7 @@ jobs:
         id: want
         working-directory: .
         run: |
-          if [ "${{ inputs.app || 'merchant' }}" = "toutes" ] || [ "${{ inputs.app || 'merchant' }}" = "${{ matrix.dir }}" ]; then echo run=true >> "$GITHUB_OUTPUT"; else echo run=false >> "$GITHUB_OUTPUT"; fi
+          A="${{ inputs.app || 'courier company' }}"; if [ "$A" = "toutes" ] || echo " $A " | grep -q " ${{ matrix.dir }} "; then echo run=true >> "$GITHUB_OUTPUT"; else echo run=false >> "$GITHUB_OUTPUT"; fi
       - uses: actions/checkout@v4
         if: steps.want.outputs.run == 'true'
       - uses: subosito/flutter-action@v2
