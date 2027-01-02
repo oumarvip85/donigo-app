@@ -73,8 +73,8 @@ jobs:
           flutter build ios --release --no-codesign --dart-define=API_BASE=$API_BASE --build-number=$((GITHUB_RUN_NUMBER + 100)) -v > "$RUNNER_TEMP/build.log" 2>&1
           RC=$?
           if [ $RC -ne 0 ]; then
-            echo "::error title=erreur flutter::$(grep -n -i -E 'error|fail|incompatible|required|deployment|pod ' "$RUNNER_TEMP/build.log" | grep -v -i 'warning' | tail -18 | cut -c1-230 | sed ':a;N;$!ba;s/\n/%0A/g')"
-            echo "::error title=fin du log::$(tail -15 "$RUNNER_TEMP/build.log" | cut -c1-230 | sed ':a;N;$!ba;s/\n/%0A/g')"
+            grep -n -i -E 'exception|unhandled|error:|failed|unsupported|requires|incompatible|could not' "$RUNNER_TEMP/build.log" | grep -v -E 'warning|IosUsbArtifacts|Artifact Instance' | head -12 | cut -c1-240 | paste -sd'|' - | sed 's/^/::error title=erreurs::/'
+            tail -45 "$RUNNER_TEMP/build.log" | cut -c1-200 | sed 's/^ *//' | paste -sd'|' - | fold -w 3500 | sed 's/^/::error title=fin::/'
           fi
           exit $RC
       - name: Archive (sans signature)
