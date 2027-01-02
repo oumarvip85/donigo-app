@@ -68,7 +68,7 @@ jobs:
           set +e
           if [ "${{ matrix.dir }}" = "courier" ]; then
             flutter build ios --config-only --release --no-codesign --dart-define=API_BASE=$API_BASE > "$RUNNER_TEMP/cfg.log" 2>&1
-            [ -f ios/Podfile ] && sed -i.bak -E "s/^#? ?platform :ios, .*/platform :ios, '16.0'/" ios/Podfile
+            [ -f ios/Podfile ] && sed -i.bak -E "s/^#? ?platform :ios, .*/platform :ios, '17.0'/" ios/Podfile
           fi
           flutter build ios --release --no-codesign --dart-define=API_BASE=$API_BASE --build-number=$((GITHUB_RUN_NUMBER + 100)) -v > "$RUNNER_TEMP/build.log" 2>&1
           RC=$?
